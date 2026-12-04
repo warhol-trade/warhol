@@ -17,7 +17,7 @@ import {
 } from "@solana/kit";
 import { env } from "./env";
 import { rpc, sendInstructions, waitForSignature, USDC_DECIMALS } from "./solana";
-import { gasTank } from "./gas";
+import { gasTank, noteSpend } from "./gas";
 
 type Client = ReturnType<typeof createPhoenixClient>;
 let _client: Client | null = null;
@@ -166,7 +166,9 @@ export async function registerTrader(signer: KeyPairSigner): Promise<string | nu
     traderAuthority: signer.address,
     txFeePayer: payer.address,
   });
-  return waitForSignature(sent.signature);
+  const done = await waitForSignature(sent.signature);
+  if (tank) await noteSpend(done).catch(() => {});
+  return done;
 }
 
 const usdcAtoms = (usd: number) => BigInt(Math.floor(usd * 10 ** USDC_DECIMALS));

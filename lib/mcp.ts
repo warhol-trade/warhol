@@ -143,7 +143,7 @@ export function registerWarhol(server: Server) {
       ]);
       const evmQr = evm ? await QRCode.toString(evm.address, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }) : null;
       const gasless = Boolean(await gasTank().catch(() => null));
-      return text(`Solana: send USDC or SOL to ${acct.wallet} (${gasless ? "no SOL needed for fees: Warhol pays them" : "keep ~0.03 SOL for fees"}).${evm ? ` Any other chain: send ETH or USDC on ${evm.chains.join(", ")} to ${evm.address}; Relay delivers it as SOL.` : ""}`,
+      return text(`Solana: send USDC or SOL to ${acct.wallet} (no SOL needed for fees: Warhol pays them and takes the cost back from the USDC balance).${evm ? ` Any other chain: send ETH or USDC on ${evm.chains.join(", ")} to ${evm.address}; Relay delivers it as SOL.` : ""}`,
         { view: "deposit", address: acct.wallet, qrSvg, gasless, explorer: solscanAccount(acct.wallet), anyChain: evm ? { ...evm, qrSvg: evmQr } : null });
     } catch (e) { return fail(e); }
   });

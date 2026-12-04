@@ -11,7 +11,8 @@ import { executeSwap, quote as jupQuote, resolveToken, routeLabels, SOL_MINT, LS
 import { evmDepositAddress } from "./relay";
 import { findKaminoReserve, kaminoDeposit, kaminoPositions, kaminoWithdraw } from "./kamino";
 import QRCode from "qrcode";
-import { GAS, gasTank, recordTopUp, rentAllowance, takeTopUp, tankSecret, withGas } from "./gas";
+import { GAS, gasTank, noteSpend, recordTopUp, rentAllowance, takeTopUp, tankSecret, withGas } from "./gas";
+import { settleGas } from "./gas-settle";
 import { USDC_MINT, tokenBalance } from "./solana";
 
 /** How long a prepared trade can be confirmed. The price guard runs again at confirm time. */
@@ -168,7 +169,7 @@ export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: 
   checks.push(guard);
   checks.push({ name: "Balance", ok: available >= p.marginUsd, funding: true, detail: `${fmtUsd(available)} available (USDC${convertible > 0 ? " + SOL" : ""}), ${fmtUsd(p.marginUsd)} needed` });
   checks.push(gas
-    ? { name: "Fees", ok: true, detail: "Network fees paid by Warhol" }
+    ? { name: "Fees", ok: true, detail: "Network fee paid by Warhol, taken back from your USDC (under $0.01)" }
     : { name: "Fees", ok: bal.sol >= MIN_SOL_FOR_TRADING, funding: true, detail: `${bal.sol.toFixed(4)} SOL for network fees (${MIN_SOL_FOR_TRADING} needed)` });
   const needUsd = Math.max(0, Math.ceil((p.marginUsd - available + 0.5) * 100) / 100);
   const needSol = gas ? 0 : Math.max(0, MIN_SOL_FOR_TRADING + 0.01 - bal.sol);
@@ -274,6 +275,11 @@ export async function confirmIntent(
     : it.kind === "lend" ? (gq.mint === SOL_MINT ? Number(gq.amount ?? 0) : 0) + Number(gq.rentSol ?? GAS.kaminoFirstRentSol)
     : it.kind === "lend_withdraw" ? Number(gq.rentSol ?? GAS.kaminoRentSol) : 0;
   return withGas({ userId, wallet: acct.wallet, needSol }, async () => {
+  const result = await execute();
+  // pay the gas tank back from the user's USDC for whatever it fronted (fees, rent)
+  await settleGas(userId, await loadSigner(userId));
+  return result;
+  async function execute(): Promise<IntentView> {
   try {
     const signer = await loadSigner(userId);
     if (it.kind === "perp_open") {
@@ -343,6 +349,7 @@ export async function confirmIntent(
           tank: tank ? { secretKey: tank, topUpLamports: top?.lamports ?? 0 } : null,
         });
         if (top) await recordTopUp(top, r.signature).catch(() => {});
+        if (tank) await noteSpend(r.signature).catch(() => {});
         await sql()`update launches set mint = ${r.mint}, signature = ${r.signature} where id = ${launchId}`;
         await sql()`update intents set quote = quote || ${JSON.stringify({ mint: r.mint, coinUrl: pumpCoinUrl(r.mint) })}::jsonb where id = ${intentId}`;
         return setStatus(intentId, "done", { signature: r.signature });
@@ -363,6 +370,7 @@ export async function confirmIntent(
     throw new Error("Unknown intent kind");
   } catch (e) {
     return setStatus(intentId, "failed", { error: (e as Error).message.slice(0, 500) });
+  }
   }
   });
 }
@@ -429,7 +437,7 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
   const have = tin.mint === SOL_MINT ? Math.max(0, bal.sol - keep) : await tokenBalance(acct.wallet, tin.mint);
   checks.push({ name: "Balance", ok: have >= inAmount, funding: tin.mint === SOL_MINT || tin.mint === USDC_MINT, detail: `${have.toPrecision(6)} ${tin.symbol} available, ${inAmount.toPrecision(6)} needed` });
   checks.push(gas
-    ? { name: "Fees", ok: true, detail: "Network fees and new token accounts paid by Warhol" }
+    ? { name: "Fees", ok: true, detail: "Network fee and any new token account paid by Warhol, taken back from your USDC" }
     : { name: "Fees", ok: bal.sol >= 0.005 || (tin.mint === SOL_MINT && bal.sol >= inAmount + 0.005), funding: true, detail: `${bal.sol.toFixed(4)} SOL for network fees` });
 
   const short = Math.max(0, inAmount - have);
@@ -472,7 +480,7 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   checks.push({
     name: "Balance", ok: bal.sol >= need, funding: true,
     detail: gas
-      ? `${bal.sol.toFixed(4)} SOL available, ${need.toFixed(3)} needed (${p.devBuySol} dev buy${creation > 0 ? ` + ${creation.toFixed(3)} creation rent` : ""}). Warhol pays the fee${covered > 0 ? " and creation rent" : ""}`
+      ? `${bal.sol.toFixed(4)} SOL available, ${need.toFixed(3)} needed (${p.devBuySol} dev buy${creation > 0 ? ` + ${creation.toFixed(3)} creation rent` : ""}). Warhol fronts the fee${covered > 0 ? " and creation rent" : ""}, taken back from your USDC`
       : `${bal.sol.toFixed(4)} SOL available, ${need.toFixed(3)} needed (${p.devBuySol} dev buy + ~${LAUNCH_SOL_OVERHEAD} for creation)`,
   });
   const quote = {
@@ -514,7 +522,7 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
   }
   const solIn = !p.withdraw && r.mint === SOL_MINT ? amt : 0;
   checks.push(gas
-    ? { name: "Fees", ok: bal.sol >= solIn + feeSol, funding: true, detail: feeSol > 0 ? `Warhol pays the fee; ${feeSol.toFixed(3)} SOL of Kamino account rent needed` : "Network fee and Kamino account rent paid by Warhol" }
+    ? { name: "Fees", ok: bal.sol >= solIn + feeSol, funding: true, detail: feeSol > 0 ? `Warhol pays the fee; ${feeSol.toFixed(3)} SOL of Kamino account rent needed` : "Network fee and Kamino account rent fronted by Warhol, taken back from your USDC" }
     : { name: "Fees", ok: bal.sol >= 0.01, funding: true, detail: `${bal.sol.toFixed(4)} SOL for fees and Kamino account rent` });
   const quote = {
     venue: "Kamino", market: "Kamino Main", symbol: r.symbol, mint: r.mint, reserve: r.reserve, amount: amt, usd,

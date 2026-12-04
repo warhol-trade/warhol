@@ -28,7 +28,7 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import { env } from "./env";
-import { gasTank, recordTopUp, takeTopUp } from "./gas";
+import { gasTank, noteSpend, recordTopUp, takeTopUp } from "./gas";
 
 export const USDC_MINT = address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 export const USDC_DECIMALS = 6;
@@ -124,6 +124,7 @@ export async function sendInstructions(
   await rpc().sendTransaction(wire, { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }).send();
   const done = await waitForSignature(sig, wire);
   if (top) await recordTopUp(top, done).catch(() => {});
+  if (tank) await noteSpend(done).catch(() => {});
   return done;
 }
 

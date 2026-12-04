@@ -10,6 +10,11 @@ import { sql } from "./db";
  * charges to the user (a pump.fun launch, a first Kamino deposit), the tank also sends the
  * missing rent inside that same transaction, capped per user. If the tank runs low,
  * everything falls back to the user paying, as before.
+ *
+ * The tank is refilled by the people who use it: every lamport it spends on a user's
+ * transaction (fee, rent, top-up: read from the chain as the fee payer's balance change)
+ * goes on that user's gas ledger, and after each confirmed intent Warhol takes it back from
+ * their USDC (or SOL if they hold no USDC). See lib/gas-settle.ts.
  */
 export const GAS = {
   /** Rent the tank will cover for one user in 24 hours. */
@@ -101,4 +106,40 @@ export async function takeTopUp(): Promise<{ lamports: number; userId: string } 
 export async function recordTopUp(t: { lamports: number; userId: string }, signature: string) {
   await sql()`insert into gas_topups (user_id, lamports, signature) values (${t.userId}, ${t.lamports}, ${signature})`;
   balCache = null;
+}
+
+/** Read what the tank actually spent on a transaction (its balance change as fee payer) and owe it to the user in context. */
+export async function noteSpend(signature: string, userIdArg?: string) {
+  const userId = userIdArg ?? ctx.getStore()?.userId;
+  const t = await tankSigner();
+  if (!userId || !t) return;
+  let spent: number | null = null;
+  for (let i = 0; i < 6 && spent == null; i++) {
+    const tx = await rpc().getTransaction(signature as never, { commitment: "confirmed", maxSupportedTransactionVersion: 0, encoding: "json" }).send().catch(() => null);
+    if (tx?.meta) {
+      const keys = (tx.transaction.message.accountKeys as unknown as string[]).map(String);
+      const i0 = keys.indexOf(t.address);
+      if (i0 >= 0) spent = Number(tx.meta.preBalances[i0]) - Number(tx.meta.postBalances[i0]);
+      else spent = 0;
+    } else await new Promise((r) => setTimeout(r, 700));
+  }
+  if (spent == null) spent = 15_000; // not indexed yet: a typical fee
+  if (spent <= 0) return;
+  await sql()`insert into gas_ledger (user_id, lamports, kind, signature) values (${userId}, ${spent}, 'spent', ${signature})`;
+  balCache = null;
+}
+
+/** Lamports this user still owes the tank. */
+export async function gasOwed(userId: string): Promise<number> {
+  const [r] = await sql()`select coalesce(sum(lamports), 0) as owed from gas_ledger where user_id = ${userId}`;
+  return Math.max(0, Number(r?.owed ?? 0));
+}
+
+export async function gasTotals(userId: string): Promise<{ owedLamports: number; paidUsd: number }> {
+  const [r] = await sql()`select coalesce(sum(lamports), 0) as owed, coalesce(sum(usd) filter (where kind = 'repaid'), 0) as paid from gas_ledger where user_id = ${userId}`;
+  return { owedLamports: Math.max(0, Number(r?.owed ?? 0)), paidUsd: Number(r?.paid ?? 0) };
+}
+
+export function gasUserId(): string | null {
+  return ctx.getStore()?.userId ?? null;
 }

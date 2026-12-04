@@ -235,7 +235,7 @@ function Home({ s, stale, refresh, toast }: P) {
     return s.totalUsd - first.usd;
   }, [s.series, s.totalUsd]);
   const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
-  const cash = s.tokens.find((t) => t.symbol === "USDC")?.valueUsd ?? s.balances?.usdc ?? 0;
+  const cash = (s.tokens.find((t) => t.symbol === "USDC")?.valueUsd ?? s.balances?.usdc ?? 0) + (s.tokens.find((t) => t.symbol === "USDT")?.valueUsd ?? 0);
   const solUsd = s.balances && s.solPriceUsd ? s.balances.sol * s.solPriceUsd : 0;
   const first = s.me.name.includes("…") ? "" : s.me.name.startsWith("@") ? s.me.name : s.me.name.split(" ")[0];
   const week7 = s.spend7d.reduce((a, d) => a + d.usd, 0);
@@ -262,9 +262,9 @@ function Home({ s, stale, refresh, toast }: P) {
           <div className="ap-stat-s">{week != null ? <span className={week >= 0 ? "up" : "down"}>{week >= 0 ? "▲ +" : "▼ "}{usd(week)} this week</span> : "Wallet + Phoenix, live"}</div>
         </div>
         <div className="ap-stat">
-          <div className="ap-stat-l">Cash</div>
+          <div className="ap-stat-l"><span className="ap-logos sm"><img src="/tokens/usdc.png" alt="" /><img src="/tokens/usdt.png" alt="" /></span>Cash</div>
           <div className={`ap-stat-v num ${hide ? "blur" : ""}`}>{usd(cash)}</div>
-          <div className="ap-stat-s">USDC · {(s.balances?.sol ?? 0).toLocaleString("en-US", { maximumFractionDigits: 3 })} SOL ({usd(solUsd)})</div>
+          <div className="ap-stat-s">USDC + USDT · {(s.balances?.sol ?? 0).toLocaleString("en-US", { maximumFractionDigits: 3 })} SOL · gas paid by Warhol</div>
         </div>
         <div className="ap-stat">
           <div className="ap-stat-l">Spent today</div>
@@ -489,16 +489,18 @@ function WalletPage({ s, deposit, privy, toast }: P) {
   const addr = isSol ? deposit.solana.address : deposit.evm?.address ?? "";
   const solUsd = s.balances && s.solPriceUsd ? s.balances.sol * s.solPriceUsd : null;
   const usdc = s.tokens.find((t) => t.symbol === "USDC");
-  const others = s.tokens.filter((t) => t.symbol !== "USDC");
+  const usdt = s.tokens.find((t) => t.symbol === "USDT");
+  const others = s.tokens.filter((t) => t.symbol !== "USDC" && t.symbol !== "USDT");
   return (
     <>
       <PageHead title="Wallet" sub="One Solana wallet. Money from any chain arrives here." />
       <div className="ap-list">
-        <Item icon={<I d="M3 7h18v10H3zM12 12m-2 0a2 2 0 104 0 2 2 0 10-4 0" />} title="Cash" sub="USDC, used for trades" right={usd(usdc?.valueUsd ?? s.balances?.usdc ?? 0)} />
+        <Item wide icon={<span className="ap-logos"><img src="/tokens/usdc.png" alt="" /><img src="/tokens/usdt.png" alt="" /></span>} title="Cash" sub={`USDC${usdt ? ` ${num4(usdc?.amount ?? s.balances?.usdc ?? 0)} · USDT ${num4(usdt.amount)}` : " and USDT, used for trades"}`} right={usd((usdc?.valueUsd ?? s.balances?.usdc ?? 0) + (usdt?.valueUsd ?? 0))} />
         <Item icon={<img src="/protocols/solana.png" alt="" />} title="Solana" sub={`${(s.balances?.sol ?? 0).toLocaleString("en-US", { maximumFractionDigits: 4 })} SOL`} right={solUsd != null ? usd(solUsd) : ""} />
         {others.map((t) => (
           <Item key={t.mint} icon={t.icon ? <img src={t.icon} alt="" /> : <b>{t.symbol.slice(0, 2)}</b>} title={t.name} sub={`${t.amount.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${t.symbol}`} right={t.valueUsd != null ? usd(t.valueUsd) : "No price"} />
         ))}
+        <Item icon={<Glyph name="bolt" size={16} />} title="Network fees" sub={s.gas.owedUsd > 0.0049 ? "Warhol paid them; the cost comes back from your USDC after your next move" : "Warhol pays them up front and takes the cost back from your USDC"} right={s.gas.owedUsd > 0.0049 ? `${usd(s.gas.owedUsd)} owed` : s.gas.paidUsd > 0 ? `${usd(s.gas.paidUsd)} paid` : "Settled"} />
         {(s.phoenix?.portfolioValueUsd ?? 0) > 0 && <Item icon={<img src="/protocols/phoenix.png" alt="" />} title="Phoenix perps" sub={`${s.phoenix!.positions.length} open`} right={usd(s.phoenix!.portfolioValueUsd)} />}
       </div>
 
@@ -520,7 +522,7 @@ function WalletPage({ s, deposit, privy, toast }: P) {
           <button className={tab === "card" ? "on" : ""} onClick={() => setTab("card")}>Card or Apple Pay</button>
         </div>
         {tab === "card" ? (
-          privy.fiat && privy.appId ? (
+          privy.appId ? (
             <PrivyProvider appId={privy.appId} config={{ appearance: { theme: "light", accentColor: "#ffc800" }, embeddedWallets: { ethereum: { createOnLogin: "off" }, solana: { createOnLogin: "off" } } }}>
               <BuyWithCard address={deposit.solana.address} toast={toast} />
             </PrivyProvider>
@@ -540,7 +542,7 @@ function WalletPage({ s, deposit, privy, toast }: P) {
                 <span className="ap-lab">Your {chain} address</span>
                 <CopyRow value={addr} />
                 <p className="ap-note">
-                  {isSol ? (s.gasless ? "Send USDC or SOL on Solana. No SOL needed for fees: Warhol pays them." : "Send USDC or SOL on Solana. Keep about 0.03 SOL for fees.") : `Send ETH or USDC on ${chain}. Relay converts it and it lands in your wallet as SOL in about a minute.`}
+                  {isSol ? "Send USDC, USDT or SOL on Solana. No SOL needed for fees: Warhol pays them and takes the few cents back from your USDC." : `Send ETH or USDC on ${chain}. Relay converts it and it lands in your wallet as SOL in about a minute.`}
                 </p>
               </div>
             </div>
@@ -566,7 +568,8 @@ function BuyWithCard({ address, toast }: { address: string; toast: (t: string, b
       toast(r.status === "confirmed" || r.status === "completed" ? "Payment done. USDC is on its way to your wallet." : "Payment sent. USDC usually lands within a few minutes.");
     } catch (e) {
       const m = String((e as Error)?.message ?? e);
-      if (!/exit|clos|cancel/i.test(m)) toast(m, true);
+      if (/not.*enabled|disabled|onramp|fiat|configur/i.test(m)) toast("Card payments are still being switched on. Send crypto for now.", true);
+      else if (!/exit|clos|cancel/i.test(m)) toast(m, true);
     }
     setBusy(null);
   };
@@ -589,10 +592,12 @@ function BuyWithCard({ address, toast }: { address: string; toast: (t: string, b
   );
 }
 
-function Item({ icon, title, sub, right }: { icon: React.ReactNode; title: string; sub: string; right: React.ReactNode }) {
+const num4 = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+function Item({ icon, title, sub, right, wide = false }: { icon: React.ReactNode; title: string; sub: string; right: React.ReactNode; wide?: boolean }) {
   return (
     <div className="ap-li static">
-      <span className="ap-gi">{icon}</span>
+      <span className={wide ? "ap-gi-wide" : "ap-gi"}>{icon}</span>
       <span className="ap-t"><b>{title}</b><small className="ap-trunc">{sub}</small></span>
       <span className="ap-r num">{right}</span>
     </div>

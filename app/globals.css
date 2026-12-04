@@ -945,3 +945,6 @@ a.ap-tr:hover { background: var(--ap-hover); }
 .ap-mini-seg button.on img { opacity: 1; filter: none; }
 .theme-ic { width: 20px; height: 20px; transition: transform .35s cubic-bezier(.2,.8,.2,1); }
 button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
+.ap-logos.sm img { width: 15px; height: 15px; margin-left: -4px; box-shadow: 0 0 0 1.5px var(--ap-card); }
+.ap-logos.sm { margin-right: 2px; }
+.ap-logos.sm img:first-child { margin-left: 0; }

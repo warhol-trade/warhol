@@ -151,3 +151,15 @@ create table if not exists gas_topups (
   at         timestamptz not null default now()
 );
 create index if not exists gas_topups_user on gas_topups (user_id, at);
+
+-- What the gas tank fronted for each user (+lamports) and what they paid back (-lamports, with the USD taken).
+create table if not exists gas_ledger (
+  id         bigserial primary key,
+  user_id    text not null references users(id) on delete cascade,
+  lamports   bigint not null,
+  kind       text not null,                       -- 'spent' | 'repaid'
+  usd        numeric,
+  signature  text,
+  at         timestamptz not null default now()
+);
+create index if not exists gas_ledger_user on gas_ledger (user_id);

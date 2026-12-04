@@ -6,7 +6,7 @@ import {
   type KeyPairSigner,
 } from "@solana/kit";
 import { rpc, signWith, waitForSignature, USDC_MINT } from "./solana";
-import { gasTank } from "./gas";
+import { gasTank, noteSpend } from "./gas";
 
 /**
  * Jupiter routes through every Solana DEX (Raydium, Orca, Meteora, Pump, Phoenix spot...).
@@ -101,7 +101,9 @@ export async function executeSwap(signer: KeyPairSigner, q: Quote): Promise<stri
   const sig = getSignatureFromTransaction(signed);
   const wire = getBase64EncodedWireTransaction(signed);
   await rpc().sendTransaction(wire, { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }).send();
-  return waitForSignature(sig, wire);
+  const done = await waitForSignature(sig, wire);
+  if (tank) await noteSpend(done).catch(() => {});
+  return done;
 }
 
 export type Holding = { mint: string; symbol: string; name: string; amount: number; priceUsd: number | null; valueUsd: number | null; icon: string | null };
