@@ -141,3 +141,13 @@ create table if not exists snapshots (
 
 -- Which protocols the user lets their AI use (Apps page). Missing key = on.
 alter table limits add column if not exists apps jsonb not null default '{}'::jsonb;
+
+-- Gas tank rent top-ups (lamports sent to a user's wallet inside one of their transactions).
+create table if not exists gas_topups (
+  id         bigserial primary key,
+  user_id    text not null references users(id) on delete cascade,
+  lamports   bigint not null,
+  signature  text,
+  at         timestamptz not null default now()
+);
+create index if not exists gas_topups_user on gas_topups (user_id, at);

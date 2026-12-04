@@ -540,7 +540,7 @@ function WalletPage({ s, deposit, privy, toast }: P) {
                 <span className="ap-lab">Your {chain} address</span>
                 <CopyRow value={addr} />
                 <p className="ap-note">
-                  {isSol ? "Send USDC or SOL on Solana. Keep about 0.03 SOL for fees." : `Send ETH or USDC on ${chain}. Relay converts it and it lands in your wallet as SOL in about a minute.`}
+                  {isSol ? (s.gasless ? "Send USDC or SOL on Solana. No SOL needed for fees: Warhol pays them." : "Send USDC or SOL on Solana. Keep about 0.03 SOL for fees.") : `Send ETH or USDC on ${chain}. Relay converts it and it lands in your wallet as SOL in about a minute.`}
                 </p>
               </div>
             </div>

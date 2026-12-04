@@ -1,5 +1,5 @@
 import "server-only";
-import { Connection, Keypair, PublicKey, ComputeBudgetProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, ComputeBudgetProgram, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import BN from "bn.js";
 import { env } from "./env";
 
@@ -40,6 +40,8 @@ export const pumpCoinUrl = (mint: string) => `https://pump.fun/coin/${mint}`;
 /** Build, sign (wallet + fresh mint key) and send the create (+ optional dev buy). Returns mint and signature. */
 export async function launchCoin(p: {
   secretKey: Uint8Array; name: string; symbol: string; uri: string; devBuySol: number;
+  /** Gas tank: pays the fee and adds the missing rent to the creator inside the same transaction. */
+  tank?: { secretKey: Uint8Array; topUpLamports: number } | null;
 }): Promise<{ mint: string; signature: string }> {
   // loaded on demand: the SDK pulls in Anchor, which only launches need
   const { OnlinePumpSdk, PUMP_SDK, getBuyTokenAmountFromSolAmount } = await import("@pump-fun/pump-sdk");
@@ -47,7 +49,9 @@ export async function launchCoin(p: {
   const mint = Keypair.generate();
   const online = new OnlinePumpSdk(conn());
   const global = await online.fetchGlobal();
+  const tank = p.tank ? Keypair.fromSecretKey(p.tank.secretKey) : null;
   const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: 500_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 100_000 })];
+  if (tank && p.tank!.topUpLamports > 0) ixs.push(SystemProgram.transfer({ fromPubkey: tank.publicKey, toPubkey: user.publicKey, lamports: p.tank!.topUpLamports }));
   if (p.devBuySol > 0) {
     const feeConfig = await online.fetchFeeConfig().catch(() => null);
     const solAmount = new BN(Math.floor(p.devBuySol * 1e9));
@@ -62,12 +66,13 @@ export async function launchCoin(p: {
     }));
   }
   const { blockhash, lastValidBlockHeight } = await conn().getLatestBlockhash("confirmed");
-  const msg = new TransactionMessage({ payerKey: user.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message();
+  const msg = new TransactionMessage({ payerKey: (tank ?? user).publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message();
   const tx = new VersionedTransaction(msg);
-  tx.sign([user, mint]);
+  tx.sign(tank ? [tank, user, mint] : [user, mint]);
   const signature = await conn().sendRawTransaction(tx.serialize(), { skipPreflight: false, preflightCommitment: "confirmed" });
   const res = await conn().confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
   if (res.value.err) throw new Error(`Launch failed on chain: ${JSON.stringify(res.value.err)}`);
   user.secretKey.fill(0);
+  tank?.secretKey.fill(0);
   return { mint: mint.publicKey.toBase58(), signature };
 }

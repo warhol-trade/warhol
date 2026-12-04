@@ -139,7 +139,7 @@ function deposit(s){const any=s.anyChain;const cur=tab==="any"&&any?{address:any
  return '<div class="card">'+head("Deposit")+'<div class="bd"><div class="lab">Add money</div><div class="big">'+(tab==="any"&&any?"Any chain":"Solana")+'</div>'+
  (any?'<div class="seg"><button class="'+(tab==="solana"?"on":"")+'" data-act="tab-solana">Solana</button><button class="'+(tab==="any"?"on":"")+'" data-act="tab-any">Any chain</button></div>':'')+
  '<div class="dep"><div class="qr">'+cur.qrSvg+'</div><div class="addr">'+esc(cur.address)+'</div></div>'+
- '<div class="note">'+(tab==="any"&&any?"ETH or USDC on "+esc(any.chains.join(", "))+". Arrives as SOL via Relay.":"USDC or SOL. Keep about 0.03 SOL for fees.")+'</div>'+
+ '<div class="note">'+(tab==="any"&&any?"ETH or USDC on "+esc(any.chains.join(", "))+". Arrives as SOL via Relay.":(s.gasless?"USDC or SOL. No SOL needed for fees: Warhol pays them.":"USDC or SOL. Keep about 0.03 SOL for fees."))+'</div>'+
  '<div class="btns"><button class="key" data-act="copy" data-copy="'+esc(cur.address)+'">Copy address</button></div></div></div>'}
 const COLORS=["#e0a800","#2a7de1","#2a7de1","#2a7de1","#2a9d8f","#c9a227"],PCOL=["#9b51e0","#e2683c","#0ea5e9"];
 function chart(s){const c=s.candles||[];if(!c.length)return '<div class="card">'+head("Chart")+'<div class="bd"><div class="note">No candles.</div></div></div>';

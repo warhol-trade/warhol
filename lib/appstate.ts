@@ -1,5 +1,6 @@
 import "server-only";
 import { avatarOf, displayName } from "./avatar";
+import { gasTank } from "./gas";
 import { getAccount, savedAddresses, spentToday } from "./users";
 import { getBalances } from "./solana";
 import { phoenixAccount } from "./phoenix";
@@ -40,6 +41,7 @@ export async function appState(userId: string) {
     return { day: d, usd: byDay.get(d) ?? 0 };
   });
   return {
+    gasless: Boolean(await gasTank().catch(() => null)),
     wallet: acct.wallet, login: acct.label ?? acct.loginId, loginKind: acct.loginKind,
     me: { name: displayName(acct), avatar: avatarOf(acct.userId, acct.avatarUrl), via: acct.loginKind === "solana" ? "Solana wallet" : acct.label?.startsWith("@") ? "X" : acct.label?.includes("@") ? "Email" : "Warhol" },
     limits: acct.limits, balances, phoenix, solPriceUsd: sol, totalUsd,

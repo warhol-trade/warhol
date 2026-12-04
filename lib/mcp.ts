@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import QRCode from "qrcode";
+import { gasTank } from "./gas";
 import { CARD_URI, cardHtml } from "./card";
 import { env } from "./env";
 import { getAccount, savedAddresses, spentToday } from "./users";
@@ -141,8 +142,9 @@ export function registerWarhol(server: Server) {
         evmDepositAddress(userId, acct.wallet).catch(() => null),
       ]);
       const evmQr = evm ? await QRCode.toString(evm.address, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }) : null;
-      return text(`Solana: send USDC or SOL to ${acct.wallet} (keep ~0.03 SOL for fees).${evm ? ` Any other chain: send ETH or USDC on ${evm.chains.join(", ")} to ${evm.address}; Relay delivers it as SOL.` : ""}`,
-        { view: "deposit", address: acct.wallet, qrSvg, explorer: solscanAccount(acct.wallet), anyChain: evm ? { ...evm, qrSvg: evmQr } : null });
+      const gasless = Boolean(await gasTank().catch(() => null));
+      return text(`Solana: send USDC or SOL to ${acct.wallet} (${gasless ? "no SOL needed for fees: Warhol pays them" : "keep ~0.03 SOL for fees"}).${evm ? ` Any other chain: send ETH or USDC on ${evm.chains.join(", ")} to ${evm.address}; Relay delivers it as SOL.` : ""}`,
+        { view: "deposit", address: acct.wallet, qrSvg, gasless, explorer: solscanAccount(acct.wallet), anyChain: evm ? { ...evm, qrSvg: evmQr } : null });
     } catch (e) { return fail(e); }
   });
 
@@ -363,7 +365,7 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("prepare_launch", {
     title: "Prepare a pump.fun coin launch",
-    description: `Launch a new coin on pump.fun from the user's Warhol wallet, with an optional first buy (dev buy) in SOL. Use when the user wants to create, launch or deploy a token or memecoin. Needs a name (max 32 chars) and ticker (max 10). image_url should be a direct https link to an image; without one the Warhol banana is used. Costs about ${"0.03"} SOL plus the dev buy. Shows a card the user confirms; if the wallet is short, the card asks for the SOL.`,
+    description: `Launch a new coin on pump.fun from the user's Warhol wallet, with an optional first buy (dev buy) in SOL. Use when the user wants to create, launch or deploy a token or memecoin. Needs a name (max 32 chars) and ticker (max 10). image_url should be a direct https link to an image; without one the Warhol banana is used. Warhol pays the network fee and usually the creation rent, so it costs about the dev buy. Shows a card the user confirms; if the wallet is short, the card asks for the SOL.`,
     inputSchema: z.object({
       name: z.string().min(1).max(32),
       ticker: z.string().min(1).max(10),
