@@ -1,12 +1,14 @@
 import { LoginScreen } from "@/components/LoginScreen";
 import { SiteHeader } from "@/components/site/SiteHeader";
-import { Glass } from "@/components/site/Glass";
 import { sessionUserId } from "@/lib/session";
 import { privyLogin } from "@/lib/privy";
 import { getAccount } from "@/lib/users";
 import { clientLabel, getClient } from "@/lib/oauth";
 import { shortAddr } from "@/lib/format";
-import { safety } from "@/lib/config";
+import Link from "next/link";
+import { usd } from "@/lib/format";
+import { avatarOf, displayName } from "@/lib/avatar";
+import { Glyph, type GlyphName } from "@/components/app/Glyph";
 
 export const metadata = { title: "Connect" };
 export const dynamic = "force-dynamic";
@@ -49,64 +51,93 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   }
   const acct = await getAccount(userId);
 
-  const can = [
-    "See your Warhol wallet: balances, positions, limits",
-    "Research any coin on any chain with CoinGecko data",
-    "Prepare Phoenix perp trades and withdrawals for you to confirm",
+  const name = acct ? displayName(acct) : "";
+  const via = !acct ? "" : acct.loginKind === "solana" ? "Signed in with a Solana wallet" : acct.label ?? "Signed in";
+  const logo = aiLogoFor(label);
+  let back = "";
+  try { back = new URL(redirectUri).host; } catch {}
+  const L = acct?.limits;
+  const appsOn = L ? Object.values(L.apps).filter(Boolean).length : 0;
+
+  const can: [GlyphName, string, string][] = [
+    ["wallet", "See your wallet", "Balances, positions, limits and activity"],
+    ["activity", "Research any coin", "Prices, charts and trends on any chain, with CoinGecko data"],
+    ["bolt", "Prepare moves for you", "Trades, swaps, stakes, loans and launches, each waiting for your tap"],
   ];
-  const cannot = [
-    "Confirm or sign anything. Only you can, on the card",
-    `Go over your limits (${"$" + safety.perActionUsd} a trade, ${"$" + safety.perDayUsd} a day to start)`,
-    "Send funds to an address you did not save yourself",
+  const never: [GlyphName, string][] = [
+    ["approvals", "Confirm or sign anything. Only you can, on the card"],
+    ["limits", "Go over your limits, whatever it is asked"],
+    ["out", "Send money to an address you did not save yourself"],
   ];
 
   return (
-    <div className="site min-h-dvh">
-      <SiteHeader signedIn right={<span />} />
-      <main className="mx-auto flex max-w-[520px] flex-col px-5 pb-10 pt-10 sm:pt-14">
-        <p className="eyebrow self-start">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--s-y)]" />
-          Connect {label}
-        </p>
-        <h1 className="h mt-6 text-[clamp(40px,8vw,60px)]">
-          Let {label} use your <span className="text-[var(--s-y-ink)]">wallet</span>?
-        </h1>
-        <div className="mono mt-5 flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-[var(--s-muted)]">
-          <span>you {acct ? (acct.label ?? shortAddr(acct.loginId, 5)) : ""}</span>
-          <span>wallet {acct ? shortAddr(acct.wallet, 5) : ""}</span>
+    <div className="ap-root az">
+      <main className="az-main">
+        <Link href="/" className="az-brand"><span className="ap-brand-m"><img src="/brand/mark-light.svg" alt="" /></span><b>Warhol</b></Link>
+        <div className="az-card">
+          <div className="az-pair" aria-hidden>
+            <span className="az-logo">{logo ? <img src={logo} alt="" /> : <b>{label.slice(0, 1)}</b>}</span>
+            <span className="az-link"><i /><span><Glyph name="check" size={12} /></span><i /></span>
+            <span className="az-logo dark"><img src="/brand/mark-light.svg" alt="" /></span>
+          </div>
+          <h1 className="az-h">{label} wants to use your Warhol wallet</h1>
+          <p className="az-sub">It prepares; you confirm every move. Disconnect it any time.</p>
+
+          {acct && (
+            <div className="az-acct">
+              <img className="ap-av" src={avatarOf(acct.userId, acct.avatarUrl)} alt="" />
+              <span className="ap-me-t"><b className="ap-trunc">{name}</b><small className="ap-trunc">{via}</small></span>
+              <span className="az-wal num" title={acct.wallet}><img src="/protocols/solana.png" alt="" />{shortAddr(acct.wallet, 4)}</span>
+            </div>
+          )}
+
+          <div className="az-sec">
+            <span className="az-sec-t">{label} will be able to</span>
+            {can.map(([g, t, d]) => (
+              <div key={t} className="az-row">
+                <span className="az-ic"><Glyph name={g} size={15} /></span>
+                <span className="ap-t"><b>{t}</b><small>{d}</small></span>
+              </div>
+            ))}
+          </div>
+
+          <div className="az-sec">
+            <span className="az-sec-t">It can never</span>
+            {never.map(([g, t]) => (
+              <div key={t} className="az-row never">
+                <span className="az-ic"><Glyph name={g} size={15} /></span>
+                <span className="ap-t"><b>{t}</b></span>
+              </div>
+            ))}
+          </div>
+
+          {L && (
+            <div className="az-lim">
+              <div><span>Per trade</span><b className="num">{usd(L.perActionUsd)}</b></div>
+              <div><span>Per day</span><b className="num">{usd(L.perDayUsd)}</b></div>
+              <div><span>Leverage</span><b className="num">{L.maxLeverage}x max</b></div>
+              <div><span>Apps</span><b className="num">{appsOn} on</b></div>
+            </div>
+          )}
+
+          <form method="post" action="/oauth/authorize/decision" className="az-acts">
+            {["client_id", "redirect_uri", "state", "code_challenge", "scope", "resource"].map((k) => (
+              <input key={k} type="hidden" name={k} value={sp[k] ?? ""} />
+            ))}
+            <button name="decision" value="deny" className="ap-btn az-btn">Cancel</button>
+            <button name="decision" value="allow" className="ap-btn pri az-btn grow">Allow {label}</button>
+          </form>
+          {back && <p className="az-back">You will go back to <b>{back}</b></p>}
         </div>
-
-        <Glass className="mt-8 p-5 sm:p-6">
-          <p className="mono text-[11px] uppercase tracking-[0.12em] text-[var(--s-faint)]">{label} can</p>
-          <ul className="mt-3 space-y-2.5">
-            {can.map((t) => (
-              <li key={t} className="flex gap-3 text-[15px]">
-                <svg className="mt-1 shrink-0 text-[#0ba05f]" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
-                {t}
-              </li>
-            ))}
-          </ul>
-          <div className="my-5 h-px bg-[var(--s-line)]" />
-          <p className="mono text-[11px] uppercase tracking-[0.12em] text-[var(--s-faint)]">It can never</p>
-          <ul className="mt-3 space-y-2.5">
-            {cannot.map((t) => (
-              <li key={t} className="flex gap-3 text-[15px]">
-                <svg className="mt-1 shrink-0 text-[#d2372c]" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                {t}
-              </li>
-            ))}
-          </ul>
-        </Glass>
-
-        <form method="post" action="/oauth/authorize/decision" className="mt-8 flex gap-2">
-          {["client_id", "redirect_uri", "state", "code_challenge", "scope", "resource"].map((k) => (
-            <input key={k} type="hidden" name={k} value={sp[k] ?? ""} />
-          ))}
-          <button name="decision" value="deny" className="lbtn lbtn-n lbtn-lg flex-1 justify-center">Not now</button>
-          <button name="decision" value="allow" className="lbtn lbtn-y lbtn-lg flex-[2] justify-center">Allow {label}</button>
-        </form>
-        <p className="mt-4 text-center text-[13px] text-[var(--s-faint)]">Disconnect it any time from your wallet.</p>
+        <p className="az-foot">
+          Change limits any time at <Link href="/app/limits">warhol.trade/app</Link> · <Link href="/terms">Terms</Link> · <Link href="/privacy">Privacy</Link>
+        </p>
       </main>
     </div>
   );
+}
+
+function aiLogoFor(name: string): string | null {
+  const k = [[/claude/i, "claude"], [/chatgpt|openai|gpt/i, "chatgpt"], [/gemini/i, "gemini"], [/cursor/i, "cursor"], [/perplexity/i, "perplexity"]].find(([r]) => (r as RegExp).test(name))?.[1];
+  return k ? `/ai/${k}.svg` : null;
 }

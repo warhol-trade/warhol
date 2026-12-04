@@ -41,23 +41,31 @@ export async function verifyPrivyToken(token: string): Promise<string | null> {
 }
 
 /** Email (or provider handle) for display, read with the app secret. */
-export async function privyUserLabel(did: string): Promise<string | null> {
-  if (!SECRET()) return null;
+/** How the person signed in, for the dashboard: an email or @handle, a display name and a picture when the provider has one. */
+export async function privyProfile(did: string): Promise<{ label: string | null; name: string | null; avatar: string | null }> {
+  const none = { label: null, name: null, avatar: null };
+  if (!SECRET()) return none;
   try {
     const r = await fetch(`https://auth.privy.io/api/v1/users/${encodeURIComponent(did)}`, {
       headers: { authorization: `Basic ${Buffer.from(`${APP_ID()}:${SECRET()}`).toString("base64")}`, "privy-app-id": APP_ID() },
       cache: "no-store",
     });
-    if (!r.ok) return null;
-    const u = (await r.json()) as { linked_accounts?: { type: string; address?: string; email?: string; name?: string }[] };
+    if (!r.ok) return none;
+    type A = { type: string; address?: string; email?: string; name?: string; username?: string; profile_picture_url?: string };
+    const u = (await r.json()) as { linked_accounts?: A[] };
+    let label: string | null = null, name: string | null = null, avatar: string | null = null;
     for (const a of u.linked_accounts ?? []) {
-      if (a.type === "email" && a.address) return a.address;
-      if ((a.type === "google_oauth" || a.type === "apple_oauth") && a.email) return a.email;
-      if (a.type === "twitter_oauth" && (a as { username?: string }).username) return `@${(a as { username?: string }).username}`;
+      if (a.type === "twitter_oauth") {
+        if (a.username) label ??= `@${a.username}`;
+        if (a.name) name ??= a.name;
+        if (a.profile_picture_url) avatar ??= a.profile_picture_url.replace("_normal.", "_200x200.");
+      }
+      if ((a.type === "google_oauth" || a.type === "apple_oauth") && a.email) { label ??= a.email; if (a.name) name ??= a.name; }
+      if (a.type === "email" && a.address) label ??= a.address;
     }
-    return null;
+    return { label, name, avatar };
   } catch {
-    return null;
+    return none;
   }
 }
 

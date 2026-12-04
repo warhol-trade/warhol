@@ -128,6 +128,8 @@ create table if not exists launches (
 
 -- A readable name for the account (email for Privy logins).
 alter table users add column if not exists label text;
+alter table users add column if not exists avatar_url text;
+alter table users add column if not exists display_name text;
 
 -- Wallet value over time, for the Home chart. One row at most per user per hour.
 create table if not exists snapshots (

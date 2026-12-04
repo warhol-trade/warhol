@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppState } from "@/lib/appstate";
 import type { IntentView } from "@/lib/intents";
-import { ThemeKey } from "@/components/ThemeKey";
 import { ago, compact, pct, shortAddr, usd } from "@/lib/format";
 import { protocols } from "@/lib/config";
 import { PrivyProvider, useAddFunds } from "@privy-io/react-auth";
 import type { PrivyLogin } from "@/lib/privy";
+import { Glyph } from "./Glyph";
 
 /**
  * The Warhol app, laid out as Ryan's demo: a sidebar of seven sections, the cash card and
@@ -19,20 +19,22 @@ export type { Section };
 type Deposit = { solana: { address: string; qr: string }; evm: { address: string; qr: string; chains: string[] } | null };
 type Toast = { id: number; text: string; bad?: boolean };
 
-const NAV: { id: Section; label: string; icon: React.ReactNode }[] = [
-  { id: "home", label: "Home", icon: <img className="ap-3d" src="/3d/home.png" alt="" /> },
-  { id: "wallet", label: "Wallet", icon: <img className="ap-3d" src="/3d/wallet.png" alt="" /> },
-  { id: "agents", label: "Agents", icon: <img className="ap-3d" src="/3d/agents.png" alt="" /> },
-  { id: "approvals", label: "Approvals", icon: <img className="ap-3d" src="/3d/approvals.png" alt="" /> },
-  { id: "apps", label: "Apps", icon: <img className="ap-3d" src="/3d/apps.png" alt="" /> },
-  { id: "limits", label: "Limits", icon: <img className="ap-3d" src="/3d/limits.png" alt="" /> },
-  { id: "activity", label: "Activity", icon: <img className="ap-3d" src="/3d/activity.png" alt="" /> },
+const NAV: { id: Section; label: string; group: "money" | "ai" }[] = [
+  { id: "home", label: "Home", group: "money" },
+  { id: "wallet", label: "Wallet", group: "money" },
+  { id: "activity", label: "Activity", group: "money" },
+  { id: "agents", label: "Agents", group: "ai" },
+  { id: "approvals", label: "Approvals", group: "ai" },
+  { id: "apps", label: "Apps", group: "ai" },
+  { id: "limits", label: "Limits", group: "ai" },
 ];
+const TITLES: Record<Section, string> = { home: "Home", wallet: "Wallet", activity: "Activity", agents: "Agents", approvals: "Approvals", apps: "Apps", limits: "Limits" };
 
 export function AppShell({ section, initial, connectorUrl, deposit, focusIntent, privy }: { section: Section; initial: AppState; connectorUrl: string; deposit: Deposit; focusIntent: string | null; privy: PrivyLogin & { fiat: boolean } }) {
   const [s, setS] = useState(initial);
   const [stale, setStale] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [menu, setMenu] = useState<null | "top" | "side">(null);
   const fails = useRef(0);
 
   const toast = useCallback((text: string, bad = false) => {
@@ -63,6 +65,16 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
     return () => clearTimeout(t);
   }, [refresh]);
 
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest(".ap-menu, .ap-me")) setMenu(null);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [menu]);
+
   const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
   const walletUsd = s.totalUsd != null ? s.totalUsd - (s.phoenix?.portfolioValueUsd ?? 0) : null;
   const props = { s, stale, refresh, toast, connectorUrl, deposit, focusIntent, privy };
@@ -70,47 +82,65 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
   return (
     <div className="ap-root">
       <aside className="ap-side">
-        <Link href="/" className="ap-logo" aria-label="Warhol home"><img src="/brand/mark-light.svg" alt="" /></Link>
+        <Link href="/" className="ap-brand" aria-label="Warhol home">
+          <span className="ap-brand-m"><img src="/brand/mark-light.svg" alt="" /></span>
+          <b>Warhol</b>
+        </Link>
         <nav className="ap-nav" aria-label="Wallet">
-          {NAV.map((n) => (
-            <Link key={n.id} href={n.id === "home" ? "/app" : `/app/${n.id}`} className={`ap-navi ${section === n.id ? "on" : ""}`} aria-current={section === n.id ? "page" : undefined}>
-              {n.icon}
-              <span>{n.label}</span>
-              {n.id === "approvals" && pending.length > 0 && <em className="ap-badge">{pending.length}</em>}
-            </Link>
+          {(["money", "ai"] as const).map((g) => (
+            <div key={g} className="ap-grp">
+              <span className="ap-grp-t">{g === "money" ? "Money" : "Your AI"}</span>
+              {NAV.filter((n) => n.group === g).map((n) => (
+                <Link key={n.id} href={n.id === "home" ? "/app" : `/app/${n.id}`} className={`ap-navi ${section === n.id ? "on" : ""}`} aria-current={section === n.id ? "page" : undefined}>
+                  <Glyph name={n.id} size={17} />
+                  <span>{n.label}</span>
+                  {n.id === "approvals" && pending.length > 0 && <em className="ap-badge">{pending.length}</em>}
+                  {n.id === "agents" && s.agents.length > 0 && <em className="ap-count">{s.agents.length}</em>}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="ap-foot">
           <div className="ap-cash">
             <span>Available</span>
             <b className="num">{walletUsd != null ? usd(walletUsd) : "Loading"}</b>
+            <Link href="/app/wallet#add" className="ap-cash-add" aria-label="Add money"><Glyph name="plus" size={15} /></Link>
           </div>
-          <div className="ap-acct">
-            <span className="ap-av">{(s.login.replace(/^@/, "")[0] ?? "W").toUpperCase()}</span>
-            <span className="ap-acct-t">
-              <span className="ap-trunc">{s.login.includes("@") ? s.login : shortAddr(s.login, 4)}</span>
-              <small>Solana wallet</small>
-            </span>
-            <ThemeKey className="!h-8 !w-8" />
-          </div>
-          <button
-            className="ap-signout"
-            onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.assign("/"); }}
-          >
-            Sign out
+          <button className="ap-me wide" onClick={() => setMenu(menu === "side" ? null : "side")} aria-haspopup="menu" aria-expanded={menu === "side"}>
+            <img className="ap-av" src={s.me.avatar} alt="" />
+            <span className="ap-me-t"><b className="ap-trunc">{s.me.name}</b><small>{s.me.via}</small></span>
+            <Glyph name="dots" size={16} />
           </button>
+          {menu === "side" && <AccountMenu s={s} where="side" toast={toast} />}
         </div>
       </aside>
 
-      <main className="ap-main">
-        {section === "home" && <Home {...props} />}
-        {section === "wallet" && <WalletPage {...props} />}
-        {section === "agents" && <Agents {...props} />}
-        {section === "approvals" && <Approvals {...props} items={pending} />}
-        {section === "apps" && <Apps {...props} />}
-        {section === "limits" && <Limits {...props} />}
-        {section === "activity" && <ActivityPage {...props} />}
-      </main>
+      <div className="ap-col">
+        <header className="ap-top">
+          <div className="ap-crumb"><span>Warhol</span><i>/</i><b>{TITLES[section]}</b></div>
+          <div className="ap-top-r">
+            <Link href="/app/limits" className={`ap-state ${s.limits.paused ? "off" : "on"}`}>
+              <i />{s.limits.paused ? "Agents paused" : `${s.agents.length} agent${s.agents.length === 1 ? "" : "s"} live`}
+            </Link>
+            <button className="ap-me" onClick={() => setMenu(menu === "top" ? null : "top")} aria-haspopup="menu" aria-expanded={menu === "top"}>
+              <img className="ap-av sm" src={s.me.avatar} alt="" />
+              <span className="ap-me-n ap-trunc">{s.me.name}</span>
+              <span className="ap-role">Owner</span>
+            </button>
+            {menu === "top" && <AccountMenu s={s} where="top" toast={toast} />}
+          </div>
+        </header>
+        <main className="ap-main">
+          {section === "home" && <Home {...props} />}
+          {section === "wallet" && <WalletPage {...props} />}
+          {section === "agents" && <Agents {...props} />}
+          {section === "approvals" && <Approvals {...props} items={pending} />}
+          {section === "apps" && <Apps {...props} />}
+          {section === "limits" && <Limits {...props} />}
+          {section === "activity" && <ActivityPage {...props} />}
+        </main>
+      </div>
 
       <div className="ap-toasts">
         {toasts.map((t) => (
@@ -121,13 +151,78 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
   );
 }
 
+/* ---------------------------------------------------------- Account menu */
+function AccountMenu({ s, where, toast }: { s: AppState; where: "top" | "side"; toast: (t: string, bad?: boolean) => void }) {
+  const [dark, setDark] = useState(false);
+  useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
+  const theme = (next: boolean) => {
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    try { localStorage.setItem("warhol-theme", next ? "dark" : "light"); } catch {}
+  };
+  return (
+    <div className={`ap-menu ${where}`} role="menu">
+      <div className="ap-menu-h">
+        <img className="ap-av lg" src={s.me.avatar} alt="" />
+        <span className="ap-me-t">
+          <b className="ap-trunc">{s.me.name}</b>
+          <small className="ap-trunc">{s.login.includes("@") ? s.login : `Signed in with ${s.me.via}`}</small>
+        </span>
+      </div>
+      <button
+        className="ap-menu-w"
+        role="menuitem"
+        onClick={async () => { try { await navigator.clipboard.writeText(s.wallet); toast("Wallet address copied."); } catch {} }}
+      >
+        <img src="/protocols/solana.png" alt="" />
+        <span className="ap-me-t"><b className="num">{shortAddr(s.wallet, 6)}</b><small>Your Warhol wallet on Solana</small></span>
+        <Glyph name="copy" size={15} />
+      </button>
+      <div className="ap-menu-sep" />
+      <Link href="/app/wallet" className="ap-menu-i" role="menuitem"><Glyph name="wallet" size={16} />Wallet and deposits</Link>
+      <Link href="/app/limits" className="ap-menu-i" role="menuitem"><Glyph name="limits" size={16} />Limits and address book</Link>
+      <a href="https://github.com/warhol-trade/warhol#readme" target="_blank" rel="noreferrer" className="ap-menu-i" role="menuitem"><Glyph name="book" size={16} />How Warhol works<Glyph name="ext" size={13} className="ap-menu-ext" /></a>
+      <div className="ap-menu-i static">
+        <Glyph name={dark ? "moon" : "sun"} size={16} />Theme
+        <span className="ap-mini-seg">
+          <button className={!dark ? "on" : ""} onClick={() => theme(false)}>Light</button>
+          <button className={dark ? "on" : ""} onClick={() => theme(true)}>Dark</button>
+        </span>
+      </div>
+      <div className="ap-menu-sep" />
+      <button className="ap-menu-i danger" role="menuitem" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.assign("/"); }}>
+        <Glyph name="logout" size={16} />Sign out
+      </button>
+    </div>
+  );
+}
+
 type P = { s: AppState; stale: boolean; refresh: () => Promise<void>; toast: (t: string, bad?: boolean) => void; connectorUrl: string; deposit: Deposit; focusIntent: string | null; privy: PrivyLogin & { fiat: boolean } };
+
+function PageHead({ title, sub, children }: { title: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="ap-ph">
+      <div className="ap-ph-t">
+        <h1 className="ap-h1">{title}</h1>
+        {sub && <p className="ap-sub">{sub}</p>}
+      </div>
+      {children && <div className="ap-ph-a">{children}</div>}
+    </div>
+  );
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
 
 /* ------------------------------------------------------------------ Home */
 function Home({ s, stale, refresh, toast }: P) {
   const [range, setRange] = useState<"1W" | "1M" | "3M">("1M");
   const [hide, setHide] = useState(false);
   const [send, setSend] = useState(false);
+  const [hello, setHello] = useState("Hello");
+  useEffect(() => setHello(greeting()), []);
   const series = useMemo(() => {
     const days = range === "1W" ? 7 : range === "1M" ? 30 : 90;
     const from = Date.now() - days * 86400_000;
@@ -139,59 +234,106 @@ function Home({ s, stale, refresh, toast }: P) {
     if (!first || s.totalUsd == null || s.series.length < 2 || Date.now() - new Date(s.series[0].at).getTime() < 86400_000) return null;
     return s.totalUsd - first.usd;
   }, [s.series, s.totalUsd]);
+  const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
+  const cash = s.tokens.find((t) => t.symbol === "USDC")?.valueUsd ?? s.balances?.usdc ?? 0;
+  const solUsd = s.balances && s.solPriceUsd ? s.balances.sol * s.solPriceUsd : 0;
+  const first = s.me.name.includes("…") ? "" : s.me.name.startsWith("@") ? s.me.name : s.me.name.split(" ")[0];
+  const week7 = s.spend7d.reduce((a, d) => a + d.usd, 0);
 
   return (
     <>
-      <div className="ap-hero">
-        <div>
-          <div className="ap-lab">
+      <PageHead
+        title={first ? `${hello}, ${first}` : hello}
+        sub={pending.length ? <><b className="ap-hl">{pending.length} {pending.length === 1 ? "thing needs" : "things need"} your decision.</b> Your AI prepared {pending.length === 1 ? "it" : "them"}; nothing moves until you confirm.</> : "Nothing needs you right now. Your AI prepares, you confirm."}
+      >
+        <Link href="/app/wallet#add" className="ap-btn pri"><Glyph name="plus" size={15} />Add money</Link>
+        <button className="ap-btn" onClick={() => setSend(true)}><Glyph name="out" size={15} />Withdraw</button>
+        <Link href="/app/agents" className="ap-btn"><img className="ap-btn-mark" src="/brand/mark-light.svg" alt="" />Connect your AI</Link>
+      </PageHead>
+
+      <div className="ap-stats">
+        <div className="ap-stat big">
+          <div className="ap-stat-l">
             Total balance
-            <button className="ap-eye" aria-label={hide ? "Show balance" : "Hide balance"} onClick={() => setHide((v) => !v)}>
-              <I d={hide ? "M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 9 5 10 7a13 13 0 01-3 3.7M6.6 6.6C4.2 8.1 2.6 10.4 2 12c1 2 5 7 10 7 1.6 0 3-.4 4.3-1" : "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z"} />
-            </button>
-            {stale && <span className="ap-stale">stale</span>}
+            <button className="ap-eye" aria-label={hide ? "Show balance" : "Hide balance"} onClick={() => setHide((v) => !v)}><Glyph name={hide ? "eyeOff" : "eye"} size={14} /></button>
+            {stale && <span className="ap-tag">stale</span>}
           </div>
-          <div className={`ap-total num ${hide ? "blur" : ""}`}>{s.totalUsd != null ? usd(s.totalUsd) : "Loading"}</div>
-          {week != null && <div className={`ap-chg ${week >= 0 ? "up" : "down"}`}>{week >= 0 ? "+" : ""}{usd(week)} this week</div>}
-          <div className="ap-acts">
-            <Link href="/app/wallet#add" className="ap-pill pri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add money</Link>
-            <button className="ap-pill" onClick={() => setSend(true)}><img className="ap-3d" src="/3d/send.png" alt="" />Withdraw</button>
-            <Link href="/app/agents" className="ap-pill"><img className="ap-3d" src="/brand/mark-light.svg" alt="" />Connect your AI</Link>
-          </div>
+          <div className={`ap-stat-v num ${hide ? "blur" : ""}`}>{s.totalUsd != null ? usd(s.totalUsd) : "—"}</div>
+          <div className="ap-stat-s">{week != null ? <span className={week >= 0 ? "up" : "down"}>{week >= 0 ? "▲ +" : "▼ "}{usd(week)} this week</span> : "Wallet + Phoenix, live"}</div>
         </div>
-        <div className="ap-chartbox">
-          <div className="ap-seg">
-            {(["1W", "1M", "3M"] as const).map((r) => (
-              <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r}</button>
-            ))}
-          </div>
-          <Chart points={series} />
+        <div className="ap-stat">
+          <div className="ap-stat-l">Cash</div>
+          <div className={`ap-stat-v num ${hide ? "blur" : ""}`}>{usd(cash)}</div>
+          <div className="ap-stat-s">USDC · {(s.balances?.sol ?? 0).toLocaleString("en-US", { maximumFractionDigits: 3 })} SOL ({usd(solUsd)})</div>
         </div>
+        <div className="ap-stat">
+          <div className="ap-stat-l">Spent today</div>
+          <div className="ap-stat-v num">{usd(s.spentToday)}</div>
+          <div className="ap-meter"><i style={{ width: `${Math.min(100, Math.max(s.spentToday > 0 ? 3 : 0, (s.spentToday / s.limits.perDayUsd) * 100))}%` }} /></div>
+          <div className="ap-stat-s">of {usd(s.limits.perDayUsd)} a day · {usd(s.limits.perActionUsd)} a trade</div>
+        </div>
+        <Link href="/app/agents" className="ap-stat link">
+          <div className="ap-stat-l">Agents</div>
+          <div className="ap-stat-row"><span className="ap-stat-v num">{s.agents.length}</span><AiStack names={s.agents.map((a) => a.name)} /></div>
+          <div className="ap-stat-s">{s.agents.length ? `Last used ${ago(s.agents[0].lastUsedAt)}` : "Connect Claude or ChatGPT"}</div>
+        </Link>
       </div>
 
-      <div className="ap-two">
-        <Allocation s={s} />
-        <div className="ap-card">
-          <h3 className="ap-h3">Today</h3>
-          <Meter label="Spent of your daily limit" value={`${usd(s.spentToday)} of ${usd(s.limits.perDayUsd)}`} ratio={s.spentToday / s.limits.perDayUsd} />
-          <Meter label="Per trade, before it is blocked" value={usd(s.limits.perActionUsd)} ratio={0} hideBar />
-          <div className="ap-row-sb" style={{ marginTop: 16 }}>
-            <span>Agent spend, last 7 days</span>
-            <b className="num">{usd(s.spend7d.reduce((a, d) => a + d.usd, 0))}</b>
-          </div>
-          <Bars days={s.spend7d} />
+      <div className="ap-grid">
+        <div className="ap-colm">
+          <section className="ap-card pad0">
+            <div className="ap-card-h">
+              <div><h3 className="ap-h3">Balance</h3><small className="ap-card-s">Recorded every hour</small></div>
+              <div className="ap-seg sm">
+                {(["1W", "1M", "3M"] as const).map((r) => <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r}</button>)}
+              </div>
+            </div>
+            <div className="ap-card-b"><Chart points={series} /></div>
+          </section>
+
+          <section className="ap-card pad0">
+            <div className="ap-card-h">
+              <div><h3 className="ap-h3">Recent activity</h3><small className="ap-card-s">What your AI prepared, newest first</small></div>
+              <Link href="/app/activity" className="ap-link">See all<Glyph name="chev" size={14} /></Link>
+            </div>
+            <ActivityList items={s.intents.slice(0, 6)} empty="Nothing yet. Ask your AI to buy, stake or trade and it shows up here." flush />
+            {s.intents.length > 0 && <div className="ap-card-f">Showing {Math.min(6, s.intents.length)} of {s.intents.length} · agent spend {usd(week7)} in 7 days</div>}
+          </section>
+        </div>
+
+        <div className="ap-colm">
+          <section className="ap-card pad0 ap-needs">
+            <div className="ap-card-h">
+              <div><h3 className="ap-h3">Needs you</h3><small className="ap-card-s">{pending.length ? `${pending.length} waiting` : "All clear"}</small></div>
+              {pending.length > 0 && <Link href="/app/approvals" className="ap-link">Open<Glyph name="chev" size={14} /></Link>}
+            </div>
+            {pending.length === 0 ? (
+              <div className="ap-clear"><span className="ap-clear-i"><Glyph name="check" size={16} /></span>Nothing is waiting for you.</div>
+            ) : (
+              <div className="ap-rows">
+                {pending.slice(0, 3).map((it) => (
+                  <Link key={it.id} href={`/app/approvals?intent=${it.id}`} className="ap-rowi">
+                    <KindMark it={it} />
+                    <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small>{it.agent ?? "Your AI"} · {ago(it.createdAt)}</small></span>
+                    <StatusBadge status={it.status} />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <Allocation s={s} />
+
+          <section className="ap-card pad0">
+            <div className="ap-card-h"><div><h3 className="ap-h3">Controls</h3><small className="ap-card-s">What your AI may do</small></div></div>
+            <div className="ap-rows">
+              <Row href="/app/apps" icon={<span className="ap-logos">{APPS.slice(0, 3).map((a) => <img key={a.key} src={a.logo} alt="" />)}</span>} title="Apps" sub="Phoenix, Jupiter, staking, pump.fun, Kamino" right={`${Object.values(s.limits.apps).filter(Boolean).length} of ${APPS.length} on`} wide />
+              <Row href="/app/limits" icon={<Glyph name="limits" size={16} />} title="Limits" sub={`${usd(s.limits.perActionUsd)} a trade · ${usd(s.limits.perDayUsd)} a day · ${s.limits.maxLeverage}x max`} right={s.limits.paused ? "Paused" : "On"} />
+              <Row href="/app/limits#book" icon={<Glyph name="book" size={16} />} title="Address book" sub="Money only leaves to these" right={`${s.addresses.length}`} />
+            </div>
+          </section>
         </div>
       </div>
-
-      <div className="ap-sech"><h2>Connected</h2><Link href="/app/agents">Manage</Link></div>
-      <div className="ap-list">
-        <Row href="/app/agents" wide icon={<AiStack names={s.agents.map((a) => a.name)} />} title="Agents" sub={s.agents.length ? s.agents.map((a) => a.name).join(", ") : "None yet. Connect Claude or ChatGPT."} right={`${s.agents.length} on`} />
-        <Row href="/app/apps" icon={<img src="/3d/apps.png" alt="" />} title="Apps" sub="Phoenix, Jupiter, staking, pump.fun, Kamino" right={`${Object.values(s.limits.apps).filter(Boolean).length} on`} />
-        <Row href="/app/limits" icon={<img src="/3d/limits.png" alt="" />} title="Limits" sub={s.limits.paused ? "Agents are paused" : `${usd(s.limits.perActionUsd)} a trade, ${usd(s.limits.perDayUsd)} a day`} right={s.limits.paused ? "Paused" : "On"} />
-      </div>
-
-      <div className="ap-sech"><h2>Recent activity</h2><Link href="/app/activity">See all</Link></div>
-      <ActivityList items={s.intents.slice(0, 5)} empty="Nothing yet. Ask your AI to buy, stake or trade and it shows up here." />
 
       {send && <SendSheet s={s} onClose={() => setSend(false)} refresh={refresh} toast={toast} />}
     </>
@@ -247,16 +389,16 @@ function Allocation({ s }: { s: AppState }) {
   let acc = 0;
   const C = 2 * Math.PI * 42;
   return (
-    <div className="ap-card">
-      <div className="ap-row-sb">
-        <h3 className="ap-h3" style={{ margin: 0 }}>Allocation</h3>
+    <section className="ap-card pad0">
+      <div className="ap-card-h">
+        <div><h3 className="ap-h3">Allocation</h3><small className="ap-card-s">{by === "asset" ? "By what you hold" : "By where it sits"}</small></div>
         <div className="ap-seg sm">
           <button className={by === "asset" ? "on" : ""} onClick={() => setBy("asset")}>By asset</button>
           <button className={by === "place" ? "on" : ""} onClick={() => setBy("place")}>By place</button>
         </div>
       </div>
       {total <= 0 ? (
-        <p className="ap-empty">Empty for now. Add money and it shows here, split by what you hold.</p>
+        <div className="ap-clear">Empty for now. Add money and it shows here.</div>
       ) : (
         <div className="ap-alloc">
           <svg viewBox="0 0 100 100" className="ap-donut" aria-hidden>
@@ -282,7 +424,7 @@ function Allocation({ s }: { s: AppState }) {
           </ul>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -329,11 +471,11 @@ function AiBadge({ name }: { name: string }) {
 
 function Row({ href, icon, title, sub, right, wide = false }: { href: string; icon: React.ReactNode; title: string; sub: string; right: string; wide?: boolean }) {
   return (
-    <Link href={href} className="ap-li">
+    <Link href={href} className="ap-rowi">
       <span className={wide ? "ap-gi-wide" : "ap-gi"}>{icon}</span>
       <span className="ap-t"><b>{title}</b><small className="ap-trunc">{sub}</small></span>
       <span className="ap-r">{right}</span>
-      <I d="M9 6l6 6-6 6" />
+      <Glyph name="chev" size={14} className="ap-chev" />
     </Link>
   );
 }
@@ -350,8 +492,7 @@ function WalletPage({ s, deposit, privy, toast }: P) {
   const others = s.tokens.filter((t) => t.symbol !== "USDC");
   return (
     <>
-      <h1 className="ap-h1">Wallet</h1>
-      <p className="ap-sub">One Solana wallet. Money from any chain arrives here.</p>
+      <PageHead title="Wallet" sub="One Solana wallet. Money from any chain arrives here." />
       <div className="ap-list">
         <Item icon={<I d="M3 7h18v10H3zM12 12m-2 0a2 2 0 104 0 2 2 0 10-4 0" />} title="Cash" sub="USDC, used for trades" right={usd(usdc?.valueUsd ?? s.balances?.usdc ?? 0)} />
         <Item icon={<img src="/protocols/solana.png" alt="" />} title="Solana" sub={`${(s.balances?.sol ?? 0).toLocaleString("en-US", { maximumFractionDigits: 4 })} SOL`} right={solUsd != null ? usd(solUsd) : ""} />
@@ -434,12 +575,12 @@ function BuyWithCard({ address, toast }: { address: string; toast: (t: string, b
       <span className="ap-lab">Amount in USD</span>
       <input id="buy-amt" className="ap-inp num" style={{ marginTop: 8, maxWidth: 220 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} />
       <div className="ap-acts">
-        <button className="ap-pill pri" disabled={!!busy} onClick={() => go("APPLE_PAY")}>
+        <button className="ap-btn pri" disabled={!!busy} onClick={() => go("APPLE_PAY")}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.5-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.4z" /></svg>
           {busy === "APPLE_PAY" ? "Opening" : "Apple Pay"}
         </button>
-        <button className="ap-pill" disabled={!!busy} onClick={() => go("CREDIT_DEBIT_CARD")}>
-          <img className="ap-3d" src="/3d/card.png" alt="" />
+        <button className="ap-btn" disabled={!!busy} onClick={() => go("CREDIT_DEBIT_CARD")}>
+          <Glyph name="card" size={15} />
           {busy === "CREDIT_DEBIT_CARD" ? "Opening" : "Debit or credit card"}
         </button>
       </div>
@@ -479,8 +620,7 @@ function Agents({ s, connectorUrl, refresh, toast }: P) {
   const [host, setHost] = useState("Claude");
   return (
     <>
-      <h1 className="ap-h1">Agents</h1>
-      <p className="ap-sub">The AI apps that can use your wallet. They prepare; you confirm.</p>
+      <PageHead title="Agents" sub="The AI apps that can use your wallet. They prepare; you confirm." />
       <div className="ap-card">
         <span className="ap-lab">Connector address</span>
         <CopyRow value={connectorUrl} />
@@ -499,7 +639,7 @@ function Agents({ s, connectorUrl, refresh, toast }: P) {
             <div key={a.clientId} className="ap-li static">
               <AiBadge name={a.name} />
               <span className="ap-t"><b>{a.name}</b><small>Last used {ago(a.lastUsedAt)}</small></span>
-              <button className="ap-pill danger" onClick={async () => { await fetch(`/api/app/agents?client_id=${encodeURIComponent(a.clientId)}`, { method: "DELETE" }); toast(`${a.name} disconnected.`); refresh(); }}>Disconnect</button>
+              <button className="ap-btn danger" onClick={async () => { await fetch(`/api/app/agents?client_id=${encodeURIComponent(a.clientId)}`, { method: "DELETE" }); toast(`${a.name} disconnected.`); refresh(); }}>Disconnect</button>
             </div>
           ))}
         </div>
@@ -525,26 +665,27 @@ function Approvals({ items, refresh, toast, focusIntent }: P & { items: IntentVi
   };
   return (
     <>
-      <h1 className="ap-h1">Approvals</h1>
-      <p className="ap-sub">Anything your AI prepared that is still waiting. Chat apps show these as cards; you can also confirm here.</p>
+      <PageHead title="Approvals" sub="Anything your AI prepared that is still waiting. Chat apps show these as cards; you can also confirm here." />
       {items.length === 0 ? (
         <p className="ap-empty">Nothing waiting.</p>
       ) : (
         <div className="ap-list">
           {items.map((it) => (
             <div key={it.id} className={`ap-li static col ${focusIntent === it.id ? "focus" : ""}`}>
-              <div className="ap-row-sb" style={{ width: "100%" }}>
+              <div className="ap-row-sb" style={{ width: "100%", justifyContent: "flex-start" }}>
+                <KindMark it={it} />
                 <span className="ap-t"><b>{title(it)}</b><small>From {it.agent ?? "your AI"} · {it.status === "needs_funding" ? "needs money first" : `expires ${new Date(it.expiresAt).toLocaleTimeString()}`}</small></span>
+                <StatusBadge status={it.status} />
               </div>
               {it.status === "needs_funding" ? (
                 <div className="ap-acts" style={{ marginTop: 10 }}>
-                  <Link href="/app/wallet#add" className="ap-pill pri">Add money</Link>
-                  <button className="ap-pill" onClick={() => act(it.id, "cancel")} disabled={!!busy}>Cancel</button>
+                  <Link href="/app/wallet#add" className="ap-btn pri">Add money</Link>
+                  <button className="ap-btn" onClick={() => act(it.id, "cancel")} disabled={!!busy}>Cancel</button>
                 </div>
               ) : (
                 <div className="ap-acts" style={{ marginTop: 10 }}>
-                  <button className="ap-pill pri" onClick={() => act(it.id, "confirm")} disabled={!!busy}>{busy === it.id + "confirm" ? "Sending to Solana" : "Confirm"}</button>
-                  <button className="ap-pill" onClick={() => act(it.id, "cancel")} disabled={!!busy}>Cancel</button>
+                  <button className="ap-btn pri" onClick={() => act(it.id, "confirm")} disabled={!!busy}>{busy === it.id + "confirm" ? "Sending to Solana" : "Confirm"}</button>
+                  <button className="ap-btn" onClick={() => act(it.id, "cancel")} disabled={!!busy}>Cancel</button>
                 </div>
               )}
             </div>
@@ -568,8 +709,7 @@ function Apps({ s, refresh, toast }: P) {
   const [busy, setBusy] = useState<string | null>(null);
   return (
     <>
-      <h1 className="ap-h1">Apps</h1>
-      <p className="ap-sub">What your AI may use. Off means it is blocked, whatever it asks.</p>
+      <PageHead title="Apps" sub="What your AI may use. Off means it is blocked, whatever it asks." />
       <div className="ap-list">
         {APPS.map((a) => {
           const on = s.limits.apps[a.key];
@@ -628,13 +768,12 @@ function Limits({ s, refresh, toast }: P) {
   };
   return (
     <>
-      <h1 className="ap-h1">Limits</h1>
-      <p className="ap-sub">Inside these limits your AI needs one tap from you. Outside them it is blocked.</p>
+      <PageHead title="Limits" sub="Inside these limits your AI needs one tap from you. Outside them it is blocked." />
       <div className="ap-card ap-lim">
         <Slider id="lim-action" label="Per trade" value={f.perActionUsd} min={1} max={1000} step={5} fmt={usd} onChange={(v) => setF({ ...f, perActionUsd: v })} />
         <Slider id="lim-day" label="Per day" value={f.perDayUsd} min={5} max={5000} step={25} fmt={usd} onChange={(v) => setF({ ...f, perDayUsd: v })} />
         <Slider id="lim-lev" label="Max leverage" value={f.maxLeverage} min={1} max={20} step={1} fmt={(v) => `${v}x`} onChange={(v) => setF({ ...f, maxLeverage: v })} />
-        <button className="ap-pill pri" style={{ marginTop: 6, justifySelf: "start" }} disabled={saving} onClick={() => save()}>{saving ? "Saving" : "Save limits"}</button>
+        <button className="ap-btn pri" style={{ marginTop: 6, justifySelf: "start" }} disabled={saving} onClick={() => save()}>{saving ? "Saving" : "Save limits"}</button>
       </div>
       <div className="ap-list" style={{ marginTop: 14 }}>
         <div className="ap-li static">
@@ -648,7 +787,7 @@ function Limits({ s, refresh, toast }: P) {
           <Switch on={s.limits.paused} label="Pause all agents" onChange={(v) => save({ paused: v })} />
         </div>
       </div>
-      <div className="ap-sech"><h2>Address book</h2></div>
+      <div className="ap-sech" id="book"><h2>Address book</h2></div>
       <p className="ap-sub" style={{ marginTop: -6 }}>Money only leaves to addresses saved here. Never to one your AI read somewhere.</p>
       <Addresses s={s} refresh={refresh} toast={toast} />
     </>
@@ -674,7 +813,7 @@ function Addresses({ s, refresh, toast }: { s: AppState; refresh: () => Promise<
         <div key={a.id} className="ap-li static">
           <span className="ap-gi"><I d="M4 5h12a2 2 0 012 2v12H6a2 2 0 01-2-2zM8 9h6M8 13h4" /></span>
           <span className="ap-t"><b>{a.label}</b><small className="num ap-trunc">{shortAddr(a.address, 6)}</small></span>
-          <button className="ap-pill" onClick={async () => { await fetch(`/api/app/addresses?id=${a.id}`, { method: "DELETE" }); refresh(); }}>Remove</button>
+          <button className="ap-btn" onClick={async () => { await fetch(`/api/app/addresses?id=${a.id}`, { method: "DELETE" }); refresh(); }}>Remove</button>
         </div>
       ))}
       <form
@@ -690,7 +829,7 @@ function Addresses({ s, refresh, toast }: { s: AppState; refresh: () => Promise<
         <div className="ap-form">
           <input id="ab-label" className="ap-inp" placeholder="Name, like My Phantom" value={label} onChange={(e) => setLabel(e.target.value)} />
           <input id="ab-addr" className="ap-inp num" placeholder="Solana address" value={address} onChange={(e) => setAddress(e.target.value.trim())} />
-          <button className="ap-pill pri" type="submit">Save</button>
+          <button className="ap-btn pri" type="submit">Save</button>
         </div>
         {(errs.label || errs.address) && <p className="ap-err">{errs.label ?? errs.address}</p>}
       </form>
@@ -704,8 +843,7 @@ function ActivityPage({ s }: P) {
   const items = s.intents.filter((i) => f === "all" || (f === "money" ? i.kind === "withdraw" : i.kind !== "withdraw"));
   return (
     <>
-      <h1 className="ap-h1">Activity</h1>
-      <p className="ap-sub">Everything your AI prepared, including what your limits blocked.</p>
+      <PageHead title="Activity" sub="Everything your AI prepared, including what your limits blocked." />
       <div className="ap-seg" style={{ marginBottom: 12 }}>
         {(["all", "trades", "money"] as const).map((k) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{k === "all" ? "All" : k === "trades" ? "Trades" : "Sends"}</button>)}
       </div>
@@ -715,9 +853,14 @@ function ActivityPage({ s }: P) {
 }
 
 const STATUS: Record<string, [string, string]> = {
-  needs_confirmation: ["Waiting", "wait"], needs_funding: ["Needs money", "wait"], blocked: ["Blocked", "down"], signed: ["Signing", "wait"],
-  filling: ["Sending", "wait"], done: ["Done", "up"], failed: ["Failed", "down"], rejected: ["Cancelled", "mute"], expired: ["Expired", "mute"],
+  needs_confirmation: ["Waiting", "wait"], needs_funding: ["Needs money", "wait"], blocked: ["Blocked", "down"], signed: ["Signing", "info"],
+  filling: ["Sending", "info"], done: ["Done", "up"], failed: ["Failed", "down"], rejected: ["Cancelled", "mute"], expired: ["Expired", "mute"],
 };
+
+function StatusBadge({ status }: { status: string }) {
+  const [label, cls] = STATUS[status] ?? [status, "mute"];
+  return <span className={`ap-sb ${cls}`}><i />{label}</span>;
+}
 
 function title(it: IntentView) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
@@ -731,36 +874,50 @@ function title(it: IntentView) {
   return `Send ${q.amount} ${q.asset}${q.to ? ` to ${(q.to as { label: string }).label}` : ""}`;
 }
 
-function kindIcon(it: IntentView) {
+const KIND_LOGO: Record<string, string> = {
+  perp_open: "/protocols/phoenix.png", perp_close: "/protocols/phoenix.png", swap: "/protocols/jupiter.png", stake: "/protocols/jito.png",
+  lend: "/protocols/kamino.png", launch: "/protocols/pump.png",
+};
+function KindMark({ it }: { it: IntentView }) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
-  if (it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake")) return "stake";
-  if (it.kind === "lend_withdraw") return "lend";
-  return ["perp_open", "perp_close", "swap", "withdraw", "launch", "lend"].includes(it.kind) ? it.kind : "swap";
+  const k = it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake") ? "stake" : it.kind === "lend_withdraw" ? "lend" : it.kind;
+  const logo = KIND_LOGO[k];
+  return (
+    <span className="ap-km">
+      {logo ? <img src={logo} alt="" /> : <Glyph name="out" size={15} />}
+      {(it.kind === "perp_open" || it.kind === "perp_close") && <em className={q.side === "short" ? "dn" : "upx"}>{it.kind === "perp_close" ? "×" : q.side === "short" ? "S" : "L"}</em>}
+    </span>
+  );
 }
 
-function ActivityList({ items, empty }: { items: IntentView[]; empty: string }) {
-  if (!items.length) return <p className="ap-empty">{empty}</p>;
+function ActivityList({ items, empty, flush = false }: { items: IntentView[]; empty: string; flush?: boolean }) {
+  if (!items.length) return flush ? <div className="ap-clear">{empty}</div> : <p className="ap-empty">{empty}</p>;
   return (
-    <div className="ap-list">
+    <div className={`ap-table ${flush ? "flush" : ""}`} role="table">
+      <div className="ap-tr ap-th" role="row">
+        <span role="columnheader">Action</span><span role="columnheader">Status</span><span role="columnheader" className="r">Amount</span><span role="columnheader" className="r">When</span>
+      </div>
       {items.map((it) => {
-        const [label, cls] = STATUS[it.status] ?? [it.status, "mute"];
         const q = (it.quote ?? {}) as Record<string, unknown>;
         const moved = it.status === "done" || it.status === "filling" || it.status === "signed";
-        const amt = !moved ? null : it.kind === "withdraw" ? -(Number(q.usd) || 0) : it.usd ? -it.usd : null;
+        const amt = it.kind === "withdraw" ? Number(q.usd) || 0 : it.usd ?? 0;
+        const note = it.status === "blocked" && it.reason ? it.reason : it.status === "failed" && it.error ? it.error : null;
         const inner = (
           <>
-            <span className="ap-gi"><img src={`/3d/k_${kindIcon(it)}.png`} alt="" /></span>
-            <span className="ap-t">
-              <b className="ap-trunc">{title(it)}</b>
-              <small className="ap-trunc">{it.agent ?? "AI"} · {ago(it.createdAt)}{it.status === "blocked" && it.reason ? ` · ${it.reason}` : ""}{it.status === "failed" && it.error ? ` · ${it.error}` : ""}</small>
+            <span className="ap-td-a">
+              <KindMark it={it} />
+              <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{note ? ` · ${note}` : ""}</small></span>
             </span>
-            <span className="ap-r">
-              {amt ? <b className="num">{usd(amt)}</b> : null}
-              <small className={`ap-st ${cls}`}>{label}</small>
-            </span>
+            <span><StatusBadge status={it.status} /></span>
+            <span className={`r num ${moved ? "" : "ghost"}`}>{amt ? (moved ? "-" : "") + usd(amt) : "—"}</span>
+            <span className="r ap-when" title={new Date(it.createdAt).toLocaleString()}>{ago(it.createdAt)}</span>
           </>
         );
-        return it.explorer ? <a key={it.id} href={it.explorer} target="_blank" rel="noreferrer" className="ap-li">{inner}</a> : <div key={it.id} className="ap-li static">{inner}</div>;
+        return it.explorer ? (
+          <a key={it.id} href={it.explorer} target="_blank" rel="noreferrer" className="ap-tr" role="row">{inner}</a>
+        ) : (
+          <div key={it.id} className="ap-tr" role="row">{inner}</div>
+        );
       })}
     </div>
   );
@@ -803,7 +960,7 @@ function SendSheet({ s, onClose, refresh, toast }: { s: AppState; onClose: () =>
               {s.addresses.map((a) => <option key={a.id} value={a.id}>{a.label} · {shortAddr(a.address, 4)}</option>)}
             </select>
             <p className="ap-note">Same limits as your AI. Signed in on Warhol, so this sends when you press the button.</p>
-            <button className="ap-pill pri" style={{ width: "100%", justifyContent: "center", marginTop: 10 }} disabled={busy}>{busy ? "Withdrawing" : `Withdraw ${amount || ""} ${asset}`}</button>
+            <button className="ap-btn pri" style={{ width: "100%", justifyContent: "center", marginTop: 10 }} disabled={busy}>{busy ? "Withdrawing" : `Withdraw ${amount || ""} ${asset}`}</button>
           </form>
         )}
       </div>
