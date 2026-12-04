@@ -623,7 +623,7 @@ body {
 .ap-chart { width: 100%; height: 130px; display: block; }
 .ap-chart-empty { width: 100%; height: 130px; display: grid; place-items: center; text-align: center; color: var(--ap-faint); font-size: 13.5px; border: 1px dashed var(--ap-rule); border-radius: 14px; padding: 0 16px; }
 .ap-seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--ap-soft); border-radius: 999px; }
-.ap-seg.wrap { flex-wrap: wrap; border-radius: 18px; }
+.ap-seg.wrap { display: flex; width: fit-content; max-width: 100%; flex-wrap: wrap; border-radius: 18px; }
 .ap-seg button { padding: 7px 14px; border-radius: 999px; font-size: 13.5px; color: var(--ap-mute); font-weight: 500; }
 .ap-seg button.on { background: var(--ap-card); color: var(--ap-ink); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
 .ap-seg.sm button { padding: 5px 11px; font-size: 12.5px; }

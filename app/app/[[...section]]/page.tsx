@@ -5,7 +5,8 @@ import { appState } from "@/lib/appstate";
 import { env } from "@/lib/env";
 import { evmDepositAddress } from "@/lib/relay";
 import { getAccount } from "@/lib/users";
-import { AppShell, SECTIONS, type Section } from "@/components/app/AppShell";
+import { AppShell } from "@/components/app/AppShell";
+import { SECTIONS, type Section } from "@/lib/sections";
 
 export const metadata = { title: "Wallet" };
 export const dynamic = "force-dynamic";

@@ -12,8 +12,8 @@ import { protocols } from "@/lib/config";
  * The Warhol app, laid out as Ryan's demo: a sidebar of seven sections, the cash card and
  * account at its foot, and each section a calm page of real numbers.
  */
-export const SECTIONS = ["home", "wallet", "agents", "approvals", "apps", "limits", "activity"] as const;
-export type Section = (typeof SECTIONS)[number];
+import { SECTIONS, type Section } from "@/lib/sections";
+export type { Section };
 type Deposit = { solana: { address: string; qr: string }; evm: { address: string; qr: string; chains: string[] } | null };
 type Toast = { id: number; text: string; bad?: boolean };
 
