@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "warhol": {
+      "type": "http",
+      "url": "https://warhol.trade/mcp"
+    }
+  }
+}

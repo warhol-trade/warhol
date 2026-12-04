@@ -454,6 +454,7 @@ export function registerWarhol(server: Server) {
     title: "Confirm (card button)",
     description: "Called by the Confirm button on the Warhol card. Not for the model.",
     inputSchema: z.object({ intent_id: z.string(), confirm_token: z.string() }),
+    annotations: { destructiveHint: true, openWorldHint: true },
     _meta: appOnly,
   }, async ({ intent_id, confirm_token }: { intent_id: string; confirm_token: string }, ctx: Ctx) => {
     try {
@@ -468,6 +469,7 @@ export function registerWarhol(server: Server) {
     title: "Check again (card button)",
     description: "Called by the Warhol card after the user sends money: re-runs the checks and, when funded, returns a Confirm card.",
     inputSchema: z.object({ intent_id: z.string() }),
+    annotations: { destructiveHint: false, openWorldHint: true },
     _meta: appOnly,
   }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
     try {
@@ -481,6 +483,7 @@ export function registerWarhol(server: Server) {
     title: "Cancel (card button)",
     description: "Called by the Cancel button on the Warhol card.",
     inputSchema: z.object({ intent_id: z.string() }),
+    annotations: { destructiveHint: false },
     _meta: appOnly,
   }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
     try {

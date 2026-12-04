@@ -17,7 +17,7 @@
 ### Try it
 
 - **Add to Claude:** Settings → Connectors → Add custom connector → `https://warhol.trade/mcp`
-- **Claude Code:** `claude mcp add --transport http warhol https://warhol.trade/mcp`
+- **Claude Code plugin:** `/plugin marketplace add warhol-trade/warhol` then `/plugin install warhol@warhol` (or `claude mcp add --transport http warhol https://warhol.trade/mcp`)
 - **ChatGPT:** Settings → Apps → developer mode → create an app with the same URL
 - **Your wallet:** [warhol.trade/app](https://warhol.trade/app) (sign in with Google, X, email or a Solana wallet)
 
@@ -29,6 +29,8 @@
 - "Buy $5 of BONK", "stake 1 SOL as JitoSOL", "lend 50 USDC on Kamino" each open a card.
 - "Launch a coin called Banana, ticker BNNA" opens a pump.fun launch card.
 - Wallet empty? The card shows how much to send, from Solana or any EVM chain, and updates by itself.
+
+<p align="center"><img src="docs/directory/1-perp.png" width="49%" alt="Phoenix perp card"> <img src="docs/directory/3-chart.png" width="49%" alt="Chart card with indicators"></p>
 
 <p align="center"><img src="docs/img/product.png" alt="Warhol cards inside the chat: a Phoenix trade, a SOL chart with indicators, and a funding card"></p>
 

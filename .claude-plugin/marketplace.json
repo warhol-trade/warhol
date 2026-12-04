@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "warhol",
+  "description": "Warhol: give your AI a Solana wallet. Trade Phoenix perps, swap on Jupiter, stake, lend on Kamino and launch on pump.fun, with every move confirmed by you.",
+  "owner": { "name": "Warhol", "url": "https://warhol.trade" },
+  "plugins": [
+    {
+      "name": "warhol",
+      "displayName": "Warhol",
+      "source": "./plugin",
+      "description": "A Solana wallet for Claude. Research any coin with CoinGecko data, chart with indicators, and prepare Phoenix perps, Jupiter swaps, staking, Kamino lending and pump.fun launches that you confirm.",
+      "category": "finance",
+      "tags": ["solana", "crypto", "wallet", "trading", "perps", "defi", "mcp"],
+      "homepage": "https://warhol.trade"
+    }
+  ]
+}

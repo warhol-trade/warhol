@@ -1,0 +1,31 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "warhol",
+  "displayName": "Warhol",
+  "version": "1.0.0",
+  "description": "Give Claude a Solana wallet. Research any coin across chains with CoinGecko data, draw charts with indicators, and prepare Phoenix perps, Jupiter swaps, liquid staking, Kamino lending and pump.fun launches. Claude only prepares; you confirm every move, inside your limits.",
+  "author": {
+    "name": "Warhol",
+    "url": "https://warhol.trade"
+  },
+  "homepage": "https://warhol.trade",
+  "repository": "https://github.com/warhol-trade/warhol",
+  "license": "MIT",
+  "keywords": [
+    "solana",
+    "wallet",
+    "crypto",
+    "trading",
+    "perps",
+    "phoenix",
+    "jupiter",
+    "kamino",
+    "pump.fun",
+    "coingecko"
+  ],
+  "icon": "./icon.png",
+  "documentationUrl": "https://github.com/warhol-trade/warhol#readme",
+  "supportUrl": "https://github.com/warhol-trade/warhol/issues",
+  "privacyPolicyUrl": "https://warhol.trade/privacy",
+  "termsOfServiceUrl": "https://warhol.trade/terms"
+}
