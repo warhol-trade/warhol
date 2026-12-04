@@ -1,6 +1,7 @@
 /** One formatter per kind of number, shared by every surface. */
 export function usd(n: number | null | undefined, opts: { compact?: boolean } = {}): string {
   if (n == null || !Number.isFinite(n)) return "";
+  if (n < 0) return "-" + usd(-n, opts);
   const a = Math.abs(n);
   if (opts.compact && a >= 1000) return "$" + compact(n);
   if (a >= 1000) return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });

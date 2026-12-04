@@ -713,9 +713,12 @@ function title(it: IntentView) {
   return `Send ${q.amount} ${q.asset}${q.to ? ` to ${(q.to as { label: string }).label}` : ""}`;
 }
 
-const KIND_ICON: Record<string, string> = {
-  perp_open: "M4 17l6-6 4 4 6-8", perp_close: "M6 6l12 12M18 6L6 18", swap: "M7 7h12l-3-3M17 17H5l3 3", withdraw: "M7 17L17 7M9 7h8v8", launch: "M12 3c3 3 4 6 4 9l-4 4-4-4c0-3 1-6 4-9zM9 17l-2 4M15 17l2 4",
-};
+function kindIcon(it: IntentView) {
+  const q = (it.quote ?? {}) as Record<string, unknown>;
+  if (it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake")) return "stake";
+  if (it.kind === "lend_withdraw") return "lend";
+  return ["perp_open", "perp_close", "swap", "withdraw", "launch", "lend"].includes(it.kind) ? it.kind : "swap";
+}
 
 function ActivityList({ items, empty }: { items: IntentView[]; empty: string }) {
   if (!items.length) return <p className="ap-empty">{empty}</p>;
@@ -724,10 +727,11 @@ function ActivityList({ items, empty }: { items: IntentView[]; empty: string }) 
       {items.map((it) => {
         const [label, cls] = STATUS[it.status] ?? [it.status, "mute"];
         const q = (it.quote ?? {}) as Record<string, unknown>;
-        const amt = it.kind === "withdraw" ? -(Number(q.usd) || 0) : it.usd ? -it.usd : null;
+        const moved = it.status === "done" || it.status === "filling" || it.status === "signed";
+        const amt = !moved ? null : it.kind === "withdraw" ? -(Number(q.usd) || 0) : it.usd ? -it.usd : null;
         const inner = (
           <>
-            <span className="ap-gi"><I d={KIND_ICON[it.kind] ?? KIND_ICON.swap} /></span>
+            <span className="ap-gi"><img src={`/3d/k_${kindIcon(it)}.png`} alt="" /></span>
             <span className="ap-t">
               <b className="ap-trunc">{title(it)}</b>
               <small className="ap-trunc">{it.agent ?? "AI"} · {ago(it.createdAt)}{it.status === "blocked" && it.reason ? ` · ${it.reason}` : ""}{it.status === "failed" && it.error ? ` · ${it.error}` : ""}</small>

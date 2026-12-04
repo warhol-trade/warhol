@@ -66,7 +66,7 @@ export async function getIntent(userId: string, intentId: string): Promise<Inten
 }
 
 export async function listIntents(userId: string, limit = 25): Promise<IntentView[]> {
-  const rows = await sql()`select * from intents where user_id = ${userId} order by created_at desc limit ${limit}`;
+  const rows = await sql()`select * from intents where user_id = ${userId} and coalesce(reason, '') not like 'Replaced by%' order by created_at desc limit ${limit}`;
   return rows.map(view);
 }
 
@@ -483,7 +483,7 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
   return insert(acct, p.withdraw ? "lend_withdraw" : "lend", { ...p, reserve: r.reserve }, quote, p.withdraw ? 0 : usd, checks, agent, () => fundingFor(acct, needUsd, needSol));
 }
 
-/** "I sent it": run the same request again. A funded one comes back ready to confirm. */
+/** "I sent it": run the same request again. Still short = the same intent is refreshed in place; funded = it is replaced by a confirmable one. */
 export async function recheckIntent(userId: string, intentId: string) {
   const it = await getIntent(userId, intentId);
   if (!it) throw new Error("Unknown intent");
@@ -496,7 +496,14 @@ export async function recheckIntent(userId: string, intentId: string) {
     : it.kind === "lend" || it.kind === "lend_withdraw" ? await prepareLend(userId, it.params as unknown as LendParams, agent)
     : it.kind === "perp_close" ? await preparePerpClose(userId, it.params as unknown as PerpCloseParams, agent)
     : await prepareWithdraw(userId, it.params as unknown as WithdrawParams, agent);
-  await sql()`update intents set status = 'expired', reason = ${`Replaced by ${next.intent.id}`}, updated_at = now()
-    where id = ${intentId} and status in ('needs_funding', 'blocked')`;
+  if (next.intent.status === "needs_funding") {
+    // still short: keep one row, with fresh numbers, and drop the duplicate
+    await sql()`delete from intents where id = ${next.intent.id}`;
+    const rows = await sql()`update intents set quote = ${JSON.stringify({ ...(next.intent.quote ?? {}), checks: next.intent.checks })}, reason = ${next.intent.reason},
+      status = 'needs_funding', expires_at = ${next.intent.expiresAt}, updated_at = now() where id = ${intentId} returning *`;
+    return { intent: view(rows[0]), confirmToken: null };
+  }
+  // funded (or newly blocked): the new intent takes over and the old one leaves the activity list
+  await sql()`delete from intents where id = ${intentId} and status in ('needs_funding', 'blocked', 'expired')`;
   return next;
 }
