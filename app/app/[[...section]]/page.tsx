@@ -7,6 +7,7 @@ import { evmDepositAddress } from "@/lib/relay";
 import { getAccount } from "@/lib/users";
 import { AppShell } from "@/components/app/AppShell";
 import { SECTIONS, type Section } from "@/lib/sections";
+import { privyFiat, privyLogin } from "@/lib/privy";
 
 export const metadata = { title: "Wallet" };
 export const dynamic = "force-dynamic";
@@ -24,13 +25,15 @@ export default async function AppPage({ params, searchParams }: { params: Promis
   const evm = await evmDepositAddress(userId, acct.wallet).catch(() => null);
   const [solQr, evmQr] = await Promise.all([qr(`solana:${state.wallet}`), evm ? qr(evm.address) : Promise.resolve(null)]);
   const { intent } = await searchParams;
+  const [pl, fiat] = await Promise.all([privyLogin(), privyFiat()]);
   return (
     <AppShell
       section={name}
       initial={state}
       connectorUrl={`${env.publicUrl}/mcp`}
       deposit={{ solana: { address: state.wallet, qr: solQr }, evm: evm && evmQr ? { address: evm.address, qr: evmQr, chains: evm.chains } : null }}
-      focusIntent={intent ?? (name === "approvals" ? null : null)}
+      focusIntent={intent ?? null}
+      privy={{ ...pl, fiat }}
     />
   );
 }

@@ -7,6 +7,8 @@ import type { IntentView } from "@/lib/intents";
 import { ThemeKey } from "@/components/ThemeKey";
 import { ago, compact, pct, shortAddr, usd } from "@/lib/format";
 import { protocols } from "@/lib/config";
+import { PrivyProvider, useAddFunds } from "@privy-io/react-auth";
+import type { PrivyLogin } from "@/lib/privy";
 
 /**
  * The Warhol app, laid out as Ryan's demo: a sidebar of seven sections, the cash card and
@@ -18,16 +20,16 @@ type Deposit = { solana: { address: string; qr: string }; evm: { address: string
 type Toast = { id: number; text: string; bad?: boolean };
 
 const NAV: { id: Section; label: string; icon: React.ReactNode }[] = [
-  { id: "home", label: "Home", icon: <I d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z" /> },
-  { id: "wallet", label: "Wallet", icon: <I d="M3 7h18v12H3zM3 10h18M16 14.5h2" /> },
-  { id: "agents", label: "Agents", icon: <I d="M8 8V6a4 4 0 018 0v2M5 8h14v10a2 2 0 01-2 2H7a2 2 0 01-2-2zM9.5 13h.01M14.5 13h.01" /> },
-  { id: "approvals", label: "Approvals", icon: <I d="M12 3a5 5 0 015 5v3M7 11V8a5 5 0 012-4M5 11h14v9H5zM12 15v2" /> },
-  { id: "apps", label: "Apps", icon: <I d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6" /> },
-  { id: "limits", label: "Limits", icon: <I d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /> },
-  { id: "activity", label: "Activity", icon: <I d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /> },
+  { id: "home", label: "Home", icon: <img className="ap-3d" src="/3d/home.png" alt="" /> },
+  { id: "wallet", label: "Wallet", icon: <img className="ap-3d" src="/3d/wallet.png" alt="" /> },
+  { id: "agents", label: "Agents", icon: <img className="ap-3d" src="/3d/agents.png" alt="" /> },
+  { id: "approvals", label: "Approvals", icon: <img className="ap-3d" src="/3d/approvals.png" alt="" /> },
+  { id: "apps", label: "Apps", icon: <img className="ap-3d" src="/3d/apps.png" alt="" /> },
+  { id: "limits", label: "Limits", icon: <img className="ap-3d" src="/3d/limits.png" alt="" /> },
+  { id: "activity", label: "Activity", icon: <img className="ap-3d" src="/3d/activity.png" alt="" /> },
 ];
 
-export function AppShell({ section, initial, connectorUrl, deposit, focusIntent }: { section: Section; initial: AppState; connectorUrl: string; deposit: Deposit; focusIntent: string | null }) {
+export function AppShell({ section, initial, connectorUrl, deposit, focusIntent, privy }: { section: Section; initial: AppState; connectorUrl: string; deposit: Deposit; focusIntent: string | null; privy: PrivyLogin & { fiat: boolean } }) {
   const [s, setS] = useState(initial);
   const [stale, setStale] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -63,7 +65,7 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent 
 
   const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
   const walletUsd = s.totalUsd != null ? s.totalUsd - (s.phoenix?.portfolioValueUsd ?? 0) : null;
-  const props = { s, stale, refresh, toast, connectorUrl, deposit, focusIntent };
+  const props = { s, stale, refresh, toast, connectorUrl, deposit, focusIntent, privy };
 
   return (
     <div className="ap-root">
@@ -119,7 +121,7 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent 
   );
 }
 
-type P = { s: AppState; stale: boolean; refresh: () => Promise<void>; toast: (t: string, bad?: boolean) => void; connectorUrl: string; deposit: Deposit; focusIntent: string | null };
+type P = { s: AppState; stale: boolean; refresh: () => Promise<void>; toast: (t: string, bad?: boolean) => void; connectorUrl: string; deposit: Deposit; focusIntent: string | null; privy: PrivyLogin & { fiat: boolean } };
 
 /* ------------------------------------------------------------------ Home */
 function Home({ s, stale, refresh, toast }: P) {
@@ -152,9 +154,9 @@ function Home({ s, stale, refresh, toast }: P) {
           <div className={`ap-total num ${hide ? "blur" : ""}`}>{s.totalUsd != null ? usd(s.totalUsd) : "Loading"}</div>
           {week != null && <div className={`ap-chg ${week >= 0 ? "up" : "down"}`}>{week >= 0 ? "+" : ""}{usd(week)} this week</div>}
           <div className="ap-acts">
-            <Link href="/app/wallet#add" className="ap-pill pri">Add money</Link>
-            <button className="ap-pill" onClick={() => setSend(true)}>Send</button>
-            <Link href="/app/agents" className="ap-pill">Connect your AI</Link>
+            <Link href="/app/wallet#add" className="ap-pill pri"><img className="ap-3d" src="/3d/add.png" alt="" />Add money</Link>
+            <button className="ap-pill" onClick={() => setSend(true)}><img className="ap-3d" src="/3d/send.png" alt="" />Send</button>
+            <Link href="/app/agents" className="ap-pill"><img className="ap-3d" src="/3d/link.png" alt="" />Connect your AI</Link>
           </div>
         </div>
         <div className="ap-chartbox">
@@ -183,9 +185,9 @@ function Home({ s, stale, refresh, toast }: P) {
 
       <div className="ap-sech"><h2>Connected</h2><Link href="/app/agents">Manage</Link></div>
       <div className="ap-list">
-        <Row href="/app/agents" icon={NAV[2].icon} title="Agents" sub={s.agents.length ? s.agents.map((a) => a.name).join(", ") : "None yet. Connect Claude or ChatGPT."} right={`${s.agents.length} on`} />
-        <Row href="/app/apps" icon={NAV[4].icon} title="Apps" sub="Phoenix, Jupiter, staking, pump.fun, Kamino" right={`${Object.values(s.limits.apps).filter(Boolean).length} on`} />
-        <Row href="/app/limits" icon={NAV[5].icon} title="Limits" sub={s.limits.paused ? "Agents are paused" : `${usd(s.limits.perActionUsd)} a trade, ${usd(s.limits.perDayUsd)} a day`} right={s.limits.paused ? "Paused" : "On"} />
+        <Row href="/app/agents" icon={<img src="/3d/agents.png" alt="" />} title="Agents" sub={s.agents.length ? s.agents.map((a) => a.name).join(", ") : "None yet. Connect Claude or ChatGPT."} right={`${s.agents.length} on`} />
+        <Row href="/app/apps" icon={<img src="/3d/apps.png" alt="" />} title="Apps" sub="Phoenix, Jupiter, staking, pump.fun, Kamino" right={`${Object.values(s.limits.apps).filter(Boolean).length} on`} />
+        <Row href="/app/limits" icon={<img src="/3d/limits.png" alt="" />} title="Limits" sub={s.limits.paused ? "Agents are paused" : `${usd(s.limits.perActionUsd)} a trade, ${usd(s.limits.perDayUsd)} a day`} right={s.limits.paused ? "Paused" : "On"} />
       </div>
 
       <div className="ap-sech"><h2>Recent activity</h2><Link href="/app/activity">See all</Link></div>
@@ -319,7 +321,7 @@ function Row({ href, icon, title, sub, right }: { href: string; icon: React.Reac
 }
 
 /* ---------------------------------------------------------------- Wallet */
-function WalletPage({ s, deposit }: P) {
+function WalletPage({ s, deposit, privy, toast }: P) {
   const [tab, setTab] = useState<"crypto" | "card">("crypto");
   const chains = ["Solana", ...(deposit.evm ? deposit.evm.chains : [])];
   const [chain, setChain] = useState("Solana");
@@ -359,7 +361,13 @@ function WalletPage({ s, deposit }: P) {
           <button className={tab === "card" ? "on" : ""} onClick={() => setTab("card")}>Card or Apple Pay</button>
         </div>
         {tab === "card" ? (
-          <p className="ap-empty">Buying with a card is coming soon. For now, send crypto from an exchange or another wallet.</p>
+          privy.fiat && privy.appId ? (
+            <PrivyProvider appId={privy.appId} config={{ appearance: { theme: "light", accentColor: "#ffc800" }, embeddedWallets: { ethereum: { createOnLogin: "off" }, solana: { createOnLogin: "off" } } }}>
+              <BuyWithCard address={deposit.solana.address} toast={toast} />
+            </PrivyProvider>
+          ) : (
+            <p className="ap-empty">Card and Apple Pay are being switched on. For now, send crypto from an exchange or another wallet.</p>
+          )
         ) : (
           <>
             <div className="ap-seg wrap" style={{ marginTop: 10 }}>
@@ -381,6 +389,44 @@ function WalletPage({ s, deposit }: P) {
         )}
       </div>
     </>
+  );
+}
+
+const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+/** Card, Apple Pay or Google Pay straight into the Warhol wallet as USDC, through Privy's onramp. */
+function BuyWithCard({ address, toast }: { address: string; toast: (t: string, bad?: boolean) => void }) {
+  const { addFunds } = useAddFunds();
+  const [amount, setAmount] = useState("50");
+  const [busy, setBusy] = useState<string | null>(null);
+  const go = async (method: "APPLE_PAY" | "CREDIT_DEBIT_CARD") => {
+    setBusy(method);
+    try {
+      const r = await addFunds({ destination: { address, chain: SOLANA_MAINNET, asset: USDC }, fiat: { defaultAmount: amount || "50", preferredPaymentMethod: method, source: { defaultAsset: "usd" as never } } });
+      toast(r.status === "confirmed" || r.status === "completed" ? "Payment done. USDC is on its way to your wallet." : "Payment sent. USDC usually lands within a few minutes.");
+    } catch (e) {
+      const m = String((e as Error)?.message ?? e);
+      if (!/exit|clos|cancel/i.test(m)) toast(m, true);
+    }
+    setBusy(null);
+  };
+  return (
+    <div style={{ marginTop: 16 }}>
+      <span className="ap-lab">Amount in USD</span>
+      <input id="buy-amt" className="ap-inp num" style={{ marginTop: 8, maxWidth: 220 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} />
+      <div className="ap-acts">
+        <button className="ap-pill pri" disabled={!!busy} onClick={() => go("APPLE_PAY")}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.5-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.4z" /></svg>
+          {busy === "APPLE_PAY" ? "Opening" : "Apple Pay"}
+        </button>
+        <button className="ap-pill" disabled={!!busy} onClick={() => go("CREDIT_DEBIT_CARD")}>
+          <img className="ap-3d" src="/3d/card.png" alt="" />
+          {busy === "CREDIT_DEBIT_CARD" ? "Opening" : "Debit or credit card"}
+        </button>
+      </div>
+      <p className="ap-note" style={{ marginTop: 12 }}>Arrives as USDC in this wallet. The payment partner may ask you to verify your identity the first time. Their fee is shown before you pay.</p>
+    </div>
   );
 }
 
@@ -433,7 +479,7 @@ function Agents({ s, connectorUrl, refresh, toast }: P) {
         <div className="ap-list">
           {s.agents.map((a) => (
             <div key={a.clientId} className="ap-li static">
-              <span className="ap-gi">{NAV[2].icon}</span>
+              <span className="ap-gi"><img src="/3d/agents.png" alt="" /></span>
               <span className="ap-t"><b>{a.name}</b><small>Last used {ago(a.lastUsedAt)}</small></span>
               <button className="ap-pill danger" onClick={async () => { await fetch(`/api/app/agents?client_id=${encodeURIComponent(a.clientId)}`, { method: "DELETE" }); toast(`${a.name} disconnected.`); refresh(); }}>Disconnect</button>
             </div>

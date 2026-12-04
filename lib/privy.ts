@@ -7,14 +7,14 @@ const SECRET = () => process.env.PRIVY_APP_SECRET || "";
 
 export type PrivyLogin = { enabled: boolean; appId: string; email: boolean; google: boolean; apple: boolean; twitter: boolean };
 
-let cfg: { at: number; v: { email: boolean; google: boolean; apple: boolean; twitter: boolean; key: string } } | null = null;
+let cfg: { at: number; v: { email: boolean; google: boolean; apple: boolean; twitter: boolean; fiat: boolean; key: string } } | null = null;
 
 async function config() {
   if (cfg && Date.now() - cfg.at < 60_000) return cfg.v;
   const r = await fetch(`https://auth.privy.io/api/v1/apps/${APP_ID()}`, { headers: { "privy-app-id": APP_ID() }, cache: "no-store" });
   if (!r.ok) throw new Error(`Privy config ${r.status}`);
-  const d = (await r.json()) as { email_auth?: boolean; google_oauth?: boolean; apple_oauth?: boolean; twitter_oauth?: boolean; verification_key: string };
-  cfg = { at: Date.now(), v: { email: Boolean(d.email_auth), google: Boolean(d.google_oauth), apple: Boolean(d.apple_oauth), twitter: Boolean(d.twitter_oauth), key: d.verification_key } };
+  const d = (await r.json()) as { email_auth?: boolean; google_oauth?: boolean; apple_oauth?: boolean; twitter_oauth?: boolean; fiat_on_ramp_enabled?: boolean; verification_key: string };
+  cfg = { at: Date.now(), v: { email: Boolean(d.email_auth), google: Boolean(d.google_oauth), apple: Boolean(d.apple_oauth), twitter: Boolean(d.twitter_oauth), fiat: Boolean(d.fiat_on_ramp_enabled), key: d.verification_key } };
   return cfg.v;
 }
 
@@ -59,4 +59,10 @@ export async function privyUserLabel(did: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Whether Privy's card / Apple Pay onramp is switched on in the dashboard. */
+export async function privyFiat(): Promise<boolean> {
+  if (!APP_ID()) return false;
+  try { return (await config()).fiat; } catch { return false; }
 }

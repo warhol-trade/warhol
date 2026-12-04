@@ -722,3 +722,9 @@ a.ap-li:hover { background: var(--ap-soft); }
   .ap-alloc { grid-template-columns: 110px minmax(0, 1fr); }
   .ap-donut { width: 110px; height: 110px; }
 }
+.ap-3d { width: 22px; height: 22px; flex: none; object-fit: contain; }
+.ap-navi .ap-3d { width: 24px; height: 24px; filter: saturate(.9); opacity: .9; }
+.ap-navi.on .ap-3d, .ap-navi:hover .ap-3d { opacity: 1; filter: none; }
+.ap-gi img[src^="/3d/"] { width: 28px; height: 28px; object-fit: contain; }
+.ap-pill .ap-3d { width: 20px; height: 20px; margin-left: -4px; }
+@media (max-width: 900px) { .ap-navi .ap-3d { display: none; } }
