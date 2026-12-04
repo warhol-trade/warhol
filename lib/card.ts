@@ -69,6 +69,7 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 .pos-h .pill.ok{background:rgba(15,138,79,.12);color:var(--up)}.pos-h .pill.bad{background:rgba(201,55,44,.12);color:var(--down)}
 .big small{font-size:14px;font-weight:600;margin-left:4px}.mute{color:var(--mute)}
 .card>.src{padding:0 16px 12px}
+.rw.tap{cursor:pointer;border-radius:8px}.rw.tap:hover{background:var(--soft)}.rw.tap b::after{content:' ›';color:var(--faint)}
 .arw{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none}.arw svg{filter:drop-shadow(0 0 3px currentColor)}
 .arw.up{color:#12b76a;background:rgba(18,183,106,.14);box-shadow:0 0 0 1px rgba(18,183,106,.25),0 0 14px -2px rgba(18,183,106,.55)}
 .arw.dn{color:#f04438;background:rgba(240,68,56,.14);box-shadow:0 0 0 1px rgba(240,68,56,.25),0 0 14px -2px rgba(240,68,56,.55)}
@@ -160,7 +161,7 @@ function funding(f){const sol=f.solana||{},any=f.anyChain;const cur=tab==="any"&
 function wallet(s){const px=s.phoenix;const toks=(s.tokens||[]).slice(0,6);
  return '<div class="card">'+head("Wallet",'<span class="r">Solana</span>')+'<div class="bd"><div class="lab">Total</div><div class="big">'+usd(s.totalUsd)+'</div>'+
  '<div class="rows lines toks" style="margin-top:10px">'+'<div class="rw"><span>SOL</span><b>'+num(s.balances.sol,4)+'</b></div>'+toks.map(t=>'<div class="rw"><span>'+(t.icon?'<img src="'+esc(t.icon)+'" alt="">':'')+esc(t.symbol)+'</span><b>'+usd(t.valueUsd)+'</b></div>').join("")+
- ((px&&px.positions||[]).map(p=>'<div class="rw"><span>'+(p.side==="long"?"Long ":"Short ")+esc(p.symbol)+(p.leverage?" "+p.leverage.toFixed(1)+"x":"")+(p.notionalUsd!=null?' <small class="mute">'+usd(p.notionalUsd)+'</small>':'')+'</span><b class="'+((p.unrealizedPnlUsd||0)>=0?"ok":"bad")+'">'+pnl(p.unrealizedPnlUsd)+'</b></div>').join(""))+
+ ((px&&px.positions||[]).map(p=>'<div class="rw tap" data-act="positions" data-sym="'+esc(p.symbol)+'" title="Show this position"><span>'+(p.side==="long"?"Long ":"Short ")+esc(p.symbol)+(p.leverage?" "+p.leverage.toFixed(1)+"x":"")+(p.notionalUsd!=null?' <small class="mute">'+usd(p.notionalUsd)+'</small>':'')+'</span><b class="'+((p.unrealizedPnlUsd||0)>=0?"ok":"bad")+'">'+pnl(p.unrealizedPnlUsd)+'</b></div>').join(""))+
  '<div class="rw"><span>One-tap limit</span><b>'+usd(s.limits.perActionUsd)+' per action</b></div></div>'+
  '<div class="btns"><button class="wide" data-href="'+PUBLIC_URL+'/app">Open Warhol</button><button class="key" data-act="deposit">Deposit</button></div></div></div>'}
 function deposit(s){const any=s.anyChain;const cur=tab==="any"&&any?{address:any.address,qrSvg:any.qrSvg}:{address:s.address,qrSvg:s.qrSvg};
@@ -191,6 +192,7 @@ async function act(a,b,quiet){
  if(a==="copy"){const v=(b&&b.dataset.copy)||state.address;try{await navigator.clipboard.writeText(v);b.textContent="Copied"}catch{b.textContent="Select it above"}return}
  if(a==="tab-solana"||a==="tab-any"){tab=a==="tab-any"?"any":"solana";render();return}
  if(a==="deposit"){try{onResult(await request("tools/call",{name:"deposit",arguments:{}}))}catch(e){}return}
+ if(a==="positions"){try{onResult(await request("tools/call",{name:"positions",arguments:{symbol:b.dataset.sym}}))}catch(e){}return}
  if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
  const it=state.intent;if(!it)return;
  if(a==="recheck"){if(b&&!quiet){b.disabled=true;b.textContent="Checking"}try{const r=await request("tools/call",{name:"recheck_intent",arguments:{intent_id:it.id}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&(n.status!=="needs_funding"||!quiet))onResult(r)}catch(e){if(!quiet)fail(e)}return}

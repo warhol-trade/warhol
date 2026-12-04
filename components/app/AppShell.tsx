@@ -226,147 +226,79 @@ function Home({ s, stale, refresh, toast }: P) {
   const [range, setRange] = useState<"1W" | "1M" | "3M">("1M");
   const [hide, setHide] = useState(false);
   const [send, setSend] = useState(false);
-  const [hello, setHello] = useState("Hello");
-  useEffect(() => setHello(greeting()), []);
+  const [more, setMore] = useState(false);
   const series = useMemo(() => {
     const days = range === "1W" ? 7 : range === "1M" ? 30 : 90;
     const from = Date.now() - days * 86400_000;
     return s.series.filter((p) => new Date(p.at).getTime() >= from);
   }, [s.series, range]);
-  const week = useMemo(() => {
-    const from = Date.now() - 7 * 86400_000;
-    const first = s.series.find((p) => new Date(p.at).getTime() >= from);
-    if (!first || s.totalUsd == null || s.series.length < 2 || Date.now() - new Date(s.series[0].at).getTime() < 86400_000) return null;
-    return s.totalUsd - first.usd;
-  }, [s.series, s.totalUsd]);
+  const change = useMemo(() => {
+    // measure from the first snapshot that had money in it, so a first deposit is not shown as "profit"
+    const start = series.find((p) => p.usd > 0.01);
+    if (s.totalUsd == null || !start || start === series[series.length - 1] || series.indexOf(start) > 0) return null;
+    return s.totalUsd - start.usd;
+  }, [series, s.totalUsd]);
   const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
-  const cash = (s.tokens.find((t) => t.symbol === "USDC")?.valueUsd ?? s.balances?.usdc ?? 0) + (s.tokens.find((t) => t.symbol === "USDT")?.valueUsd ?? 0);
-  const solUsd = s.balances && s.solPriceUsd ? s.balances.sol * s.solPriceUsd : 0;
-  const first = s.me.name.includes("…") ? "" : s.me.name.startsWith("@") ? s.me.name : s.me.name.split(" ")[0];
   const week7 = s.spend7d.reduce((a, d) => a + d.usd, 0);
+  const used = s.limits.perDayUsd ? s.spentToday / s.limits.perDayUsd : 0;
+  const recent = s.intents.slice(0, more ? 8 : 2);
 
   return (
     <>
-      <PageHead
-        title={first ? `${hello}, ${first}` : hello}
-        sub={pending.length ? <><b className="ap-hl">{pending.length} {pending.length === 1 ? "thing needs" : "things need"} your decision.</b> Your AI prepared {pending.length === 1 ? "it" : "them"}; nothing moves until you confirm.</> : "Nothing needs you right now. Your AI prepares, you confirm."}
-      >
-        <Link href="/app/wallet#add" className="ap-btn pri"><Glyph name="plus" size={15} />Add money</Link>
-        <button className="ap-btn" onClick={() => setSend(true)}><Glyph name="out" size={15} />Withdraw</button>
-        <Link href="/app/agents" className="ap-btn"><img className="ap-btn-mark" src="/brand/mark-light.svg" alt="" />Connect your AI</Link>
-      </PageHead>
-
-      <div className="ap-stats">
-        <div className="ap-stat big">
-          <div className="ap-stat-l">
+      <div className="hm-hero">
+        <div className="hm-bal">
+          <div className="ap-lab">
             Total balance
             <button className="ap-eye" aria-label={hide ? "Show balance" : "Hide balance"} onClick={() => setHide((v) => !v)}><Glyph name={hide ? "eyeOff" : "eye"} size={14} /></button>
             {stale && <span className="ap-tag">stale</span>}
           </div>
-          <div className={`ap-stat-v num ${hide ? "blur" : ""}`}>{s.totalUsd != null ? usd(s.totalUsd) : "—"}</div>
-          <div className="ap-stat-s">{week != null ? <span className={week >= 0 ? "up" : "down"}>{week >= 0 ? "▲ +" : "▼ "}{usd(week)} this week</span> : "Wallet + Phoenix, live"}</div>
+          <div className={`hm-total num ${hide ? "blur" : ""}`}>{s.totalUsd != null ? usd(s.totalUsd) : "—"}</div>
+          <div className="hm-chg">
+            {change != null ? <span className={change >= 0 ? "up" : "down"}>{change >= 0 ? "+" : "-"}{usd(Math.abs(change))} · {range}</span> : <span className="mute">Wallet and Phoenix, live</span>}
+          </div>
+          <div className="ap-acts">
+            <Link href="/app/wallet#add" className="ap-btn pri"><Glyph name="plus" size={15} />Add money</Link>
+            <button className="ap-btn" onClick={() => setSend(true)}><Glyph name="out" size={15} />Withdraw</button>
+            <Link href="/app/agents" className="ap-btn"><img className="ap-btn-mark" src="/brand/mark-light.svg" alt="" />Connect your AI</Link>
+          </div>
         </div>
-        <div className="ap-stat">
-          <div className="ap-stat-l"><span className="ap-logos sm"><img src="/tokens/usdc.png" alt="" /><img src="/tokens/usdt.png" alt="" /></span>Cash</div>
-          <div className={`ap-stat-v num ${hide ? "blur" : ""}`}>{usd(cash)}</div>
-          <div className="ap-stat-s">USDC + USDT · {(s.balances?.sol ?? 0).toLocaleString("en-US", { maximumFractionDigits: 3 })} SOL · gas paid by Warhol</div>
+        <div className="hm-chart">
+          <div className="ap-seg sm hm-range">
+            {(["1W", "1M", "3M"] as const).map((r) => <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r}</button>)}
+          </div>
+          <Chart points={series} />
         </div>
-        <div className="ap-stat">
-          <div className="ap-stat-l">Spent today</div>
-          <div className="ap-stat-v num">{usd(s.spentToday)}</div>
-          <div className="ap-meter"><i style={{ width: `${Math.min(100, Math.max(s.spentToday > 0 ? 3 : 0, (s.spentToday / s.limits.perDayUsd) * 100))}%` }} /></div>
-          <div className="ap-stat-s">of {usd(s.limits.perDayUsd)} a day · {usd(s.limits.perActionUsd)} a trade</div>
-        </div>
-        <Link href="/app/agents" className="ap-stat link">
-          <div className="ap-stat-l">Agents</div>
-          <div className="ap-stat-row"><span className="ap-stat-v num">{s.agents.length}</span><AiStack names={s.agents.map((a) => a.name)} /></div>
-          <div className="ap-stat-s">{s.agents.length ? `Last used ${ago(s.agents[0].lastUsedAt)}` : "Connect Claude or ChatGPT"}</div>
+      </div>
+
+      {pending.length > 0 && (
+        <Link href="/app/approvals" className="hm-alert">
+          <span className="hm-dot" />
+          <b>{pending.length} {pending.length === 1 ? "move needs" : "moves need"} your decision</b>
+          <span className="mute ap-trunc">{title(pending[0])}{pending.length > 1 ? ` and ${pending.length - 1} more` : ""}</span>
+          <span className="hm-go">Review<Glyph name="chev" size={14} /></span>
         </Link>
+      )}
+
+      <div className="hm-two">
+        <Allocation s={s} />
+        <section className="ap-card">
+          <h3 className="ap-h3">Today</h3>
+          <div className="hm-row" style={{ marginTop: 14 }}>
+            <span>One-tap budget used</span>
+            <b className="num">{usd(s.spentToday)} <span className="mute">of {usd(s.limits.perDayUsd)}</span></b>
+          </div>
+          <div className="ap-meter"><i style={{ width: `${Math.min(100, Math.max(used > 0 ? 2 : 0, used * 100))}%` }} /></div>
+          <div className="hm-row"><span>Per trade</span><b className="num">{usd(s.limits.perActionUsd)}</b></div>
+          <div className="hm-row"><span>Agent spend, last 7 days</span><b className="num">{usd(week7)}</b></div>
+          <Bars days={s.spend7d} />
+        </section>
       </div>
 
-      <div className="ap-grid">
-        <div className="ap-colm">
-          {(s.phoenix?.positions.length ?? 0) > 0 && (
-            <section className="ap-card pad0">
-              <div className="ap-card-h">
-                <div><h3 className="ap-h3">Open positions</h3><small className="ap-card-s">Phoenix perps, live</small></div>
-                <Link href="/app/wallet" className="ap-link">Wallet<Glyph name="chev" size={14} /></Link>
-              </div>
-              <Positions s={s} refresh={refresh} toast={toast} flush />
-            </section>
-          )}
-          <section className="ap-card pad0">
-            <div className="ap-card-h">
-              <div><h3 className="ap-h3">Balance</h3><small className="ap-card-s">Recorded every hour</small></div>
-              <div className="ap-seg sm">
-                {(["1W", "1M", "3M"] as const).map((r) => <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r}</button>)}
-              </div>
-            </div>
-            <div className="ap-card-b"><Chart points={series} /></div>
-          </section>
-
-          <section className="ap-card pad0">
-            <div className="ap-card-h">
-              <div><h3 className="ap-h3">Recent activity</h3><small className="ap-card-s">What your AI prepared, newest first</small></div>
-              <Link href="/app/activity" className="ap-link">See all<Glyph name="chev" size={14} /></Link>
-            </div>
-            <ActivityList items={s.intents.slice(0, 6)} empty="Nothing yet. Ask your AI to buy, stake or trade and it shows up here." flush />
-            {s.intents.length > 0 && <div className="ap-card-f">Showing {Math.min(6, s.intents.length)} of {s.intents.length} · agent spend {usd(week7)} in 7 days</div>}
-          </section>
-        </div>
-
-        <div className="ap-colm">
-          <section className="ap-card pad0 ap-needs">
-            <div className="ap-card-h">
-              <div><h3 className="ap-h3">Needs you</h3><small className="ap-card-s">{pending.length ? `${pending.length} waiting` : "All clear"}</small></div>
-              {pending.length > 0 && <Link href="/app/approvals" className="ap-link">Open<Glyph name="chev" size={14} /></Link>}
-            </div>
-            {pending.length === 0 ? (
-              <div className="ap-clear"><span className="ap-clear-i"><Glyph name="check" size={16} /></span>Nothing is waiting for you.</div>
-            ) : (
-              <div className="ap-rows">
-                {pending.slice(0, 3).map((it) => (
-                  <Link key={it.id} href={`/app/approvals?intent=${it.id}`} className="ap-rowi">
-                    <KindMark it={it} />
-                    <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small>{it.agent ?? "Your AI"} · {ago(it.createdAt)}</small></span>
-                    <StatusBadge status={it.status} />
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="ap-card pad0">
-            <div className="ap-card-h">
-              <div><h3 className="ap-h3">Today's budget</h3><small className="ap-card-s">What your AI may spend with one tap</small></div>
-              <Link href="/app/limits" className="ap-link">Limits<Glyph name="chev" size={14} /></Link>
-            </div>
-            <div className="ap-budget">
-              <Ring ratio={s.spentToday / s.limits.perDayUsd} label={(() => { const r = s.spentToday / s.limits.perDayUsd; return r > 0 && r < 0.01 ? "<1%" : `${Math.round(Math.min(1, r) * 100)}%`; })()} sub="used" />
-              <div className="ap-budget-r">
-                <div><i style={{ background: "var(--ap-accent)" }} /><span>Spent today</span><b className="num">{usd(s.spentToday)}</b></div>
-                <div><i style={{ background: "var(--ap-rule2)" }} /><span>Left today</span><b className="num">{usd(Math.max(0, s.limits.perDayUsd - s.spentToday))}</b></div>
-                <div><i style={{ background: "transparent", boxShadow: "inset 0 0 0 1.5px var(--ap-ink2)" }} /><span>Per trade</span><b className="num">{usd(s.limits.perActionUsd)}</b></div>
-              </div>
-            </div>
-            <div className="ap-spend">
-              <div className="ap-row-sb"><span>Agent spend, last 7 days</span><b className="num">{usd(week7)}</b></div>
-              <Bars days={s.spend7d} />
-            </div>
-          </section>
-
-          <Allocation s={s} />
-
-          <section className="ap-card pad0">
-            <div className="ap-card-h"><div><h3 className="ap-h3">Controls</h3><small className="ap-card-s">What your AI may do</small></div></div>
-            <div className="ap-rows">
-              <Row href="/app/apps" icon={<span className="ap-logos">{APPS.slice(0, 3).map((a) => <img key={a.key} src={a.logo} alt="" />)}</span>} title="Apps" sub="Phoenix, Jupiter, staking, pump.fun, Kamino" right={`${Object.values(s.limits.apps).filter(Boolean).length} of ${APPS.length} on`} wide />
-              <Row href="/app/limits" icon={<Glyph name="limits" size={16} />} title="Limits" sub={`${usd(s.limits.perActionUsd)} a trade · ${usd(s.limits.perDayUsd)} a day · ${s.limits.maxLeverage}x max`} right={s.limits.paused ? "Paused" : "On"} />
-              <Row href="/app/limits#book" icon={<Glyph name="book" size={16} />} title="Address book" sub="Money only leaves to these" right={`${s.addresses.length}`} />
-            </div>
-          </section>
-        </div>
-      </div>
+      <div className="ap-sech"><h2>Recent activity</h2><Link href="/app/activity">See all</Link></div>
+      <ActivityList items={recent} empty="Nothing yet. Ask your AI to buy, stake or trade and it shows up here." />
+      {s.intents.length > 2 && (
+        <button className="hm-more" onClick={() => setMore((v) => !v)}>{more ? "Show less" : `Show more (${Math.min(8, s.intents.length) - 2})`}<Glyph name="chevDown" size={14} className={more ? "flip" : ""} /></button>
+      )}
 
       {send && <SendSheet s={s} onClose={() => setSend(false)} refresh={refresh} toast={toast} />}
     </>
@@ -406,25 +338,30 @@ const PALETTE = ["#ffc800", "#e2683c", "#2a9d8f", "#7a6ff0", "#9aa0a6", "#c9a227
 function Allocation({ s }: { s: AppState }) {
   const [by, setBy] = useState<"asset" | "place">("asset");
   const solUsd = s.balances && s.solPriceUsd ? s.balances.sol * s.solPriceUsd : 0;
-  const px = s.phoenix?.portfolioValueUsd ?? 0;
-  const tokens = [...s.tokens].filter((t) => (t.valueUsd ?? 0) > 0.009);
+  const pxTotal = s.phoenix?.portfolioValueUsd ?? 0;
+  const positions = s.phoenix?.positions ?? [];
+  // each open position is its own slice, valued at what it is worth to you (margin + unrealized PnL)
+  const posParts = positions.map((p) => ({ label: `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}`, usd: Math.max(0, (p.marginUsd ?? 0) + (p.unrealizedPnlUsd ?? 0)) }));
+  const posUsd = posParts.reduce((a, x) => a + x.usd, 0);
+  const stables = s.tokens.filter((t) => t.symbol === "USDC" || t.symbol === "USDT").reduce((a, t) => a + (t.valueUsd ?? 0), 0) || (s.balances?.usdc ?? 0);
+  const tokens = s.tokens.filter((t) => t.symbol !== "USDC" && t.symbol !== "USDT" && (t.valueUsd ?? 0) > 0.009);
   let parts: { label: string; usd: number }[];
   if (by === "asset") {
-    const base = [{ label: "SOL", usd: solUsd }, ...tokens.map((t) => ({ label: t.symbol === "USDC" ? "Cash (USDC)" : t.symbol, usd: t.valueUsd ?? 0 }))];
-    if (px > 0) base.push({ label: "Phoenix perps", usd: px });
+    const base = [{ label: "Cash", usd: stables }, { label: "SOL", usd: solUsd }, ...posParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
+    if (pxTotal - posUsd > 0.009) base.push({ label: "Phoenix cash", usd: pxTotal - posUsd });
     base.sort((a, b) => b.usd - a.usd);
-    parts = base.length > 5 ? [...base.slice(0, 4), { label: "Other", usd: base.slice(4).reduce((a, b) => a + b.usd, 0) }] : base;
+    parts = base.length > 6 ? [...base.slice(0, 5), { label: "Other", usd: base.slice(5).reduce((a, b) => a + b.usd, 0) }] : base;
   } else {
-    parts = [{ label: "Wallet", usd: (s.totalUsd ?? 0) - px }, { label: "Phoenix", usd: px }];
+    parts = [{ label: "Wallet", usd: (s.totalUsd ?? 0) - pxTotal }, { label: "Phoenix", usd: pxTotal }];
   }
   parts = parts.filter((p) => p.usd > 0.009);
   const total = parts.reduce((a, p) => a + p.usd, 0);
   let acc = 0;
   const C = 2 * Math.PI * 42;
   return (
-    <section className="ap-card pad0">
-      <div className="ap-card-h">
-        <div><h3 className="ap-h3">Allocation</h3><small className="ap-card-s">{by === "asset" ? "By what you hold" : "By where it sits"}</small></div>
+    <section className="ap-card">
+      <div className="hm-cardh">
+        <h3 className="ap-h3">Allocation</h3>
         <div className="ap-seg sm">
           <button className={by === "asset" ? "on" : ""} onClick={() => setBy("asset")}>By asset</button>
           <button className={by === "place" ? "on" : ""} onClick={() => setBy("place")}>By place</button>
@@ -434,7 +371,7 @@ function Allocation({ s }: { s: AppState }) {
         <div className="ap-alloc">
           <Ring ratio={0} label="$0" sub="total" size={112} />
           <ul className="ap-legend">
-            {[["Cash (USDC)", PALETTE[0]], ["SOL", PALETTE[1]], ["Phoenix perps", PALETTE[2]], ["Kamino", PALETTE[3]]].map(([l, c]) => (
+            {[["Cash", PALETTE[0]], ["SOL", PALETTE[1]], ["Positions", PALETTE[2]]].map(([l, c]) => (
               <li key={l}><i style={{ background: c, opacity: 0.35 }} /><span className="ap-trunc">{l}</span><b className="num">$0.00</b><em className="num">0%</em></li>
             ))}
           </ul>
@@ -457,7 +394,7 @@ function Allocation({ s }: { s: AppState }) {
               <li key={p.label}>
                 <i style={{ background: PALETTE[i % PALETTE.length] }} />
                 <span className="ap-trunc">{p.label}</span>
-                <b className="num">{usd(p.usd)}</b>
+                <b className="num">${p.usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
                 <em className="num">{((p.usd / total) * 100).toFixed(1)}%</em>
               </li>
             ))}

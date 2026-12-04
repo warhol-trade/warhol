@@ -1056,3 +1056,31 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .ap-btn.danger-fill { background: var(--ap-down); border-color: var(--ap-down); color: #fff; }
 .ap-km em.cv { background: var(--ap-info); }
 @media (max-width: 640px) { .ap-pos-b { padding-left: 16px; } .ap-pos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Home, demo layout: one balance, two cards, short activity */
+.hm-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: end; margin: 6px 0 26px; }
+.hm-total { font: 650 clamp(44px, 6vw, 60px)/1 var(--font-inter), sans-serif; letter-spacing: -.045em; margin-top: 8px; }
+.hm-total.blur { filter: blur(12px); user-select: none; }
+.hm-chg { font-size: 13.5px; font-weight: 550; margin-top: 8px; }
+.hm-chg .mute, .ap-root .mute { color: var(--ap-mute); font-weight: 450; }
+.hm-chart { position: relative; display: grid; gap: 6px; }
+.hm-range { justify-self: end; }
+.hm-chart .ap-chart, .hm-chart .ap-chart-empty { height: 150px; }
+.hm-alert { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 11px; background: var(--ap-accent-bg); border: 1px solid color-mix(in srgb, var(--ap-accent) 45%, transparent); margin-bottom: 16px; font-size: 13.5px; color: var(--ap-ink); }
+.hm-alert:hover { filter: brightness(.98); }
+.hm-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ap-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ap-accent) 30%, transparent); flex: none; }
+.hm-alert .mute { min-width: 0; }
+.hm-go { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-weight: 600; font-size: 13px; flex: none; }
+.hm-two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.hm-cardh { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hm-two .ap-alloc { padding: 16px 0 0; grid-template-columns: 124px minmax(0, 1fr); }
+.hm-two .ap-donut, .hm-two .ap-alloc .ap-ring { width: 124px; height: 124px; }
+.hm-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13.5px; margin-top: 12px; }
+.hm-row > span { color: var(--ap-mute); }
+.hm-row b { font-weight: 600; }
+.hm-two .ap-meter { margin-top: 8px; height: 6px; }
+.hm-two .ap-bars { margin-top: 14px; height: 92px; }
+.hm-more { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; margin-top: 8px; height: 36px; border-radius: 10px; font-size: 13px; font-weight: 550; color: var(--ap-mute); }
+.hm-more:hover { background: var(--ap-hover); color: var(--ap-ink); }
+.hm-more .flip { transform: rotate(180deg); }
+@media (max-width: 900px) { .hm-hero, .hm-two { grid-template-columns: minmax(0, 1fr); } .hm-range { justify-self: start; } }
