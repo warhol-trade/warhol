@@ -27,6 +27,7 @@ Act on Solana: buy or sell any Solana token through Jupiter (routes across Raydi
 stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), launch new coins on pump.fun, lend on Kamino for yield, and trade perpetual futures on Phoenix
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
 Money in: Solana USDC/SOL directly, or from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain through a Relay deposit address.
+For a question about an open position or its PnL, call positions (with the symbol) and talk only about that position.
 Every action is two steps: a prepare_* tool checks the user's limits and shows a card; the user presses Confirm on that card.
 If the wallet is short, the card shows exactly what to send and where, and turns into a Confirm card once the money lands. Do not tell the
 user the trade was blocked for a low balance; tell them how much to send and that the card updates by itself.
@@ -114,7 +115,7 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("wallet", {
     title: "Warhol wallet",
-    description: "Show the user's Warhol wallet on Solana: address, SOL and every token held (memecoins, staked SOL, USDC) with USD values, open Phoenix perp positions with PnL, and today's spend limit. Use for balance, portfolio, holdings, positions or PnL.",
+    description: "Show the user's Warhol wallet on Solana: address, SOL and every token held (memecoins, staked SOL, USDC) with USD values, a one-line view of open Phoenix positions, and today's spend limit. Use for balance, portfolio or holdings. For a position or its PnL, use positions instead.",
     inputSchema: z.object({}),
     annotations: { readOnlyHint: true },
     _meta: uiMeta,
@@ -124,6 +125,30 @@ export function registerWarhol(server: Server) {
       void touchAgent(userId, clientId);
       const s = await walletState(userId);
       return text(`Warhol wallet ${s.address}: ${s.balances.sol.toFixed(4)} SOL, ${s.balances.usdc.toFixed(2)} USDC, total ~$${s.totalUsd.toFixed(2)}. ${json({ tokens: s.tokens.map((t) => ({ symbol: t.symbol, amount: t.amount, valueUsd: t.valueUsd })), phoenix: s.phoenix, limits: s.limits, spentToday: s.spentToday, asOf: s.asOf })}`, s);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("positions", {
+    title: "Open positions",
+    description: "Show the user's open Phoenix perp positions in full: side, leverage, size, entry and mark price, unrealized PnL in dollars and percent of margin, liquidation price and distance, margin and funding owed. Pass symbol (e.g. SOL) to show just that position. Use for 'am I in profit', 'how is my SOL long', PnL, liquidation or position questions. The card has a Close button that prepares closing it.",
+    inputSchema: z.object({ symbol: z.string().optional().describe("Market, e.g. SOL. Leave out for all positions.") }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ symbol }: { symbol?: string }, ctx: Ctx) => {
+    try {
+      const { userId, clientId } = who(ctx);
+      void touchAgent(userId, clientId);
+      const acct = (await getAccount(userId))!;
+      const px = await phoenixAccount(acct.wallet);
+      const want = symbol?.trim().toUpperCase();
+      const list = want ? px.positions.filter((p) => p.symbol.toUpperCase() === want) : px.positions;
+      const f = (n: number | null | undefined, d = 2) => (n == null ? "n/a" : `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(Math.abs(n) < 1 ? 4 : d)}`);
+      const lines = list.map((p) => {
+        const away = p.liquidationPrice && p.markPrice ? Math.abs((p.markPrice - p.liquidationPrice) / p.markPrice) * 100 : null;
+        return `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}: size ${p.size} ${p.symbol} (${f(p.notionalUsd)}), entry ${f(p.entryPrice, 4)}, mark ${f(p.markPrice, 4)}, unrealized PnL ${f(p.unrealizedPnlUsd)}${p.pnlPct != null ? ` (${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct.toFixed(2)}% of ${f(p.marginUsd)} margin)` : ""}, liquidation ${f(p.liquidationPrice, 4)}${away != null ? ` (${away.toFixed(1)}% from mark)` : ""}, funding owed ${f(p.fundingOwedUsd)}${p.hasTpSl ? ", take-profit/stop-loss set" : ""}.`;
+      });
+      const head = list.length ? lines.join(" ") : want ? `No open ${want} position on Phoenix.` : "No open Phoenix positions.";
+      return text(`${head} Source: ${px.source}, ${px.asOf}.`, { view: "positions", positions: list, focus: want ?? null, asOf: px.asOf, source: px.source });
     } catch (e) { return fail(e); }
   });
 

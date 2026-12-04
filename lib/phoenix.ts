@@ -52,7 +52,7 @@ export async function perpMarkets(): Promise<{ markets: PerpMarket[]; source: st
       funding8hPct: s ? s.eight_hour_funding_rate : null, fundingAnnualPct: s ? s.annualized_funding_rate : null,
       maxLeverage: Math.max(...m.leverageTiers.map((t) => t.maxLeverage)), takerFeePct: m.takerFee * 100,
       isolatedOnly: Boolean((m as unknown as { isolatedOnly?: boolean }).isolatedOnly), status: m.marketStatus,
-      logo: md?.logoUri ?? null, url: `https://app.phoenix.trade/perps/${m.symbol}`,
+      logo: md?.logoUri ?? null, url: "https://www.phoenix.trade",
     };
   });
   marketsCache = { at: Date.now(), v };
@@ -83,12 +83,16 @@ function amt(x: unknown): number {
 }
 
 export type PerpPosition = {
+  /** size is in the base asset (e.g. 0.04 SOL), never Phoenix lots */
   symbol: string; side: "long" | "short"; size: number; entryPrice: number | null; markPrice: number | null;
-  notionalUsd: number | null; unrealizedPnlUsd: number | null; liquidationPrice: number | null; subaccount: number;
+  notionalUsd: number | null; unrealizedPnlUsd: number | null; pnlPct: number | null; liquidationPrice: number | null;
+  marginUsd: number | null; leverage: number | null; fundingOwedUsd: number | null; hasTpSl: boolean; subaccount: number; logo: string | null;
 };
 
 export type PhoenixAccount = {
   registered: boolean; collateralUsd: number; withdrawableUsd: number; portfolioValueUsd: number; positions: PerpPosition[];
+  /** isolated subaccounts with no open position but collateral left: margin to bring back to the main account */
+  idle: { subaccount: number; usd: number }[];
   source: string; asOf: string;
 };
 
@@ -99,28 +103,45 @@ export async function phoenixAccount(authority: string): Promise<PhoenixAccount>
   const mark = new Map(markets.map((m) => [m.symbol, m.markPrice]));
   let collateral = 0, withdrawable = 0, portfolio = 0;
   const positions: PerpPosition[] = [];
+  const idle: { subaccount: number; usd: number }[] = [];
   for (const s of subs) {
     const margin = s.margin;
     collateral += margin ? amt(margin.effectiveCollateral) : amt(s.collateral);
-    withdrawable += margin ? amt(margin.withdrawableQuoteCollateral) : 0;
+    // only the main (cross) account is free money; an isolated subaccount's collateral is that position's margin
+    if (s.subaccountIndex === 0) withdrawable += margin ? amt(margin.withdrawableQuoteCollateral) : 0;
     portfolio += margin ? amt(margin.portfolioValue) : amt(s.collateral);
+    const isolated = s.subaccountIndex > 0; // Warhol opens every trade in its own isolated subaccount
+    const openHere = s.positions.some((p) => Number(p.basePositionLots ?? 0) !== 0);
+    const subUsd = margin ? amt(margin.effectiveCollateral) : amt(s.collateral);
+    if (isolated && !openHere && subUsd > 0.000001) idle.push({ subaccount: s.subaccountIndex, usd: subUsd });
     for (const p of s.positions) {
-      const size = Number(p.basePositionUnits ?? p.basePositionLots);
-      if (!size) continue;
+      const lots = Number(p.basePositionLots ?? 0);
+      if (!lots) continue;
       const pm = margin?.positions?.[p.symbol];
       const m = mark.get(p.symbol) ?? null;
       const entry = p.entryPriceUsd != null ? Number(p.entryPriceUsd) : null;
+      const sign = lots > 0 ? 1 : -1;
+      // base size from the quote side: |virtual quote| (USDC, 6 dp) / entry price; Phoenix lots are not units
+      const quoteUsd = Math.abs(Number(p.virtualQuotePositionLots ?? 0)) / 1e6;
+      const size = entry && quoteUsd ? Number((quoteUsd / entry).toPrecision(8)) : Math.abs(lots);
+      const notional = pm ? amt(pm.positionValue) : m != null ? size * m : null;
+      const pnl = m != null && entry != null ? (m - entry) * size * sign : null;
+      const marginUsd = isolated && margin ? amt(margin.effectiveCollateral) : null;
+      const info = markets.find((x) => x.symbol === p.symbol);
       positions.push({
-        symbol: p.symbol, side: size > 0 ? "long" : "short", size: Math.abs(size), entryPrice: entry, markPrice: m,
-        notionalUsd: m != null ? Math.abs(size) * m : null,
-        unrealizedPnlUsd: m != null && entry != null ? (m - entry) * size : null,
-        liquidationPrice: pm ? amt(pm.liquidationPrice) || null : null, subaccount: s.subaccountIndex,
+        symbol: p.symbol, side: sign > 0 ? "long" : "short", size, entryPrice: entry, markPrice: m, notionalUsd: notional,
+        unrealizedPnlUsd: pnl, pnlPct: pnl != null && marginUsd ? (pnl / marginUsd) * 100 : null,
+        liquidationPrice: pm ? amt(pm.liquidationPrice) || null : null, marginUsd,
+        leverage: notional && marginUsd ? notional / marginUsd : null,
+        fundingOwedUsd: margin ? amt(margin.unsettledFundingOwed) : null,
+        hasTpSl: Boolean(p.takeProfitTriggers?.length || p.stopLossTriggers?.length || p.conditionalTakeProfitTriggers?.length || p.conditionalStopLossTriggers?.length),
+        subaccount: s.subaccountIndex, logo: info?.logo ?? null,
       });
     }
   }
   return {
     registered: subs.length > 0,
-    collateralUsd: collateral, withdrawableUsd: withdrawable, portfolioValueUsd: portfolio, positions,
+    collateralUsd: collateral, withdrawableUsd: withdrawable, portfolioValueUsd: portfolio, positions, idle,
     source: PHOENIX_SOURCE, asOf: new Date().toISOString(),
   };
 }
@@ -198,6 +219,15 @@ export async function openIsolated(signer: KeyPairSigner, o: OpenOrder): Promise
     ...triggers,
   });
   return sendInstructions(signer, ixs as unknown as Instruction[], { computeUnits: 1_000_000 });
+}
+
+/** Bring margin left in closed isolated positions back to the main Phoenix account. */
+export async function sweepIdle(signer: KeyPairSigner, idle: { subaccount: number }[]): Promise<void> {
+  for (const i of idle) {
+    const r = (await phoenix().ixs.buildTransferCollateralChildToParent({ authority: signer.address as never, traderPdaIndex: 0, childSubaccountIndex: i.subaccount })) as unknown;
+    const ixs = (Array.isArray(r) ? r : (r as { instructions?: unknown[] }).instructions ?? [r]) as unknown as Instruction[];
+    await sendInstructions(signer, ixs, { computeUnits: 400_000 });
+  }
 }
 
 /** Reduce-only market order for the whole position. */

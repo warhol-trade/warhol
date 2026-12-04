@@ -24,7 +24,7 @@ export async function appState(userId: string) {
     savedAddresses(userId),
     holdings(acct.wallet).catch(() => null),
     sql()`select date_trunc('day', created_at) as d, coalesce(sum(usd), 0) as s from intents
-      where user_id = ${userId} and status = 'done' and created_at > now() - interval '7 days' group by 1`,
+      where user_id = ${userId} and kind <> 'convert' and status = 'done' and created_at > now() - interval '7 days' group by 1`,
   ]);
   const tokenUsd = (tokens ?? []).reduce((a, t) => a + (t.valueUsd ?? 0), 0);
   const totalUsd = balances ? (tokens ? tokenUsd : balances.usdc) + (sol ? balances.sol * sol : 0) + (phoenix?.portfolioValueUsd ?? 0) : null;

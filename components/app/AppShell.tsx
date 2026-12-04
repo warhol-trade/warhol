@@ -61,9 +61,13 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
-    const loop = () => { t = setTimeout(async () => { await refresh(); loop(); }, Math.min(60_000, 10_000 * 2 ** fails.current)); };
+    // live: every 4s while the tab is on screen (slower after errors), straight away when it comes back
+    const loop = () => { t = setTimeout(async () => { if (document.visibilityState === "visible") await refresh(); loop(); }, Math.min(60_000, 4_000 * 2 ** fails.current)); };
+    const back = () => { if (document.visibilityState === "visible") void refresh(); };
     loop();
-    return () => clearTimeout(t);
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
   }, [refresh]);
 
   useEffect(() => {
@@ -282,6 +286,15 @@ function Home({ s, stale, refresh, toast }: P) {
 
       <div className="ap-grid">
         <div className="ap-colm">
+          {(s.phoenix?.positions.length ?? 0) > 0 && (
+            <section className="ap-card pad0">
+              <div className="ap-card-h">
+                <div><h3 className="ap-h3">Open positions</h3><small className="ap-card-s">Phoenix perps, live</small></div>
+                <Link href="/app/wallet" className="ap-link">Wallet<Glyph name="chev" size={14} /></Link>
+              </div>
+              <Positions s={s} refresh={refresh} toast={toast} flush />
+            </section>
+          )}
           <section className="ap-card pad0">
             <div className="ap-card-h">
               <div><h3 className="ap-h3">Balance</h3><small className="ap-card-s">Recorded every hour</small></div>
@@ -329,7 +342,7 @@ function Home({ s, stale, refresh, toast }: P) {
               <Link href="/app/limits" className="ap-link">Limits<Glyph name="chev" size={14} /></Link>
             </div>
             <div className="ap-budget">
-              <Ring ratio={s.spentToday / s.limits.perDayUsd} label={`${Math.round(Math.min(1, s.spentToday / s.limits.perDayUsd) * 100)}%`} sub="used" />
+              <Ring ratio={s.spentToday / s.limits.perDayUsd} label={(() => { const r = s.spentToday / s.limits.perDayUsd; return r > 0 && r < 0.01 ? "<1%" : `${Math.round(Math.min(1, r) * 100)}%`; })()} sub="used" />
               <div className="ap-budget-r">
                 <div><i style={{ background: "var(--ap-accent)" }} /><span>Spent today</span><b className="num">{usd(s.spentToday)}</b></div>
                 <div><i style={{ background: "var(--ap-rule2)" }} /><span>Left today</span><b className="num">{usd(Math.max(0, s.limits.perDayUsd - s.spentToday))}</b></div>
@@ -470,6 +483,102 @@ function Ring({ ratio, label, sub, size = 112 }: { ratio: number; label: string;
   );
 }
 
+/** A glowing arrow: green up for a long, red down for a short. */
+function SideArrow({ side, size = 34 }: { side: "long" | "short"; size?: number }) {
+  const up = side === "long";
+  return (
+    <span className={`ap-arrow ${up ? "up" : "dn"}`} style={{ width: size, height: size }} aria-label={up ? "Long" : "Short"}>
+      <svg viewBox="0 0 24 24" width={size * 0.55} height={size * 0.55} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {up ? <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /> : <path d="M12 5v14M5.5 12.5 12 19l6.5-6.5" />}
+      </svg>
+    </span>
+  );
+}
+
+const pnlUsd = (n: number | null | undefined) => {
+  if (n == null) return "—";
+  const a = Math.abs(n);
+  if (a < 0.00005) return "$0.00";
+  return `${n >= 0 ? "+" : "-"}$${a >= 1 ? a.toFixed(2) : a >= 0.01 ? a.toFixed(3) : a.toFixed(4)}`;
+};
+const sizeFmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 2 : n >= 1 ? 4 : 6 });
+
+/** Open Phoenix positions: side, PnL in $ and %, size in the asset and in $, prices, liquidation distance, and a Close button. */
+function Positions({ s, refresh, toast, flush = false }: { s: AppState; refresh: () => Promise<void>; toast: (t: string, bad?: boolean) => void; flush?: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [ask, setAsk] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const list = s.phoenix?.positions ?? [];
+  const close = async (sym: string) => {
+    setBusy(sym);
+    try {
+      const r = await fetch("/api/app/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "close", symbol: sym }) });
+      const b = await r.json();
+      if (!r.ok) throw new Error(b.error);
+      const it = b.intent as IntentView;
+      toast(it.status === "done" ? `${sym} closed. USDC is back in your wallet.` : it.reason ?? it.error ?? `Status: ${it.status}`, it.status !== "done");
+    } catch (e) { toast((e as Error).message || "Could not close", true); }
+    setBusy(null); setAsk(null);
+    void refresh();
+  };
+  return (
+    <div className={`ap-pos ${flush ? "flush" : ""}`}>
+      {list.map((p) => {
+        const key = p.symbol + p.subaccount;
+        const up = (p.unrealizedPnlUsd ?? 0) >= 0;
+        const move = p.entryPrice && p.markPrice ? ((p.markPrice - p.entryPrice) / p.entryPrice) * 100 : null;
+        const away = p.liquidationPrice && p.markPrice ? Math.abs((p.markPrice - p.liquidationPrice) / p.markPrice) * 100 : null;
+        const isOpen = open === key || list.length === 1;
+        return (
+          <div key={key} className={`ap-posi ${isOpen ? "open" : ""}`}>
+            <button className="ap-pos-h" onClick={() => setOpen(open === key ? null : key)} aria-expanded={isOpen}>
+              <SideArrow side={p.side} />
+              <span className="ap-t">
+                <b>{p.side === "long" ? "Long" : "Short"} {p.symbol}{p.leverage ? <em className="ap-lev">{p.leverage.toFixed(1)}x</em> : null}</b>
+                <small>{sizeFmt(p.size)} {p.symbol}{p.notionalUsd != null ? ` · ${usd(p.notionalUsd)}` : ""}</small>
+              </span>
+              <span className="ap-pos-pnl">
+                <b className={up ? "up" : "down"}>{pnlUsd(p.unrealizedPnlUsd)}</b>
+                <small className={up ? "up" : "down"}>{p.pnlPct != null ? `${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct.toFixed(2)}%` : ""}</small>
+              </span>
+            </button>
+            {isOpen && (
+              <div className="ap-pos-b">
+                <div className="ap-pos-grid">
+                  <div><span>Entry</span><b className="num">{usd(p.entryPrice)}</b></div>
+                  <div><span>Mark</span><b className="num">{usd(p.markPrice)}{move != null && <small className={move >= 0 ? "up" : "down"}> {move >= 0 ? "+" : ""}{move.toFixed(2)}%</small>}</b></div>
+                  <div><span>Liquidation</span><b className="num">{p.liquidationPrice ? usd(p.liquidationPrice) : "—"}{away != null && <small> {away.toFixed(0)}% away</small>}</b></div>
+                  <div><span>Margin</span><b className="num">{p.marginUsd != null ? usd(p.marginUsd) : "—"}</b></div>
+                  <div><span>Size</span><b className="num">{sizeFmt(p.size)} {p.symbol}</b></div>
+                  <div><span>Funding owed</span><b className="num">{pnlUsd(p.fundingOwedUsd ?? 0)}</b></div>
+                </div>
+                {away != null && (
+                  <div className="ap-liq" title="How far the price can move before liquidation">
+                    <i style={{ width: `${Math.max(4, Math.min(100, away))}%` }} />
+                  </div>
+                )}
+                <div className="ap-pos-a">
+                  {ask === key ? (
+                    <>
+                      <span className="ap-pos-q">Close {p.side === "long" ? "long" : "short"} {p.symbol} at market?</span>
+                      <button className="ap-btn" onClick={() => setAsk(null)} disabled={busy === p.symbol}>Keep it</button>
+                      <button className="ap-btn danger-fill" onClick={() => close(p.symbol)} disabled={busy === p.symbol}>{busy === p.symbol ? "Closing…" : "Close position"}</button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="ap-btn" onClick={() => setAsk(key)}>Close position</button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Meter({ label, value, ratio, hideBar = false }: { label: string; value: string; ratio: number; hideBar?: boolean }) {
   return (
     <div style={{ marginTop: 12 }}>
@@ -523,7 +632,7 @@ function Row({ href, icon, title, sub, right, wide = false }: { href: string; ic
 }
 
 /* ---------------------------------------------------------------- Wallet */
-function WalletPage({ s, deposit, privy, toast }: P) {
+function WalletPage({ s, deposit, privy, toast, refresh }: P) {
   const [tab, setTab] = useState<"crypto" | "card">("crypto");
   const chains = ["Solana", ...(deposit.evm ? deposit.evm.chains : [])];
   const [chain, setChain] = useState("Solana");
@@ -548,12 +657,8 @@ function WalletPage({ s, deposit, privy, toast }: P) {
 
       {(s.phoenix?.positions.length ?? 0) > 0 && (
         <>
-          <div className="ap-sech"><h2>Positions</h2></div>
-          <div className="ap-list">
-            {s.phoenix!.positions.map((p) => (
-              <Item key={p.symbol + p.subaccount} icon={<b>{p.side === "long" ? "L" : "S"}</b>} title={`${p.side === "long" ? "Long" : "Short"} ${p.symbol}`} sub={`${p.size} at ${usd(p.entryPrice)} · mark ${usd(p.markPrice)}${p.liquidationPrice ? ` · liq ${usd(p.liquidationPrice)}` : ""}`} right={<span className={(p.unrealizedPnlUsd ?? 0) >= 0 ? "up" : "down"}>{usd(p.unrealizedPnlUsd)}</span>} />
-            ))}
-          </div>
+          <div className="ap-sech"><h2>Open positions</h2></div>
+          <Positions s={s} refresh={refresh} toast={toast} />
         </>
       )}
 
@@ -979,12 +1084,13 @@ function title(it: IntentView) {
   if (it.kind === "lend") return `Supply ${n(q.amount)} ${q.symbol} on Kamino`;
   if (it.kind === "lend_withdraw") return `Withdraw ${n(q.amount)} ${q.symbol} from Kamino`;
   if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : "Swap"} ${n(q.inAmount)} ${q.inSymbol} for ${n(q.outAmount)} ${q.outSymbol}`;
+  if (it.kind === "convert") return `Converted ${n(q.inAmount)} ${q.from} to ${n(q.outAmount)} ${q.to}`;
   return `Send ${q.amount} ${q.asset}${q.to ? ` to ${(q.to as { label: string }).label}` : ""}`;
 }
 
 const KIND_LOGO: Record<string, string> = {
   perp_open: "/protocols/phoenix.png", perp_close: "/protocols/phoenix.png", swap: "/protocols/jupiter.png", stake: "/protocols/jito.png",
-  lend: "/protocols/kamino.png", launch: "/protocols/pump.png",
+  lend: "/protocols/kamino.png", launch: "/protocols/pump.png", convert: "/protocols/jupiter.png",
 };
 function KindMark({ it }: { it: IntentView }) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
@@ -994,6 +1100,7 @@ function KindMark({ it }: { it: IntentView }) {
     <span className="ap-km">
       {logo ? <img src={logo} alt="" /> : <Glyph name="out" size={15} />}
       {(it.kind === "perp_open" || it.kind === "perp_close") && <em className={q.side === "short" ? "dn" : "upx"}>{it.kind === "perp_close" ? "×" : q.side === "short" ? "S" : "L"}</em>}
+      {it.kind === "convert" && <em className="cv">⇄</em>}
     </span>
   );
 }
@@ -1009,7 +1116,7 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
         const q = (it.quote ?? {}) as Record<string, unknown>;
         const moved = it.status === "done" || it.status === "filling" || it.status === "signed";
         const amt = it.kind === "withdraw" ? Number(q.usd) || 0 : it.usd ?? 0;
-        const note = it.status === "blocked" && it.reason ? it.reason : it.status === "failed" && it.error ? it.error : null;
+        const note = it.kind === "convert" ? (q.parentTitle ? `for ${q.parentTitle}` : String(it.reason ?? "automatic")) : it.status === "blocked" && it.reason ? it.reason : it.status === "failed" && it.error ? it.error : null;
         const inner = (
           <>
             <span className="ap-td-a">
@@ -1017,7 +1124,7 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
               <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{note ? ` · ${note}` : ""}</small></span>
             </span>
             <span><StatusBadge status={it.status} /></span>
-            <span className={`r num ${moved ? "" : "ghost"}`}>{amt ? (moved ? "-" : "") + usd(amt) : "—"}</span>
+            <span className={`r num ${moved && it.kind !== "convert" ? "" : "ghost"}`}>{it.kind === "convert" ? `≈${usd(amt)}` : amt ? (moved ? "-" : "") + usd(amt) : "—"}</span>
             <span className="r ap-when" title={new Date(it.createdAt).toLocaleString()}>{ago(it.createdAt)}</span>
           </>
         );

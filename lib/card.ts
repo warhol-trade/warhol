@@ -17,7 +17,7 @@ export function cardHtml(publicUrl: string): string {
 :root{--bg:#fff;--soft:#f3f3f1;--ink:#111113;--ink2:#3a3a3c;--mute:#6b6b6e;--faint:#9a9a9d;--rule:#e7e7e4;--up:#0f8a4f;--down:#c8372d;--yel:#a37b00;--yelbg:#fff4cc;--redbg:#fde4e1;--grnbg:#ddf3e6;--key:#111113;--keyink:#fff}
 :root[data-theme=dark]{--bg:#1f1f22;--soft:#2a2a2e;--ink:#f2f2f0;--ink2:#d4d4d1;--mute:#a3a3a0;--faint:#77777a;--rule:#333337;--up:#3ccf86;--down:#ff7a6e;--yel:#ffd24d;--yelbg:#3a3215;--redbg:#3d2220;--grnbg:#1b3327;--key:#f2f2f0;--keyink:#111113}
 *{box-sizing:border-box;margin:0}
-html,body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{overflow:hidden;scrollbar-width:none;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .card{background:var(--bg);border:0;border-radius:0;overflow:hidden}
 .hd{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--rule);font-size:13.5px}
 .hd .mark{width:20px;height:20px;flex:none}
@@ -63,6 +63,15 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:2px;border-radius:2px;vertical-align:3px;margin-right:5px}
 .src{font-size:11.5px;color:var(--faint);margin-top:8px}
+.pos+.pos{border-top:1px solid var(--rule)}
+.pos-h{display:flex;align-items:center;gap:8px}.pos-h img{width:24px;height:24px;border-radius:50%}.pos-h b{font-size:16px;font-weight:600}
+.pos-h .pill{margin-left:0;background:var(--soft,rgba(127,127,127,.12));color:var(--ink)}.pos-h .pill:first-of-type{margin-left:auto}
+.pos-h .pill.ok{background:rgba(15,138,79,.12);color:var(--up)}.pos-h .pill.bad{background:rgba(201,55,44,.12);color:var(--down)}
+.big small{font-size:14px;font-weight:600;margin-left:4px}.mute{color:var(--mute)}
+.card>.src{padding:0 16px 12px}
+.arw{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none}.arw svg{filter:drop-shadow(0 0 3px currentColor)}
+.arw.up{color:#12b76a;background:rgba(18,183,106,.14);box-shadow:0 0 0 1px rgba(18,183,106,.25),0 0 14px -2px rgba(18,183,106,.55)}
+.arw.dn{color:#f04438;background:rgba(240,68,56,.14);box-shadow:0 0 0 1px rgba(240,68,56,.25),0 0 14px -2px rgba(240,68,56,.55)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div id="root"><div class="card"><div class="hd">${MARK}<b>Warhol</b><span class="act">Loading</span></div></div></div>
@@ -80,7 +89,7 @@ window.addEventListener("message",e=>{const m=e.data;if(!m||m.jsonrpc!=="2.0")re
 });
 function theme(ctx){const t=ctx&&ctx.theme;if(t)document.documentElement.dataset.theme=t==="dark"?"dark":"light"}
 function onResult(r){if(!r)return;state=r.structuredContent||state;meta=Object.assign({},meta,(r._meta&&r._meta.warhol)||{});render()}
-function size(){notify("ui/notifications/size-changed",{width:document.documentElement.scrollWidth,height:Math.ceil(document.documentElement.getBoundingClientRect().height)})}
+function size(){const r=document.getElementById("root");const h=Math.ceil(Math.max(r?r.getBoundingClientRect().bottom:0,document.body.scrollHeight));notify("ui/notifications/size-changed",{width:document.documentElement.clientWidth,height:h})}
 function openLink(url){request("ui/open-link",{url}).catch(()=>window.open(url,"_blank"))}
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const usd=n=>{if(n==null||isNaN(n))return "n/a";const a=Math.abs(n);const v=a>=1000?a.toLocaleString("en-US",{maximumFractionDigits:2}):a>=1?a.toFixed(2):a===0?"0.00":a.toPrecision(3);return (n<0?"-$":"$")+v};
@@ -91,26 +100,45 @@ const pill=(t,c)=>'<span class="pill '+c+'">'+esc(t)+'</span>';
 function rows(list,lines){return '<div class="rows'+(lines?" lines":"")+'">'+list.filter(Boolean).map(([k,v,cls])=>'<div class="rw"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+v+'</b></div>').join("")+'</div>'}
 function tiles(a,b){return '<div class="tiles"><div class="tile"><span>'+a[0]+'</span><b>'+a[1]+'</b><small>'+(a[2]||"&nbsp;")+'</small></div><span class="arrow">&rarr;</span><div class="tile"><span>'+b[0]+'</span><b>'+b[1]+'</b><small>'+(b[2]||"&nbsp;")+'</small></div></div>'}
 function render(){clearInterval(timer);const s=state;const root=document.getElementById("root");if(!s)return;
- root.innerHTML=s.view==="intent"?intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):'<div class="card">'+head("")+'</div>';
+ root.innerHTML=s.view==="intent"?intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):s.view==="positions"?positions(s):'<div class="card">'+head("")+'</div>';
  bind();size();
  const it=s.view==="intent"&&s.intent;
  if(it&&it.status==="needs_confirmation")timer=setInterval(()=>{const left=Math.max(0,Math.round((new Date(it.expiresAt)-Date.now())/1000));const el=document.getElementById("left");if(el)el.textContent="Quote valid "+left+" s";if(!left){it.status="expired";render()}},1000);
  if(it&&it.status==="needs_funding"){let n=0;timer=setInterval(()=>{if(++n>40){clearInterval(timer);return}act("recheck",null,true)},15000)}
 }
+const pnl=n=>{if(n==null)return "n/a";const a=Math.abs(n);if(a<0.00005)return "$0.00";return (n>=0?"+$":"-$")+(a>=1?a.toFixed(2):a>=0.01?a.toFixed(3):a.toFixed(4))};
+function positions(s){const list=s.positions||[];
+ if(!list.length)return '<div class="card">'+head("Positions",'<span class="r">Phoenix</span>')+'<div class="bd"><div class="lab">'+(s.focus?"No open "+esc(s.focus)+" position":"No open positions")+'</div><div class="note">Ask to open one, for example "long SOL with $10 at 3x".</div></div></div>';
+ return '<div class="card">'+head(list.length===1?"Position":"Positions",'<span class="r">Phoenix</span>')+list.map(p=>{
+  const up=(p.unrealizedPnlUsd||0)>=0;const away=p.liquidationPrice&&p.markPrice?Math.abs((p.markPrice-p.liquidationPrice)/p.markPrice)*100:null;
+  const move=p.entryPrice&&p.markPrice?((p.markPrice-p.entryPrice)/p.entryPrice)*100:null;
+  return '<div class="bd pos"><div class="pos-h">'+(p.logo?'<img src="'+esc(p.logo)+'" alt="">':'')+'<b>'+(p.side==="long"?"Long ":"Short ")+esc(p.symbol)+'</b>'+(p.leverage?'<span class="pill">'+p.leverage.toFixed(1)+'x</span>':'')+'<span class="arw '+(p.side==="long"?"up":"dn")+'" title="'+(p.side==="long"?"Long":"Short")+'"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">'+(p.side==="long"?'<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>':'<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>')+'</svg></span></div>'+
+  '<div class="lab" style="margin-top:12px">Unrealized PnL</div><div class="big '+(up?"ok":"bad")+'">'+pnl(p.unrealizedPnlUsd)+(p.pnlPct!=null?' <small>'+(p.pnlPct>=0?"+":"")+p.pnlPct.toFixed(2)+'%</small>':'')+'</div>'+
+  rows([["Size",num(p.size,6)+" "+esc(p.symbol)+(p.notionalUsd!=null?" · "+usd(p.notionalUsd):"")],
+   ["Entry",usd(p.entryPrice)],
+   ["Mark",usd(p.markPrice)+(move!=null?' <small class="'+(move>=0?"ok":"bad")+'">'+(move>=0?"+":"")+move.toFixed(2)+'%</small>':'')],
+   ["Liquidation",p.liquidationPrice?usd(p.liquidationPrice)+(away!=null?' <small class="mute">'+away.toFixed(1)+'% away</small>':''):"n/a"],
+   p.marginUsd!=null?["Margin",usd(p.marginUsd)]:null,
+   p.fundingOwedUsd?["Funding owed",pnl(p.fundingOwedUsd)]:null,
+   p.hasTpSl?["Take-profit / stop-loss","Set"]:null],true)+
+  '<div class="btns"><button class="ghost" data-href="'+PUBLIC_URL+'/app/wallet">Open Warhol</button><button class="key" data-act="close" data-sym="'+esc(p.symbol)+'">Close position</button></div></div>'}).join("")+
+  '<div class="src">'+esc(s.source||"Phoenix")+' · '+new Date(s.asOf||Date.now()).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+'</div></div>'}
 const ACT={perp_open:"Open position",perp_close:"Close position",withdraw:"Send",launch:"Launch coin",swap:"Confirm swap",lend:"Lend",lend_withdraw:"Withdraw from Kamino"};
 function intent(it){const q=it.quote||{};let act=ACT[it.kind]||"";if(it.kind==="swap"&&q.purpose==="stake")act="Stake SOL";if(it.kind==="swap"&&q.purpose==="unstake")act="Unstake";
  const right=it.status==="needs_confirmation"?'<span class="r" id="left">Quote valid</span>':it.status==="needs_funding"?pill("Needs money","y"):it.status==="blocked"?pill("Blocked","r"):it.status==="done"?pill("Done","g"):it.status==="failed"?pill("Failed","r"):(it.status==="signed"||it.status==="filling")?pill("Sending","m"):it.status==="expired"?pill("Expired","m"):it.status==="rejected"?pill("Cancelled","m"):"";
  const lim=it.usd?['Limit',usd(it.usd)+' of '+usd(limitOf(it))+' per action']:null;
+ const conv=q.autoConvert?['First',esc(q.autoConvert)]:null;
+ const gasr=q.gasNote&&/turns/i.test(q.gasNote)?['Network fee',esc(q.gasNote.replace(/^Warhol /,""))]:null;
  let body="";
  if(it.kind==="perp_open"){body=tiles(["You put in",usd(q.marginUsd),"USDC"],["You get",(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x",usd(q.notionalUsd)+" position"])+
-  rows([["Mark price",usd(q.markPrice)],["Est. liquidation",usd(q.estLiquidationPrice)],q.takeProfit&&["Take profit",usd(q.takeProfit)],q.stopLoss&&["Stop loss",usd(q.stopLoss)],["Phoenix fee",usd(q.feeUsd)],lim])}
+  rows([["Mark price",usd(q.markPrice)],["Est. liquidation",usd(q.estLiquidationPrice)],q.takeProfit&&["Take profit",usd(q.takeProfit)],q.stopLoss&&["Stop loss",usd(q.stopLoss)],["Phoenix fee",usd(q.feeUsd)],conv,gasr,lim])}
  else if(it.kind==="swap"){body=tiles(["You pay",num(q.inAmount)+" "+esc(q.inSymbol),q.inUsd!=null?usd(q.inUsd):""],["You get",num(q.outAmount)+" "+esc(q.outSymbol),q.stakeBy?"staked with "+esc(q.stakeBy):"about"])+
-  rows([["Route","Jupiter"+(q.route&&q.route.length?" · "+esc(q.route.slice(0,2).join(", ")):"")],["Price impact",num(q.priceImpactPct,2)+"%"],["At least",num(q.minOut)+" "+esc(q.outSymbol)],lim])}
+  rows([["Route","Jupiter"+(q.route&&q.route.length?" · "+esc(q.route.slice(0,2).join(", ")):"")],["Price impact",num(q.priceImpactPct,2)+"%"],["At least",num(q.minOut)+" "+esc(q.outSymbol)],conv,gasr,lim])}
  else if(it.kind==="lend"||it.kind==="lend_withdraw"){body=tiles([it.kind==="lend"?"You lend":"You withdraw",num(q.amount)+" "+esc(q.symbol),q.usd!=null?usd(q.usd):""],["Earning",q.supplyApyPct!=null?num(q.supplyApyPct,2)+"% APY":"variable","on Kamino"])+
-  rows([["Market",esc(q.market||"Kamino Main")],["Deposited now",q.deposited!=null?num(q.deposited)+" "+esc(q.symbol):"none"],lim])}
- else if(it.kind==="launch"){body='<div class="lab">New coin on pump.fun</div><div class="big">$'+esc(q.symbol)+'</div>'+rows([["Name",esc(q.name)],["Dev buy",num(q.devBuySol,3)+" SOL"],["Total cost","about "+num(q.costSol,3)+" SOL"],q.coinUrl&&["Coin",'<a class="lnk" data-href="'+esc(q.coinUrl)+'">Open on pump.fun</a>'],lim])}
+  rows([["Market",esc(q.market||"Kamino Main")],["Deposited now",q.deposited!=null?num(q.deposited)+" "+esc(q.symbol):"none"],conv,gasr,lim])}
+ else if(it.kind==="launch"){body='<div class="lab">New coin on pump.fun</div><div class="big">$'+esc(q.symbol)+'</div>'+rows([["Name",esc(q.name)],["Dev buy",num(q.devBuySol,3)+" SOL"],["Total cost","about "+num(q.costSol,3)+" SOL"],q.coinUrl&&["Coin",'<a class="lnk" data-href="'+esc(q.coinUrl)+'">Open on pump.fun</a>'],conv,gasr,lim])}
  else if(it.kind==="perp_close"){const p=q.position;body='<div class="lab">Phoenix</div><div class="big">Close '+esc(q.market)+'</div>'+(p?rows([["Position",esc(p.side)+" "+num(p.size)],["Entry",usd(p.entryPrice)],["Mark",usd(q.markPrice)],["Unrealized PnL",usd(p.unrealizedPnlUsd),p.unrealizedPnlUsd>=0?"ok":"bad"]]):'')}
- else if(it.kind==="withdraw"){body='<div class="big">'+num(q.amount)+' '+esc(q.asset)+'</div>'+rows([["To",'<span class="mono">'+esc(q.to?q.to.label+" · "+short(q.to.address):"")+'</span>'],["Network fee","about $0.001"],lim])}
+ else if(it.kind==="withdraw"){body='<div class="big">'+num(q.amount)+' '+esc(q.asset)+'</div>'+rows([["To",'<span class="mono">'+esc(q.to?q.to.label+" · "+short(q.to.address):"")+'</span>'],["Network fee","about $0.001"],conv,gasr,lim])}
  let foot="";
  if(it.status==="needs_confirmation")foot='<div class="btns"><button class="ghost" data-act="cancel">Cancel</button><button class="key" data-act="confirm">Confirm</button></div>';
  else if(it.status==="signed"||it.status==="filling")foot='<div class="btns"><button class="key" disabled><span class="spin"></span>Sending to Solana</button></div>';
@@ -132,7 +160,7 @@ function funding(f){const sol=f.solana||{},any=f.anyChain;const cur=tab==="any"&
 function wallet(s){const px=s.phoenix;const toks=(s.tokens||[]).slice(0,6);
  return '<div class="card">'+head("Wallet",'<span class="r">Solana</span>')+'<div class="bd"><div class="lab">Total</div><div class="big">'+usd(s.totalUsd)+'</div>'+
  '<div class="rows lines toks" style="margin-top:10px">'+'<div class="rw"><span>SOL</span><b>'+num(s.balances.sol,4)+'</b></div>'+toks.map(t=>'<div class="rw"><span>'+(t.icon?'<img src="'+esc(t.icon)+'" alt="">':'')+esc(t.symbol)+'</span><b>'+usd(t.valueUsd)+'</b></div>').join("")+
- ((px&&px.positions||[]).map(p=>'<div class="rw"><span>'+(p.side==="long"?"Long ":"Short ")+esc(p.symbol)+'</span><b class="'+((p.unrealizedPnlUsd||0)>=0?"ok":"bad")+'">'+usd(p.unrealizedPnlUsd)+'</b></div>').join(""))+
+ ((px&&px.positions||[]).map(p=>'<div class="rw"><span>'+(p.side==="long"?"Long ":"Short ")+esc(p.symbol)+(p.leverage?" "+p.leverage.toFixed(1)+"x":"")+(p.notionalUsd!=null?' <small class="mute">'+usd(p.notionalUsd)+'</small>':'')+'</span><b class="'+((p.unrealizedPnlUsd||0)>=0?"ok":"bad")+'">'+pnl(p.unrealizedPnlUsd)+'</b></div>').join(""))+
  '<div class="rw"><span>One-tap limit</span><b>'+usd(s.limits.perActionUsd)+' per action</b></div></div>'+
  '<div class="btns"><button class="wide" data-href="'+PUBLIC_URL+'/app">Open Warhol</button><button class="key" data-act="deposit">Deposit</button></div></div></div>'}
 function deposit(s){const any=s.anyChain;const cur=tab==="any"&&any?{address:any.address,qrSvg:any.qrSvg}:{address:s.address,qrSvg:s.qrSvg};
@@ -163,6 +191,7 @@ async function act(a,b,quiet){
  if(a==="copy"){const v=(b&&b.dataset.copy)||state.address;try{await navigator.clipboard.writeText(v);b.textContent="Copied"}catch{b.textContent="Select it above"}return}
  if(a==="tab-solana"||a==="tab-any"){tab=a==="tab-any"?"any":"solana";render();return}
  if(a==="deposit"){try{onResult(await request("tools/call",{name:"deposit",arguments:{}}))}catch(e){}return}
+ if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
  const it=state.intent;if(!it)return;
  if(a==="recheck"){if(b&&!quiet){b.disabled=true;b.textContent="Checking"}try{const r=await request("tools/call",{name:"recheck_intent",arguments:{intent_id:it.id}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&(n.status!=="needs_funding"||!quiet))onResult(r)}catch(e){if(!quiet)fail(e)}return}
  if(a==="cancel"){b.disabled=true;try{onResult(await request("tools/call",{name:"cancel_intent",arguments:{intent_id:it.id}}))}catch(e){fail(e)}return}

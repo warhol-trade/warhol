@@ -92,7 +92,7 @@ export async function savedAddresses(userId: string) {
 
 export async function spentToday(userId: string): Promise<number> {
   const rows = await sql()`select coalesce(sum(usd), 0) as s from intents
-    where user_id = ${userId} and status in ('signed', 'filling', 'done') and created_at > now() - interval '24 hours'`;
+    where user_id = ${userId} and kind <> 'convert' and status in ('signed', 'filling', 'done') and created_at > now() - interval '24 hours'`;
   return Number(rows[0].s);
 }
 
