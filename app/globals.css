@@ -594,8 +594,8 @@ body {
 /* sidebar */
 .ap-side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; padding: 14px 10px 12px; border-right: 1px solid var(--ap-rule); background: var(--ap-side); }
 .ap-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 6px; margin-bottom: 14px; }
-.ap-brand-m { width: 30px; height: 30px; border-radius: 9px; background: #171717; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06); }
-.ap-brand-m img { width: 20px; height: 20px; }
+.ap-brand-m { width: 30px; height: 30px; display: grid; place-items: center; }
+.ap-brand-m img { width: 28px; height: 28px; }
 .ap-brand b { font: 650 15px/1 var(--font-inter), sans-serif; letter-spacing: -.02em; }
 .ap-nav { display: grid; gap: 14px; }
 .ap-grp { display: grid; gap: 1px; }
@@ -782,6 +782,7 @@ a.ap-li:hover { background: var(--ap-hover); }
 /* kind mark: protocol logo with a side tag for perps */
 .ap-km { position: relative; width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--ap-soft); color: var(--ap-ink2); box-shadow: 0 0 0 1px var(--ap-rule); }
 .ap-km img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+.ap-km img[src$="phoenix.png"], .ap-gi img[src$="phoenix.png"], .ap-logos img[src$="phoenix.png"] { object-fit: contain; padding: 3px; background: var(--ap-card); }
 .ap-km em { position: absolute; right: -3px; bottom: -3px; min-width: 14px; height: 14px; border-radius: 4px; font: 700 9px/14px var(--font-inter), sans-serif; font-style: normal; text-align: center; color: #fff; box-shadow: 0 0 0 2px var(--ap-card); }
 .ap-km em.upx { background: var(--ap-up); } .ap-km em.dn { background: var(--ap-down); }
 
@@ -908,7 +909,7 @@ a.ap-tr:hover { background: var(--ap-hover); }
 .az-pair { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .az-logo { width: 52px; height: 52px; border-radius: 14px; background: #fff; border: 1px solid var(--ap-rule); display: grid; place-items: center; box-shadow: 0 2px 6px rgb(0 0 0 / .06); font: 650 20px var(--font-inter), sans-serif; color: #171717; }
 .az-logo img { width: 28px; height: 28px; }
-.az-logo.dark { background: #171717; border-color: #171717; }
+.az-logo.dark img { width: 34px; height: 34px; }
 .az-link { display: flex; align-items: center; gap: 4px; color: var(--ap-up); }
 .az-link i { width: 18px; border-top: 2px dotted var(--ap-rule2); }
 .az-link span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ap-up-bg); }
@@ -938,4 +939,3 @@ a.ap-tr:hover { background: var(--ap-hover); }
 .az-foot { text-align: center; font-size: 12px; color: var(--ap-faint); }
 .az-foot a { color: var(--ap-mute); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 420px) { .az-lim { grid-template-columns: 1fr 1fr; } .az-lim div:nth-child(3) { border-left: 0; } .az-lim div:nth-child(n+3) { border-top: 1px solid var(--ap-rule); } .az-card { padding: 22px 16px 18px; } }
-.dark .az-logo.dark, .dark .ap-brand-m { border: 1px solid var(--ap-rule2); background: #0b0b0c; }
