@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { Glass } from "@/components/site/Glass";
 import { Cli } from "@/components/site/Cli";
+import { ConnectButtons } from "@/components/site/ConnectButtons";
 import { BinaryBanana } from "@/components/site/BinaryBanana";
 import { BananaStage } from "@/components/landing/BananaStage";
 import { Faq } from "@/components/landing/Faq";
@@ -48,6 +49,7 @@ export default async function Home() {
           <div className="mx-auto mt-5 max-w-[560px]">
             <Cli cmd={connector} prefix="$ connect" />
           </div>
+          <ConnectButtons url={connector} />
           <p className="mt-6 text-[clamp(18px,2vw,22px)] text-[var(--s-ink-2)]">and let it take it from there.</p>
 
           <div className="relative mx-auto mt-6 h-[150px] w-[150px] sm:h-[170px] sm:w-[170px]">
