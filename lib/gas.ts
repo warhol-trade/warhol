@@ -1,6 +1,6 @@
 import "server-only";
-import { address, createKeyPairSignerFromBytes, createSolanaRpc, type KeyPairSigner } from "@solana/kit";
-import { env } from "./env";
+import { address, createKeyPairSignerFromBytes, type KeyPairSigner } from "@solana/kit";
+import { solanaRpc } from "./rpc";
 import { sql } from "./db";
 
 /**
@@ -29,8 +29,7 @@ export const GAS = {
 
 export const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 
-let rpcC: ReturnType<typeof createSolanaRpc> | null = null;
-const rpc = () => (rpcC ??= createSolanaRpc(env.rpcUrl));
+const rpc = solanaRpc;
 
 function tankSecret(): Uint8Array | null {
   const k = process.env.GAS_SPONSOR_KEY;

@@ -4,7 +4,6 @@ import {
   address,
   appendTransactionMessageInstructions,
   createKeyPairSignerFromBytes,
-  createSolanaRpc,
   createTransactionMessage,
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
@@ -25,14 +24,14 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import { env } from "./env";
+import { solanaRpc } from "./rpc";
 
 export const USDC_MINT = address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 export const USDC_DECIMALS = 6;
 /** SOL kept back for fees whenever we move SOL out. */
 export const SOL_FEE_RESERVE = 0.01;
 
-let _rpc: ReturnType<typeof createSolanaRpc> | null = null;
-export const rpc = () => (_rpc ??= createSolanaRpc(env.rpcUrl));
+export const rpc = solanaRpc;
 
 /** A fresh ed25519 keypair as the 64 bytes Solana uses (seed | public key). */
 export function newKeypairBytes(): { bytes: Uint8Array; publicKey: Uint8Array } {
