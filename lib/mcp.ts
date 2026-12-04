@@ -299,7 +299,7 @@ export function registerWarhol(server: Server) {
       take_profit: z.number().positive().optional().describe("Take-profit trigger price in USD"),
       stop_loss: z.number().positive().optional().describe("Stop-loss trigger price in USD"),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async (a: { symbol: string; side: "long" | "short"; margin_usd: number; leverage: number; take_profit?: number; stop_loss?: number }, ctx: Ctx) => {
     try {
@@ -315,7 +315,7 @@ export function registerWarhol(server: Server) {
     title: "Prepare closing a Phoenix position",
     description: "Prepare closing the user's whole open Phoenix perp position in one market at market price; freed USDC returns to the wallet. Shows a confirm card; the user presses Confirm.",
     inputSchema: z.object({ symbol: z.string() }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async ({ symbol }: { symbol: string }, ctx: Ctx) => {
     try {
@@ -333,7 +333,7 @@ export function registerWarhol(server: Server) {
       amount: z.number().positive(),
       address_id: z.string().describe("Id of a saved address from get_limits"),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async (a: { asset: "USDC" | "SOL"; amount: number; address_id: string }, ctx: Ctx) => {
     try {
@@ -353,7 +353,7 @@ export function registerWarhol(server: Server) {
       amount_in: z.enum(["token", "usd"]).default("token"),
       slippage_bps: z.number().int().min(10).max(300).optional(),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async (a: { from: string; to: string; amount: number; amount_in?: "token" | "usd"; slippage_bps?: number }, ctx: Ctx) => {
     try {
@@ -368,7 +368,7 @@ export function registerWarhol(server: Server) {
     title: "Prepare staking SOL",
     description: `Stake SOL by swapping it into a liquid staking token through Jupiter: ${lstNames}. The token earns staking yield in its price and can be sold back any time. Default JITOSOL. Shows a card the user confirms.`,
     inputSchema: z.object({ sol_amount: z.number().positive(), lst: z.enum(Object.keys(LSTS) as [string, ...string[]]).default("JITOSOL") }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async (a: { sol_amount: number; lst?: string }, ctx: Ctx) => {
     try {
@@ -382,7 +382,7 @@ export function registerWarhol(server: Server) {
     title: "Prepare unstaking",
     description: `Unstake by swapping a liquid staking token (${Object.keys(LSTS).join(", ")}) back to SOL through Jupiter, instantly. Shows a card the user confirms.`,
     inputSchema: z.object({ lst: z.enum(Object.keys(LSTS) as [string, ...string[]]), amount: z.number().positive().describe("Amount of the staking token") }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async (a: { lst: string; amount: number }, ctx: Ctx) => {
     try {
@@ -405,7 +405,7 @@ export function registerWarhol(server: Server) {
       telegram: z.string().url().optional(),
       website: z.string().url().optional(),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async (a: { name: string; ticker: string; description?: string; image_url?: string; dev_buy_sol?: number; twitter?: string; telegram?: string; website?: string }, ctx: Ctx) => {
     try {
@@ -439,7 +439,7 @@ export function registerWarhol(server: Server) {
     title: "Prepare lending on Kamino",
     description: "Supply a token (USDC, SOL, JitoSOL...) to Kamino's main market to earn its supply APY, or withdraw it (withdraw: true, amount 'all' allowed). Shows a card the user confirms; if the wallet is short, the card asks for the money.",
     inputSchema: z.object({ symbol: z.string(), amount: z.union([z.number().positive(), z.literal("all")]), withdraw: z.boolean().default(false) }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async (a: { symbol: string; amount: number | "all"; withdraw?: boolean }, ctx: Ctx) => {
     try {
@@ -485,7 +485,7 @@ export function registerWarhol(server: Server) {
     title: "Confirm (card button)",
     description: "Called by the Confirm button on the Warhol card. Not for the model.",
     inputSchema: z.object({ intent_id: z.string(), confirm_token: z.string() }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     _meta: appOnly,
   }, async ({ intent_id, confirm_token }: { intent_id: string; confirm_token: string }, ctx: Ctx) => {
     try {
@@ -500,7 +500,7 @@ export function registerWarhol(server: Server) {
     title: "Check again (card button)",
     description: "Called by the Warhol card after the user sends money: re-runs the checks and, when funded, returns a Confirm card.",
     inputSchema: z.object({ intent_id: z.string() }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: appOnly,
   }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
     try {
@@ -514,7 +514,7 @@ export function registerWarhol(server: Server) {
     title: "Cancel (card button)",
     description: "Called by the Cancel button on the Warhol card.",
     inputSchema: z.object({ intent_id: z.string() }),
-    annotations: { destructiveHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     _meta: appOnly,
   }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
     try {
