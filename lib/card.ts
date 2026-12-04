@@ -17,8 +17,8 @@ export function cardHtml(publicUrl: string): string {
 :root{--bg:#fff;--soft:#f3f3f1;--ink:#111113;--ink2:#3a3a3c;--mute:#6b6b6e;--faint:#9a9a9d;--rule:#e7e7e4;--up:#0f8a4f;--down:#c8372d;--yel:#a37b00;--yelbg:#fff4cc;--redbg:#fde4e1;--grnbg:#ddf3e6;--key:#111113;--keyink:#fff}
 :root[data-theme=dark]{--bg:#1f1f22;--soft:#2a2a2e;--ink:#f2f2f0;--ink2:#d4d4d1;--mute:#a3a3a0;--faint:#77777a;--rule:#333337;--up:#3ccf86;--down:#ff7a6e;--yel:#ffd24d;--yelbg:#3a3215;--redbg:#3d2220;--grnbg:#1b3327;--key:#f2f2f0;--keyink:#111113}
 *{box-sizing:border-box;margin:0}
-html,body{background:transparent;color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-.card{background:var(--bg);border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+html,body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.card{background:var(--bg);border:0;border-radius:0;overflow:hidden}
 .hd{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--rule);font-size:13.5px}
 .hd .mark{width:20px;height:20px;flex:none}
 .hd b{font-weight:600}
