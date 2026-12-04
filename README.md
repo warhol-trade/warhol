@@ -34,18 +34,6 @@
 
 <p align="center"><img src="docs/img/product.png" alt="Warhol cards inside the chat: a Phoenix trade, a SOL chart with indicators, and a funding card"></p>
 
-## Use cases
-
-| Use case | Example prompt |
-|---|---|
-| Check my wallet and positions | "What's in my Warhol wallet, and am I up on my SOL long?" |
-| Research and chart a coin | "What's trending on Solana? Chart SOL on the 1h with the 20 EMA and RSI." |
-| Trade with confirmation | "Long SOL with $10 at 3x on Phoenix" (or "Buy $5 of BONK") |
-
-**Prerequisites.** A Warhol account (free; sign in with Google, X, email or a Solana wallet on first connect; a wallet is created automatically). To place trades, the wallet needs a few dollars of USDC; read and research tools work with an empty wallet.
-
-**Reads and writes.** Read tools only look things up. `prepare_*` tools create a pending move that does nothing until you press Confirm on its card; only that confirm step signs a Solana transaction.
-
 ## What it is
 
 Warhol is a remote [MCP](https://modelcontextprotocol.io) server. Add it to Claude (or ChatGPT in developer mode) as a connector, sign in once, and your AI gets its own Solana wallet with limits you set.
