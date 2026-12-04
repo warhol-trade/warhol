@@ -2,6 +2,7 @@ import "server-only";
 import { Connection, Keypair, PublicKey, ComputeBudgetProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import BN from "bn.js";
 import { env } from "./env";
+import { rpcUrlFor } from "./rpc";
 
 /**
  * Launch a coin on pump.fun with pump's own SDK (no third-party API, no extra fee).
@@ -12,7 +13,7 @@ const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112")
 export const LAUNCH_SOL_OVERHEAD = 0.03;
 
 let _conn: Connection | null = null;
-const conn = () => (_conn ??= new Connection(env.rpcUrl, "confirmed"));
+const conn = () => (_conn ??= new Connection(rpcUrlFor(1), "confirmed"));
 
 export function validateLaunch(name: string, symbol: string): string | null {
   if (!name.trim() || name.trim().length > 32) return "Name must be 1 to 32 characters.";

@@ -14,12 +14,13 @@ import {
   type KeyPairSigner,
 } from "@solana/kit";
 import { env } from "./env";
+import { rpcUrlFor } from "./rpc";
 import { rpc, sendInstructions, waitForSignature, USDC_DECIMALS } from "./solana";
 
 type Client = ReturnType<typeof createPhoenixClient>;
 let _client: Client | null = null;
 export const phoenix = (): Client =>
-  (_client ??= createPhoenixClient({ apiUrl: "https://perp-api.phoenix.trade", rpcUrl: env.rpcUrl, ws: false } as Parameters<typeof createPhoenixClient>[0]));
+  (_client ??= createPhoenixClient({ apiUrl: "https://perp-api.phoenix.trade", rpcUrl: rpcUrlFor(1), ws: false } as Parameters<typeof createPhoenixClient>[0]));
 
 export const PHOENIX_SOURCE = "Phoenix (perp-api.phoenix.trade)";
 
