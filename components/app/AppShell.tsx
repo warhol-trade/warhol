@@ -154,9 +154,9 @@ function Home({ s, stale, refresh, toast }: P) {
           <div className={`ap-total num ${hide ? "blur" : ""}`}>{s.totalUsd != null ? usd(s.totalUsd) : "Loading"}</div>
           {week != null && <div className={`ap-chg ${week >= 0 ? "up" : "down"}`}>{week >= 0 ? "+" : ""}{usd(week)} this week</div>}
           <div className="ap-acts">
-            <Link href="/app/wallet#add" className="ap-pill pri"><img className="ap-3d" src="/3d/add.png" alt="" />Add money</Link>
-            <button className="ap-pill" onClick={() => setSend(true)}><img className="ap-3d" src="/3d/send.png" alt="" />Send</button>
-            <Link href="/app/agents" className="ap-pill"><img className="ap-3d" src="/3d/link.png" alt="" />Connect your AI</Link>
+            <Link href="/app/wallet#add" className="ap-pill pri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add money</Link>
+            <button className="ap-pill" onClick={() => setSend(true)}><img className="ap-3d" src="/3d/send.png" alt="" />Withdraw</button>
+            <Link href="/app/agents" className="ap-pill"><img className="ap-3d" src="/brand/mark-light.svg" alt="" />Connect your AI</Link>
           </div>
         </div>
         <div className="ap-chartbox">
@@ -185,7 +185,7 @@ function Home({ s, stale, refresh, toast }: P) {
 
       <div className="ap-sech"><h2>Connected</h2><Link href="/app/agents">Manage</Link></div>
       <div className="ap-list">
-        <Row href="/app/agents" icon={<img src="/3d/agents.png" alt="" />} title="Agents" sub={s.agents.length ? s.agents.map((a) => a.name).join(", ") : "None yet. Connect Claude or ChatGPT."} right={`${s.agents.length} on`} />
+        <Row href="/app/agents" wide icon={<AiStack names={s.agents.map((a) => a.name)} />} title="Agents" sub={s.agents.length ? s.agents.map((a) => a.name).join(", ") : "None yet. Connect Claude or ChatGPT."} right={`${s.agents.length} on`} />
         <Row href="/app/apps" icon={<img src="/3d/apps.png" alt="" />} title="Apps" sub="Phoenix, Jupiter, staking, pump.fun, Kamino" right={`${Object.values(s.limits.apps).filter(Boolean).length} on`} />
         <Row href="/app/limits" icon={<img src="/3d/limits.png" alt="" />} title="Limits" sub={s.limits.paused ? "Agents are paused" : `${usd(s.limits.perActionUsd)} a trade, ${usd(s.limits.perDayUsd)} a day`} right={s.limits.paused ? "Paused" : "On"} />
       </div>
@@ -309,10 +309,28 @@ function Bars({ days }: { days: { day: string; usd: number }[] }) {
   );
 }
 
-function Row({ href, icon, title, sub, right }: { href: string; icon: React.ReactNode; title: string; sub: string; right: string }) {
+const AI_LOGOS: [RegExp, string][] = [[/claude/i, "claude"], [/chatgpt|openai|gpt/i, "chatgpt"], [/gemini/i, "gemini"], [/cursor/i, "cursor"], [/perplexity/i, "perplexity"]];
+function aiLogo(name: string) {
+  return AI_LOGOS.find(([r]) => r.test(name))?.[1] ?? null;
+}
+function AiStack({ names }: { names: string[] }) {
+  const own = [...new Set(names.map(aiLogo).filter(Boolean))] as string[];
+  const show = (own.length ? own : []).concat(["claude", "chatgpt", "gemini"].filter((x) => !own.includes(x))).slice(0, 3);
+  return (
+    <span className="ap-ais" aria-hidden>
+      {show.map((k) => <i key={k}><img src={`/ai/${k}.svg`} alt="" /></i>)}
+    </span>
+  );
+}
+function AiBadge({ name }: { name: string }) {
+  const k = aiLogo(name);
+  return <span className="ap-gi ap-ai1">{k ? <img src={`/ai/${k}.svg`} alt="" /> : <img src="/brand/mark-light.svg" alt="" />}</span>;
+}
+
+function Row({ href, icon, title, sub, right, wide = false }: { href: string; icon: React.ReactNode; title: string; sub: string; right: string; wide?: boolean }) {
   return (
     <Link href={href} className="ap-li">
-      <span className="ap-gi">{icon}</span>
+      <span className={wide ? "ap-gi-wide" : "ap-gi"}>{icon}</span>
       <span className="ap-t"><b>{title}</b><small className="ap-trunc">{sub}</small></span>
       <span className="ap-r">{right}</span>
       <I d="M9 6l6 6-6 6" />
@@ -479,7 +497,7 @@ function Agents({ s, connectorUrl, refresh, toast }: P) {
         <div className="ap-list">
           {s.agents.map((a) => (
             <div key={a.clientId} className="ap-li static">
-              <span className="ap-gi"><img src="/3d/agents.png" alt="" /></span>
+              <AiBadge name={a.name} />
               <span className="ap-t"><b>{a.name}</b><small>Last used {ago(a.lastUsedAt)}</small></span>
               <button className="ap-pill danger" onClick={async () => { await fetch(`/api/app/agents?client_id=${encodeURIComponent(a.clientId)}`, { method: "DELETE" }); toast(`${a.name} disconnected.`); refresh(); }}>Disconnect</button>
             </div>
@@ -616,7 +634,7 @@ function Limits({ s, refresh, toast }: P) {
         <Slider id="lim-action" label="Per trade" value={f.perActionUsd} min={1} max={1000} step={5} fmt={usd} onChange={(v) => setF({ ...f, perActionUsd: v })} />
         <Slider id="lim-day" label="Per day" value={f.perDayUsd} min={5} max={5000} step={25} fmt={usd} onChange={(v) => setF({ ...f, perDayUsd: v })} />
         <Slider id="lim-lev" label="Max leverage" value={f.maxLeverage} min={1} max={20} step={1} fmt={(v) => `${v}x`} onChange={(v) => setF({ ...f, maxLeverage: v })} />
-        <button className="ap-pill pri" style={{ marginTop: 6 }} disabled={saving} onClick={() => save()}>{saving ? "Saving" : "Save limits"}</button>
+        <button className="ap-pill pri" style={{ marginTop: 6, justifySelf: "start" }} disabled={saving} onClick={() => save()}>{saving ? "Saving" : "Save limits"}</button>
       </div>
       <div className="ap-list" style={{ marginTop: 14 }}>
         <div className="ap-li static">
@@ -755,9 +773,9 @@ function SendSheet({ s, onClose, refresh, toast }: { s: AppState; onClose: () =>
   const [to, setTo] = useState(s.addresses[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   return (
-    <div className="ap-sheet" role="dialog" aria-modal="true" aria-label="Send" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="ap-sheet" role="dialog" aria-modal="true" aria-label="Withdraw" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="ap-sheet-in">
-        <div className="ap-row-sb"><h3 className="ap-h3" style={{ margin: 0 }}>Send</h3><button className="ap-x" aria-label="Close" onClick={onClose}><I d="M6 6l12 12M18 6L6 18" /></button></div>
+        <div className="ap-row-sb"><h3 className="ap-h3" style={{ margin: 0 }}>Withdraw</h3><button className="ap-x" aria-label="Close" onClick={onClose}><I d="M6 6l12 12M18 6L6 18" /></button></div>
         {s.addresses.length === 0 ? (
           <p className="ap-empty">Save an address first under <Link href="/app/limits" onClick={onClose}>Limits</Link>. Warhol only sends to addresses you saved.</p>
         ) : (
@@ -770,7 +788,7 @@ function SendSheet({ s, onClose, refresh, toast }: { s: AppState; onClose: () =>
                 const b = await r.json();
                 if (!r.ok) throw new Error(b.error);
                 const it = b.intent as IntentView;
-                if (it.status === "done") { toast("Sent. It is on Solana."); onClose(); }
+                if (it.status === "done") { toast("Withdrawn. It is on Solana."); onClose(); }
                 else toast(it.reason ?? it.error ?? `Status: ${it.status}`, true);
               } catch (x) { toast((x as Error).message, true); }
               setBusy(false);
@@ -785,7 +803,7 @@ function SendSheet({ s, onClose, refresh, toast }: { s: AppState; onClose: () =>
               {s.addresses.map((a) => <option key={a.id} value={a.id}>{a.label} · {shortAddr(a.address, 4)}</option>)}
             </select>
             <p className="ap-note">Same limits as your AI. Signed in on Warhol, so this sends when you press the button.</p>
-            <button className="ap-pill pri" style={{ width: "100%", justifyContent: "center", marginTop: 10 }} disabled={busy}>{busy ? "Sending" : `Send ${amount || ""} ${asset}`}</button>
+            <button className="ap-pill pri" style={{ width: "100%", justifyContent: "center", marginTop: 10 }} disabled={busy}>{busy ? "Withdrawing" : `Withdraw ${amount || ""} ${asset}`}</button>
           </form>
         )}
       </div>
