@@ -102,7 +102,7 @@ export async function searchCoin(query: string): Promise<{ id: string; name: str
 }
 
 export type TokenResearch = {
-  id: string; name: string; symbol: string; priceUsd: number | null; marketCapUsd: number | null; rank: number | null;
+  id: string; name: string; symbol: string; image: string | null; priceUsd: number | null; marketCapUsd: number | null; rank: number | null;
   volume24hUsd: number | null; change1hPct: number | null; change24hPct: number | null; change7dPct: number | null;
   change30dPct: number | null; athUsd: number | null; athChangePct: number | null; fdvUsd: number | null;
   circulatingSupply: number | null; categories: string[]; chains: Record<string, string>; homepage: string | null;
@@ -112,7 +112,7 @@ export type TokenResearch = {
 export async function tokenResearch(idOrQuery: string): Promise<Sourced<TokenResearch> | null> {
   let id = idOrQuery.toLowerCase().trim();
   type C = { id: string; name: string; symbol: string; market_cap_rank: number | null; categories: string[];
-    platforms: Record<string, string>; description: { en: string }; links: { homepage: string[]; twitter_screen_name: string };
+    platforms: Record<string, string>; description: { en: string }; links: { homepage: string[]; twitter_screen_name: string }; image?: { large?: string; small?: string };
     market_data: Record<string, { usd?: number } | number | null> };
   let c: C | null = await cg<C>(`/coins/${encodeURIComponent(id)}?localization=false&tickers=false&community_data=false&developer_data=false`, 60_000).catch(() => null);
   if (!c) {
@@ -127,7 +127,7 @@ export async function tokenResearch(idOrQuery: string): Promise<Sourced<TokenRes
   const pct = (k: string) => usd(`price_change_percentage_${k}_in_currency`);
   const desc = (c.description?.en ?? "").replace(/<[^>]+>/g, "").split(/\n/)[0].slice(0, 400);
   return {
-    id: c.id, name: c.name, symbol: c.symbol.toUpperCase(), priceUsd: usd("current_price"), marketCapUsd: usd("market_cap"),
+    id: c.id, name: c.name, symbol: c.symbol.toUpperCase(), image: c.image?.large ?? c.image?.small ?? null, priceUsd: usd("current_price"), marketCapUsd: usd("market_cap"),
     rank: c.market_cap_rank, volume24hUsd: usd("total_volume"), change1hPct: pct("1h"), change24hPct: pct("24h"),
     change7dPct: pct("7d"), change30dPct: pct("30d"), athUsd: usd("ath"), athChangePct: usd("ath_change_percentage"),
     fdvUsd: usd("fully_diluted_valuation"), circulatingSupply: n("circulating_supply"), categories: (c.categories ?? []).filter(Boolean).slice(0, 6),

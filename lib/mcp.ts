@@ -182,6 +182,7 @@ export function registerWarhol(server: Server) {
       limit: z.number().int().min(1).max(20).optional(),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
   }, async ({ network, limit }: { network?: string; limit?: number }) => {
     try {
       const [coins, pools, mk] = await Promise.all([
@@ -193,7 +194,7 @@ export function registerWarhol(server: Server) {
         perpBy.set(m.symbol.toUpperCase().replace(/^K/, ""), m.symbol);
         perpBy.set(m.symbol.toUpperCase(), m.symbol);
       }
-      const out = {
+      const out = { view: "trending",
         coins: coins.coins.slice(0, limit ?? 10).map((c) => ({ ...c, phoenixPerp: perpBy.get(c.id) ?? perpBy.get(c.symbol) ?? null })),
         pools: pools.pools.map((p) => ({ ...p, phoenixPerp: perpBy.get((p.name.split(" / ")[0] || "").toUpperCase()) ?? null })),
         source: "CoinGecko (trending search + GeckoTerminal trending pools)", asOf: coins.asOf,
@@ -207,12 +208,13 @@ export function registerWarhol(server: Server) {
     description: "Look up any token on any chain via CoinGecko: price, market cap, FDV, volume, 1h/24h/7d/30d moves, distance from all-time high, categories, contract addresses per chain, links. Accepts a name, ticker or CoinGecko id. Also says whether Phoenix lists it as a perp.",
     inputSchema: z.object({ query: z.string().min(1).describe("Token name, ticker or CoinGecko id, e.g. 'bonk', 'WIF', 'solana'") }),
     annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
   }, async ({ query }: { query: string }) => {
     try {
       const r = await tokenResearch(query);
       if (!r) return text(`CoinGecko has no token matching "${query}".`);
       const m = await findMarket(r.symbol).catch(() => null);
-      const out = { ...r, phoenixPerp: m ? { symbol: m.symbol, markPrice: m.markPrice, maxLeverage: m.maxLeverage, fundingAnnualPct: m.fundingAnnualPct } : null };
+      const out = { view: "token", ...r, phoenixPerp: m ? { symbol: m.symbol, markPrice: m.markPrice, maxLeverage: m.maxLeverage, fundingAnnualPct: m.fundingAnnualPct } : null };
       return text(json(out), out);
     } catch (e) { return fail(e); }
   });
@@ -222,12 +224,13 @@ export function registerWarhol(server: Server) {
     description: "Current USD price and 24h change for one or more tokens from CoinGecko. Accepts tickers, names or CoinGecko ids.",
     inputSchema: z.object({ tokens: z.array(z.string()).min(1).max(20) }),
     annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
   }, async ({ tokens }: { tokens: string[] }) => {
     try {
       const ids: Record<string, string> = {};
       await Promise.all(tokens.map(async (t) => { const s = await searchCoin(t).catch(() => null); if (s) ids[t] = s.id; }));
       const p = await prices(Object.values(ids));
-      const out = { prices: Object.fromEntries(Object.entries(ids).map(([t, i]) => [t, { coingeckoId: i, ...p.prices[i] }])), source: p.source, asOf: p.asOf };
+      const out = { view: "prices", prices: Object.fromEntries(Object.entries(ids).map(([t, i]) => [t, { coingeckoId: i, ...p.prices[i] }])), source: p.source, asOf: p.asOf };
       return text(json(out), out);
     } catch (e) { return fail(e); }
   });
@@ -268,6 +271,7 @@ export function registerWarhol(server: Server) {
       limit: z.number().int().min(1).max(120).optional(),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
   }, async ({ symbols, asset_class, sort, limit }: { symbols?: string[]; asset_class?: string; sort?: string; limit?: number }) => {
     try {
       const { markets, source, asOf } = await perpMarkets();
@@ -279,7 +283,7 @@ export function registerWarhol(server: Server) {
       if (asset_class) list = list.filter((m) => (asset_class === "fx" ? m.assetClass == null && m.symbol !== "SOL" : m.assetClass === asset_class));
       const key = { volume: "volume24hUsd", change: "change24hPct", funding: "fundingAnnualPct", open_interest: "openInterestUsd" }[sort ?? "volume"] as keyof (typeof list)[0];
       list = [...list].sort((a, b) => Math.abs(Number(b[key] ?? 0)) - Math.abs(Number(a[key] ?? 0))).slice(0, limit ?? 15);
-      const out = { markets: list.map(({ logo: _l, ...m }) => m), count: list.length, source, asOf };
+      const out = { view: "markets", markets: list, count: list.length, source, asOf };
       return text(json(out), out);
     } catch (e) { return fail(e); }
   });
@@ -419,13 +423,14 @@ export function registerWarhol(server: Server) {
     description: "Live supply and borrow APYs on Kamino's main Solana lending market, for USDC, SOL, JitoSOL, PYUSD and the rest, plus what the user has supplied there. Use for 'where can I earn yield', 'best USDC rate'.",
     inputSchema: z.object({ symbols: z.array(z.string()).optional() }),
     annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
   }, async (a: { symbols?: string[] }, ctx: Ctx) => {
     try {
       const { userId } = who(ctx);
       const acct = (await getAccount(userId))!;
       let rates = await kaminoRates();
       if (a.symbols?.length) { const w = a.symbols.map((x) => x.toUpperCase()); rates = rates.filter((r) => w.includes(r.symbol.toUpperCase())); }
-      const out = { reserves: rates.slice(0, 25).map(({ symbol, supplyApyPct, borrowApyPct, totalSupplyUsd }) => ({ symbol, supplyApyPct, borrowApyPct, totalSupplyUsd })), supplied: await kaminoPositions(acct.wallet).catch(() => []), source: KAMINO_SOURCE, asOf: new Date().toISOString() };
+      const out = { view: "rates", reserves: rates.slice(0, 25).map(({ symbol, supplyApyPct, borrowApyPct, totalSupplyUsd }) => ({ symbol, supplyApyPct, borrowApyPct, totalSupplyUsd })), supplied: await kaminoPositions(acct.wallet).catch(() => []), source: KAMINO_SOURCE, asOf: new Date().toISOString() };
       return text(json(out), out);
     } catch (e) { return fail(e); }
   });
@@ -465,11 +470,12 @@ export function registerWarhol(server: Server) {
     description: "The user's Warhol safety limits (max per action, max per 24h, max leverage, paused or not), how much is used today, and their saved withdrawal addresses. Read only: the user changes these on the Warhol website.",
     inputSchema: z.object({}),
     annotations: { readOnlyHint: true },
+    _meta: uiMeta,
   }, async (_a: unknown, ctx: Ctx) => {
     try {
       const { userId } = who(ctx);
       const acct = (await getAccount(userId))!;
-      const out = { limits: acct.limits, spentToday: await spentToday(userId), savedAddresses: await savedAddresses(userId), changeAt: `${env.publicUrl}/app` };
+      const out = { view: "limits", limits: acct.limits, spentToday: await spentToday(userId), savedAddresses: await savedAddresses(userId), changeAt: `${env.publicUrl}/app` };
       return text(json(out), out);
     } catch (e) { return fail(e); }
   });

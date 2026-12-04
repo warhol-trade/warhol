@@ -9,6 +9,7 @@ import { protocols } from "@/lib/config";
 import { PrivyProvider, useAddFunds } from "@privy-io/react-auth";
 import type { PrivyLogin } from "@/lib/privy";
 import { Glyph } from "./Glyph";
+import { BalanceChart } from "./BalanceChart";
 
 /**
  * The Warhol app, laid out as Ryan's demo: a sidebar of seven sections, the cash card and
@@ -241,7 +242,8 @@ function Home({ s, stale, refresh, toast }: P) {
   const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
   const week7 = s.spend7d.reduce((a, d) => a + d.usd, 0);
   const used = s.limits.perDayUsd ? s.spentToday / s.limits.perDayUsd : 0;
-  const recent = s.intents.slice(0, more ? 8 : 2);
+  const recent = s.intents.slice(0, more ? 12 : 4);
+  const appsOn = APPS.filter((a) => s.limits.apps[a.key]);
 
   return (
     <>
@@ -266,7 +268,7 @@ function Home({ s, stale, refresh, toast }: P) {
           <div className="ap-seg sm hm-range">
             {(["1W", "1M", "3M"] as const).map((r) => <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r}</button>)}
           </div>
-          <Chart points={series} />
+          <BalanceChart points={series} height={160} />
         </div>
       </div>
 
@@ -294,10 +296,25 @@ function Home({ s, stale, refresh, toast }: P) {
         </section>
       </div>
 
+      <div className="hm-conn">
+        <Link href="/app/agents" className="hm-ci">
+          <AiStack names={s.agents.map((a) => a.name)} onlyConnected />
+          <span><b>{s.agents.length} {s.agents.length === 1 ? "agent" : "agents"} connected</b><small>{s.agents.length ? s.agents.map((a) => a.name).join(", ") : "Connect Claude or ChatGPT"}</small></span>
+        </Link>
+        <Link href="/app/apps" className="hm-ci">
+          <span className="ap-logos">{appsOn.slice(0, 5).map((a) => <img key={a.key} src={a.logo} alt="" />)}</span>
+          <span><b>{appsOn.length} of {APPS.length} apps on</b><small>{appsOn.map((a) => a.name).join(", ") || "All off"}</small></span>
+        </Link>
+        <Link href="/app/limits" className="hm-ci">
+          <span className="hm-shield"><Glyph name="limits" size={16} /></span>
+          <span><b>{s.limits.paused ? "Agents paused" : `${usd(s.limits.perActionUsd)} a trade`}</b><small>{usd(s.limits.perDayUsd)} a day · {s.limits.maxLeverage}x max</small></span>
+        </Link>
+      </div>
+
       <div className="ap-sech"><h2>Recent activity</h2><Link href="/app/activity">See all</Link></div>
       <ActivityList items={recent} empty="Nothing yet. Ask your AI to buy, stake or trade and it shows up here." />
-      {s.intents.length > 2 && (
-        <button className="hm-more" onClick={() => setMore((v) => !v)}>{more ? "Show less" : `Show more (${Math.min(8, s.intents.length) - 2})`}<Glyph name="chevDown" size={14} className={more ? "flip" : ""} /></button>
+      {s.intents.length > 4 && (
+        <button className="hm-more" onClick={() => setMore((v) => !v)}>{more ? "Show less" : `Show more (${Math.min(12, s.intents.length) - 4})`}<Glyph name="chevDown" size={14} className={more ? "flip" : ""} /></button>
       )}
 
       {send && <SendSheet s={s} onClose={() => setSend(false)} refresh={refresh} toast={toast} />}
@@ -543,11 +560,12 @@ const AI_LOGOS: [RegExp, string][] = [[/claude/i, "claude"], [/chatgpt|openai|gp
 function aiLogo(name: string) {
   return AI_LOGOS.find(([r]) => r.test(name))?.[1] ?? null;
 }
-function AiStack({ names }: { names: string[] }) {
+function AiStack({ names, onlyConnected = false }: { names: string[]; onlyConnected?: boolean }) {
   const own = [...new Set(names.map(aiLogo).filter(Boolean))] as string[];
-  const show = (own.length ? own : []).concat(["claude", "chatgpt", "gemini"].filter((x) => !own.includes(x))).slice(0, 3);
+  // with onlyConnected, show just the AIs that are connected (all three, faded, when none are)
+  const show = onlyConnected && own.length ? own.slice(0, 4) : own.concat(["claude", "chatgpt", "gemini"].filter((x) => !own.includes(x))).slice(0, 3);
   return (
-    <span className="ap-ais" aria-hidden>
+    <span className={`ap-ais ${onlyConnected && !own.length ? "faded" : ""}`} aria-hidden>
       {show.map((k) => <i key={k}><img src={`/ai/${k}.svg`} alt="" /></i>)}
     </span>
   );
@@ -763,7 +781,7 @@ function CopyRow({ value }: { value: string }) {
 const HOW: Record<string, string[]> = {
   Claude: ["Open Claude, then Settings, then Connectors.", "Add a custom connector and paste the address above.", "Sign in to Warhol when asked, and allow it."],
   ChatGPT: ["Open ChatGPT, then Settings, then Apps, and turn on developer mode.", "Create an app and paste the address above.", "Sign in to Warhol when asked, and allow it."],
-  "Claude Code": ["Run the command below in your terminal.", "Then run /mcp in Claude Code and sign in.", "Claude Code shows no cards, so confirm trades under Approvals."],
+  "Claude Code": ["In Claude Code, run /plugin marketplace add warhol-trade/warhol, then /plugin install warhol@warhol. Or run the command below.", "Then run /mcp, pick warhol and sign in.", "Claude Code shows no cards, so confirm trades under Approvals."],
 };
 
 function Agents({ s, connectorUrl, refresh, toast }: P) {
@@ -775,7 +793,7 @@ function Agents({ s, connectorUrl, refresh, toast }: P) {
         <span className="ap-lab">Connector address</span>
         <CopyRow value={connectorUrl} />
         <div className="ap-seg" style={{ marginTop: 14 }}>
-          {Object.keys(HOW).map((h) => <button key={h} className={host === h ? "on" : ""} onClick={() => setHost(h)}>{h}</button>)}
+          {Object.keys(HOW).map((h) => <button key={h} className={`ag-tab ${host === h ? "on" : ""}`} onClick={() => setHost(h)}><img src={`/ai/${h === "ChatGPT" ? "chatgpt" : "claude"}.svg`} alt="" />{h}</button>)}
         </div>
         <ol className="ap-how">{HOW[host].map((t, i) => <li key={i}><span className="num">{i + 1}</span>{t}</li>)}</ol>
         {host === "Claude Code" && <CopyRow value={`claude mcp add --transport http warhol ${connectorUrl}`} />}
@@ -1021,7 +1039,10 @@ function title(it: IntentView) {
   if (it.kind === "lend") return `Supply ${n(q.amount)} ${q.symbol} on Kamino`;
   if (it.kind === "lend_withdraw") return `Withdraw ${n(q.amount)} ${q.symbol} from Kamino`;
   if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : "Swap"} ${n(q.inAmount)} ${q.inSymbol} for ${n(q.outAmount)} ${q.outSymbol}`;
-  if (it.kind === "convert") return `Converted ${n(q.inAmount)} ${q.from} to ${n(q.outAmount)} ${q.to}`;
+  if (it.kind === "convert") {
+    const amt = (v: unknown, sym: unknown) => (sym === "USDC" || sym === "USDT" ? Number(v).toFixed(2) : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 }));
+    return `Converted ${amt(q.inAmount, q.from)} ${q.from} to ${amt(q.outAmount, q.to)} ${q.to}`;
+  }
   return `Send ${q.amount} ${q.asset}${q.to ? ` to ${(q.to as { label: string }).label}` : ""}`;
 }
 
