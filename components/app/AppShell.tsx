@@ -183,10 +183,10 @@ function AccountMenu({ s, where, toast }: { s: AppState; where: "top" | "side"; 
       <Link href="/app/limits" className="ap-menu-i" role="menuitem"><Glyph name="limits" size={16} />Limits and address book</Link>
       <a href="https://github.com/warhol-trade/warhol#readme" target="_blank" rel="noreferrer" className="ap-menu-i" role="menuitem"><Glyph name="book" size={16} />How Warhol works<Glyph name="ext" size={13} className="ap-menu-ext" /></a>
       <div className="ap-menu-i static">
-        <Glyph name={dark ? "moon" : "sun"} size={16} />Theme
+        <img className="ap-theme-ic" src={dark ? "/theme/moon.png" : "/theme/sun.png"} alt="" />Theme
         <span className="ap-mini-seg">
-          <button className={!dark ? "on" : ""} onClick={() => theme(false)}>Light</button>
-          <button className={dark ? "on" : ""} onClick={() => theme(true)}>Dark</button>
+          <button className={!dark ? "on" : ""} onClick={() => theme(false)}><img src="/theme/sun.png" alt="" />Light</button>
+          <button className={dark ? "on" : ""} onClick={() => theme(true)}><img src="/theme/moon.png" alt="" />Dark</button>
         </span>
       </div>
       <div className="ap-menu-sep" />
