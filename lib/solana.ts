@@ -11,11 +11,8 @@ import {
   pipe,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
-  compileTransaction,
-  getAddressFromPublicKey,
-  partiallySignTransaction,
+  signTransactionMessageWithSigners,
   type Address,
-  type TransactionSigner,
   type Instruction,
   type KeyPairSigner,
 } from "@solana/kit";
@@ -28,7 +25,6 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import { env } from "./env";
-import { gasTank, noteSpend, recordTopUp, takeTopUp } from "./gas";
 
 export const USDC_MINT = address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 export const USDC_DECIMALS = 6;
@@ -82,50 +78,32 @@ export function isAddress(s: string): boolean {
   }
 }
 
-type Compiled = ReturnType<typeof compileTransaction>;
-
-/** Sign a compiled transaction with every given key that it actually needs; throws if a required signature is still missing. */
-export async function signWith(tx: Compiled, keyPairs: CryptoKeyPair[]): Promise<Compiled> {
-  const need = new Set(Object.keys(tx.signatures));
-  const use: CryptoKeyPair[] = [];
-  for (const k of keyPairs) if (need.has(await getAddressFromPublicKey(k.publicKey))) use.push(k);
-  const signed = await partiallySignTransaction(use, tx);
-  const missing = Object.entries(signed.signatures).filter(([, v]) => !v).map(([k]) => k);
-  if (missing.length) throw new Error(`Transaction is missing signatures from ${missing.join(", ")}`);
-  return signed as Compiled;
-}
-
-/**
- * Send instructions signed by the user's wallet and wait for confirmation (up to ~40s).
- * With the gas tank on, the tank pays the fee (and, once per intent, any rent the user is short of).
- */
+/** Sign with the user's wallet, send, and wait for confirmation (up to ~40s). */
 export async function sendInstructions(
   signer: KeyPairSigner,
   ixs: Instruction[],
   { computeUnits = 600_000, microLamports = 50_000 } = {},
 ): Promise<string> {
-  const tank = await gasTank();
-  const top = tank ? await takeTopUp() : null;
-  const pre: Instruction[] = tank && top ? [getTransferSolInstruction({ source: tank, destination: signer.address, amount: BigInt(top.lamports) })] : [];
   const { value: blockhash } = await rpc().getLatestBlockhash({ commitment: "confirmed" }).send();
   const msg = pipe(
     createTransactionMessage({ version: 0 }),
-    (m) => setTransactionMessageFeePayerSigner(tank ?? signer, m),
+    (m) => setTransactionMessageFeePayerSigner(signer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
     (m) =>
       appendTransactionMessageInstructions(
-        [getSetComputeUnitLimitInstruction({ units: computeUnits }), getSetComputeUnitPriceInstruction({ microLamports }), ...pre, ...ixs],
+        [
+          getSetComputeUnitLimitInstruction({ units: computeUnits }),
+          getSetComputeUnitPriceInstruction({ microLamports }),
+          ...ixs,
+        ],
         m,
       ),
   );
-  const signed = await signWith(compileTransaction(msg), tank ? [tank.keyPair, signer.keyPair] : [signer.keyPair]);
+  const signed = await signTransactionMessageWithSigners(msg);
   const sig = getSignatureFromTransaction(signed);
   const wire = getBase64EncodedWireTransaction(signed);
   await rpc().sendTransaction(wire, { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }).send();
-  const done = await waitForSignature(sig, wire);
-  if (top) await recordTopUp(top, done).catch(() => {});
-  if (tank) await noteSpend(done).catch(() => {});
-  return done;
+  return waitForSignature(sig, wire);
 }
 
 export async function waitForSignature(sig: string, rebroadcast?: string): Promise<string> {
@@ -144,12 +122,12 @@ export async function waitForSignature(sig: string, rebroadcast?: string): Promi
   throw new Error(`Not confirmed after 40s. Check https://solscan.io/tx/${sig}`);
 }
 
-export async function usdcTransferIxs(from: KeyPairSigner, to: string, amountUsd: number, rentPayer: TransactionSigner = from): Promise<Instruction[]> {
+export async function usdcTransferIxs(from: KeyPairSigner, to: string, amountUsd: number): Promise<Instruction[]> {
   const toAddr = address(to);
   const [fromAta] = await findAssociatedTokenPda({ owner: from.address, mint: USDC_MINT, tokenProgram: TOKEN_PROGRAM_ADDRESS });
   const [toAta] = await findAssociatedTokenPda({ owner: toAddr, mint: USDC_MINT, tokenProgram: TOKEN_PROGRAM_ADDRESS });
   return [
-    getCreateAssociatedTokenIdempotentInstruction({ payer: rentPayer, ata: toAta, owner: toAddr, mint: USDC_MINT }),
+    getCreateAssociatedTokenIdempotentInstruction({ payer: from, ata: toAta, owner: toAddr, mint: USDC_MINT }),
     getTransferCheckedInstruction({
       source: fromAta,
       mint: USDC_MINT,

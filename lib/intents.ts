@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "./db";
 import { id, sha256, token } from "./crypto";
 import { getAccount, loadSecret, loadSigner, savedAddresses, spentToday, type Account } from "./users";
-import { checkImage, launchCoin, LAUNCH_SOL_OVERHEAD, pumpCoinUrl, validateLaunch } from "./pump";
+import { checkImage, launchCoin, pumpCoinUrl, validateLaunch } from "./pump";
 import { env } from "./env";
 import { getBalances, sendInstructions, solscanTx, solTransferIx, usdcTransferIxs, SOL_FEE_RESERVE } from "./solana";
 import { closePosition, depositCollateral, findMarket, openIsolated, phoenixAccount, registerTrader, withdrawCollateral, type PerpMarket } from "./phoenix";
@@ -11,8 +11,8 @@ import { executeSwap, quote as jupQuote, resolveToken, routeLabels, SOL_MINT, LS
 import { evmDepositAddress } from "./relay";
 import { findKaminoReserve, kaminoDeposit, kaminoPositions, kaminoWithdraw } from "./kamino";
 import QRCode from "qrcode";
-import { GAS, gasTank, noteSpend, recordTopUp, rentAllowance, takeTopUp, tankSecret, withGas } from "./gas";
-import { settleGas } from "./gas-settle";
+import { GAS, USDT_MINT, gasTank } from "./gas";
+import { ensureSol } from "./gas-swap";
 import { USDC_MINT, tokenBalance } from "./solana";
 
 /** How long a prepared trade can be confirmed. The price guard runs again at confirm time. */
@@ -146,6 +146,31 @@ async function insert(acct: Account, kind: IntentKind, params: object, quote: ob
   return { intent: view(rows[0]), confirmToken };
 }
 
+/**
+ * Network fees without SOL: when the wallet is short of `needSol`, Warhol will turn some USDC/USDT
+ * into SOL at confirm time (lib/gas-swap.ts). `spendStableUsd` is stablecoin the move itself uses.
+ */
+async function gasCheck(acct: Account, bal: { sol: number; usdc: number }, needSol: number, spendStableUsd: number): Promise<{ check: Check; needUsd: number; needSol: number }> {
+  if (bal.sol >= needSol) return { check: { name: "Fees", ok: true, detail: `${bal.sol.toFixed(4)} SOL covers network fees` }, needUsd: 0, needSol: 0 };
+  const [tank, solPrice, usdt] = await Promise.all([
+    gasTank().catch(() => null),
+    prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0),
+    tokenBalance(acct.wallet, USDT_MINT).catch(() => 0),
+  ]);
+  const shortSol = needSol - bal.sol + GAS.bufferSol;
+  if (!tank || !solPrice) {
+    return { check: { name: "Fees", ok: false, funding: true, detail: `${bal.sol.toFixed(4)} SOL for network fees, ${needSol.toFixed(3)} needed` }, needUsd: 0, needSol: Math.ceil((needSol - bal.sol + 0.002) * 1000) / 1000 };
+  }
+  const gasUsd = Math.max(0.05, Math.ceil(shortSol * solPrice * 1.03 * 100) / 100);
+  const stable = bal.usdc + usdt;
+  const ok = stable - spendStableUsd >= gasUsd;
+  return {
+    check: { name: "Fees", ok, funding: true, detail: ok ? `Warhol turns about ${fmtUsd(gasUsd)} of your USDC into SOL for network fees` : `About ${fmtUsd(gasUsd)} more USDC needed for network fees (Warhol turns it into SOL)` },
+    needUsd: ok ? 0 : Math.ceil((gasUsd + spendStableUsd - stable + 0.05) * 100) / 100,
+    needSol: 0,
+  };
+}
+
 export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: string | null) {
   const acct = (await getAccount(userId))!;
   const m = await findMarket(p.symbol);
@@ -158,9 +183,7 @@ export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: 
   ]);
   const maxLev = Math.min(acct.limits.maxLeverage, m.maxLeverage);
   const solPrice = await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0);
-  const gas = Boolean(await gasTank().catch(() => null));
-  const solFloor = gas ? 0.002 : SOL_KEEP + MIN_SOL_FOR_TRADING;
-  const convertible = Math.max(0, bal.sol - solFloor) * solPrice * 0.98; // SOL Warhol can swap into USDC
+  const convertible = Math.max(0, bal.sol - SOL_KEEP - MIN_SOL_FOR_TRADING) * solPrice * 0.98; // SOL Warhol can swap into USDC
   const available = bal.usdc + (px?.withdrawableUsd ?? 0) + convertible;
   checks.splice(1, 0,
     { name: "Market", ok: m.status === "active" && m.markPrice != null, detail: `${m.symbol} on Phoenix is ${m.status}` },
@@ -168,11 +191,11 @@ export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: 
   );
   checks.push(guard);
   checks.push({ name: "Balance", ok: available >= p.marginUsd, funding: true, detail: `${fmtUsd(available)} available (USDC${convertible > 0 ? " + SOL" : ""}), ${fmtUsd(p.marginUsd)} needed` });
-  checks.push(gas
-    ? { name: "Fees", ok: true, detail: "Network fee paid by Warhol, taken back from your USDC (under $0.01)" }
-    : { name: "Fees", ok: bal.sol >= MIN_SOL_FOR_TRADING, funding: true, detail: `${bal.sol.toFixed(4)} SOL for network fees (${MIN_SOL_FOR_TRADING} needed)` });
-  const needUsd = Math.max(0, Math.ceil((p.marginUsd - available + 0.5) * 100) / 100);
-  const needSol = gas ? 0 : Math.max(0, MIN_SOL_FOR_TRADING + 0.01 - bal.sol);
+  const gasNeedSol = acct.phoenixRegistered ? GAS.feeSol * 2 : GAS.phoenixSetupSol;
+  const g = await gasCheck(acct, bal, gasNeedSol, Math.max(0, p.marginUsd - (px?.withdrawableUsd ?? 0)));
+  checks.push(g.check);
+  const needUsd = Math.max(g.needUsd, Math.ceil((p.marginUsd - available + 0.5) * 100) / 100, 0);
+  const needSol = g.needSol;
 
   const notional = p.marginUsd * p.leverage;
   const mark = m.markPrice ?? 0;
@@ -183,7 +206,7 @@ export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: 
     venue: "Phoenix", market: m.symbol, name: m.name, side: p.side, marginUsd: p.marginUsd, leverage: p.leverage,
     notionalUsd: notional, size, markPrice: mark, estLiquidationPrice: liq, takeProfit: p.takeProfit ?? null,
     stopLoss: p.stopLoss ?? null, feeUsd: notional * (m.takerFeePct / 100), fundingAnnualPct: m.fundingAnnualPct,
-    logo: m.logo, coinGeckoId: m.coinGeckoId, source: "Phoenix mark price, CoinGecko reference", asOf: new Date().toISOString(),
+    logo: m.logo, coinGeckoId: m.coinGeckoId, source: "Phoenix mark price, CoinGecko reference", asOf: new Date().toISOString(), gasNeedSol,
   };
   return insert(acct, "perp_open", { ...p, symbol: m.symbol }, quote, p.marginUsd, checks, agent, () => fundingFor(acct, needUsd, needSol));
 }
@@ -198,9 +221,10 @@ export async function preparePerpClose(userId: string, p: PerpCloseParams, agent
   const checks: Check[] = [
     { name: "Agent active", ok: !acct.limits.paused, detail: acct.limits.paused ? "You paused agent trading on Warhol" : "Not paused" },
     { name: "Position", ok: Boolean(pos), detail: pos ? `${pos.side} ${pos.size} ${sym}` : `No open ${sym} position` },
-    { name: "Fees", ok: bal.sol >= 0.002, detail: `${bal.sol.toFixed(4)} SOL for network fees` },
   ];
-  const quote = { venue: "Phoenix", market: sym, position: pos ?? null, markPrice: m?.markPrice ?? null, logo: m?.logo ?? null, asOf: new Date().toISOString() };
+  const gasNeedSol = GAS.feeSol * 2;
+  checks.push((await gasCheck(acct, bal, gasNeedSol, 0)).check);
+  const quote = { venue: "Phoenix", market: sym, position: pos ?? null, markPrice: m?.markPrice ?? null, logo: m?.logo ?? null, asOf: new Date().toISOString(), gasNeedSol };
   // closing reduces risk, so it does not count against the spend limits
   return insert(acct, "perp_close", { symbol: sym }, quote, 0, checks, agent);
 }
@@ -221,10 +245,12 @@ export async function prepareWithdraw(userId: string, p: WithdrawParams, agent: 
     ok: Boolean(dest),
     detail: dest ? `${dest.label} (${dest.address.slice(0, 4)}...${dest.address.slice(-4)}), saved by you on Warhol` : "Withdrawals only go to addresses you saved yourself on Warhol",
   });
-  const gas = Boolean(await gasTank().catch(() => null));
-  const have = p.asset === "USDC" ? bal.usdc : bal.sol - (gas ? 0 : SOL_FEE_RESERVE);
+  const have = p.asset === "USDC" ? bal.usdc : bal.sol - SOL_FEE_RESERVE;
   checks.push({ name: "Balance", ok: have >= p.amount, detail: `${have.toFixed(p.asset === "SOL" ? 4 : 2)} ${p.asset} available` });
-  const quote = { asset: p.asset, amount: p.amount, usd, to: dest ?? null, asOf: new Date().toISOString() };
+  // USDC out: fee plus possibly the recipient's token account; it comes out of the USDC that stays behind
+  const gasNeedSol = p.asset === "USDC" ? GAS.feeSol + GAS.ataRentSol : 0;
+  if (gasNeedSol) checks.push((await gasCheck(acct, bal, gasNeedSol, p.amount)).check);
+  const quote = { asset: p.asset, amount: p.amount, usd, to: dest ?? null, asOf: new Date().toISOString(), gasNeedSol };
   return insert(acct, "withdraw", p, quote, usd, checks, agent);
 }
 
@@ -269,19 +295,11 @@ export async function confirmIntent(
   const acct = (await getAccount(userId))!;
   if (acct.limits.paused) return setStatus(intentId, "blocked", { reason: "Agent active: you paused agent trading on Warhol" });
 
-  // SOL this intent's transaction takes from the user's own wallet; the gas tank tops up any shortfall (within caps)
-  const gq = (it.quote ?? {}) as Record<string, unknown>;
-  const needSol = it.kind === "launch" ? Number(gq.devBuySol ?? 0) + GAS.launchRentSol
-    : it.kind === "lend" ? (gq.mint === SOL_MINT ? Number(gq.amount ?? 0) : 0) + Number(gq.rentSol ?? GAS.kaminoFirstRentSol)
-    : it.kind === "lend_withdraw" ? Number(gq.rentSol ?? GAS.kaminoRentSol) : 0;
-  return withGas({ userId, wallet: acct.wallet, needSol }, async () => {
-  const result = await execute();
-  // pay the gas tank back from the user's USDC for whatever it fronted (fees, rent)
-  await settleGas(userId, await loadSigner(userId));
-  return result;
-  async function execute(): Promise<IntentView> {
   try {
     const signer = await loadSigner(userId);
+    // no SOL for fees? turn just enough USDC/USDT into SOL first (Warhol's gas tank pays for that one swap)
+    const gasNeedSol = Number(((it.quote ?? {}) as Record<string, unknown>).gasNeedSol ?? 0);
+    if (gasNeedSol > 0) await ensureSol(userId, signer, gasNeedSol);
     if (it.kind === "perp_open") {
       const p = it.params as unknown as PerpOpenParams;
       const m = await findMarket(p.symbol);
@@ -322,8 +340,7 @@ export async function confirmIntent(
       const dest = (await savedAddresses(userId)).find((a) => a.id === p.addressId);
       if (!dest) throw new Error("Saved address was removed");
       await setStatus(intentId, "filling");
-      const tank = await gasTank();
-      const ixs = p.asset === "USDC" ? await usdcTransferIxs(signer, dest.address, p.amount, tank ?? signer) : [solTransferIx(signer, dest.address, p.amount)];
+      const ixs = p.asset === "USDC" ? await usdcTransferIxs(signer, dest.address, p.amount) : [solTransferIx(signer, dest.address, p.amount)];
       const sig = await sendInstructions(signer, ixs, { computeUnits: 60_000 });
       return setStatus(intentId, "done", { signature: sig });
     }
@@ -342,14 +359,7 @@ export async function confirmIntent(
           ${p.twitter ?? null}, ${p.telegram ?? null}, ${p.website ?? null})`;
       const secret = await loadSecret(userId);
       try {
-        const tank = (await gasTank()) ? tankSecret() : null;
-        const top = tank ? await takeTopUp() : null;
-        const r = await launchCoin({
-          secretKey: secret, name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), uri: `${env.publicUrl}/api/token-meta/${launchId}`, devBuySol: p.devBuySol,
-          tank: tank ? { secretKey: tank, topUpLamports: top?.lamports ?? 0 } : null,
-        });
-        if (top) await recordTopUp(top, r.signature).catch(() => {});
-        if (tank) await noteSpend(r.signature).catch(() => {});
+        const r = await launchCoin({ secretKey: secret, name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), uri: `${env.publicUrl}/api/token-meta/${launchId}`, devBuySol: p.devBuySol });
         await sql()`update launches set mint = ${r.mint}, signature = ${r.signature} where id = ${launchId}`;
         await sql()`update intents set quote = quote || ${JSON.stringify({ mint: r.mint, coinUrl: pumpCoinUrl(r.mint) })}::jsonb where id = ${intentId}`;
         return setStatus(intentId, "done", { signature: r.signature });
@@ -371,8 +381,6 @@ export async function confirmIntent(
   } catch (e) {
     return setStatus(intentId, "failed", { error: (e as Error).message.slice(0, 500) });
   }
-  }
-  });
 }
 
 /** Swap just enough SOL into USDC (Jupiter, exact output), keeping SOL for fees. */
@@ -389,7 +397,7 @@ export type SwapQuote = {
   outMint: string; outSymbol: string; outName: string; outAmount: number; minOut: number; outIcon: string | null;
   inUsd: number | null; outUsd: number | null; priceImpactPct: number; slippagePct: number;
   rate: string; stakeBy?: string; raw: { inAmount: string; outAmount: string; slippageBps: number };
-  asOf: string; source: string;
+  asOf: string; source: string; gasNeedSol?: number;
 };
 
 /** Any token to any token on Solana through Jupiter (Raydium, Orca, Meteora, Pump...). Staking = swapping SOL into an LST. */
@@ -432,18 +440,21 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
   checks.push(guard);
 
   const bal = await getBalances(acct.wallet);
-  const gas = Boolean(await gasTank().catch(() => null));
-  const keep = gas ? 0 : SOL_KEEP;
-  const have = tin.mint === SOL_MINT ? Math.max(0, bal.sol - keep) : await tokenBalance(acct.wallet, tin.mint);
+  const have = tin.mint === SOL_MINT ? Math.max(0, bal.sol - SOL_KEEP) : await tokenBalance(acct.wallet, tin.mint);
   checks.push({ name: "Balance", ok: have >= inAmount, funding: tin.mint === SOL_MINT || tin.mint === USDC_MINT, detail: `${have.toPrecision(6)} ${tin.symbol} available, ${inAmount.toPrecision(6)} needed` });
-  checks.push(gas
-    ? { name: "Fees", ok: true, detail: "Network fee and any new token account paid by Warhol, taken back from your USDC" }
-    : { name: "Fees", ok: bal.sol >= 0.005 || (tin.mint === SOL_MINT && bal.sol >= inAmount + 0.005), funding: true, detail: `${bal.sol.toFixed(4)} SOL for network fees` });
+  const spendStable = tin.mint === USDC_MINT || tin.mint === USDT_MINT ? inAmount : 0;
+  const gasNeedSol = tin.mint === SOL_MINT ? 0 : GAS.feeSol + GAS.ataRentSol;
+  const g = tin.mint === SOL_MINT
+    ? { check: { name: "Fees", ok: bal.sol >= inAmount + 0.004, funding: true, detail: `${bal.sol.toFixed(4)} SOL covers the swap and its fee` } as Check, needUsd: 0, needSol: 0 }
+    : await gasCheck(acct, bal, gasNeedSol, spendStable);
+  checks.push(g.check);
 
   const short = Math.max(0, inAmount - have);
   // paying with SOL: ask for SOL (it covers fees too); paying with USDC: ask for USDC plus a little SOL
-  const needUsd = tin.mint === SOL_MINT ? 0 : short > 0 ? Math.ceil(short * (inPrice ?? 0) * 1.02 * 100) / 100 : 0;
-  const needSol = tin.mint === SOL_MINT ? Math.max(0, inAmount + keep - bal.sol) : gas ? 0 : Math.max(0, 0.01 - bal.sol);
+  const tradeShortUsd = short > 0 ? Math.ceil(short * (inPrice ?? 0) * 1.02 * 100) / 100 : 0;
+  // gasCheck's figure already counts the stablecoin this swap spends, so take the larger, not the sum
+  const needUsd = tin.mint === SOL_MINT ? 0 : spendStable > 0 ? Math.max(g.needUsd, tradeShortUsd) : g.needUsd;
+  const needSol = tin.mint === SOL_MINT ? Math.max(0, inAmount + SOL_KEEP - bal.sol) : g.needSol;
   const lst = Object.values(LSTS).find((l) => l.mint === tout.mint || l.mint === tin.mint);
   const quote: SwapQuote = {
     purpose: p.purpose ?? "swap", venue: "Jupiter", route: routeLabels(q),
@@ -451,7 +462,7 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
     outMint: tout.mint, outSymbol: tout.symbol, outName: tout.name, outAmount, minOut, outIcon: tout.icon,
     inUsd, outUsd, priceImpactPct: impact, slippagePct: slippageBps / 100,
     rate: `1 ${tin.symbol} = ${(outAmount / inAmount).toPrecision(6)} ${tout.symbol}`, stakeBy: lst?.by,
-    raw: { inAmount: q.inAmount, outAmount: q.outAmount, slippageBps }, asOf: new Date().toISOString(),
+    raw: { inAmount: q.inAmount, outAmount: q.outAmount, slippageBps }, asOf: new Date().toISOString(), gasNeedSol,
     source: "Jupiter route, CoinGecko reference",
   };
   return insert(acct, "swap", { ...p, inMint: tin.mint, outMint: tout.mint }, quote, usd, checks, agent, () => fundingFor(acct, needUsd, needSol));
@@ -473,23 +484,18 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   const checks = await baseChecks(acct, usd, "pump");
   checks.splice(1, 0, { name: "Coin", ok: !imgErr, detail: imgErr ?? `${p.name.trim()} ($${p.symbol.trim().toUpperCase()})${p.imageUrl ? "" : ", Warhol banana as the image"}` });
   const bal = await getBalances(acct.wallet);
-  const gas = Boolean(await gasTank().catch(() => null));
-  const covered = gas ? Math.min(GAS.launchRentSol, await rentAllowance(userId)) : 0;
-  const creation = gas ? Math.max(0, GAS.launchRentSol - covered) : LAUNCH_SOL_OVERHEAD;
-  const need = Math.round((p.devBuySol + creation) * 1e4) / 1e4;
-  checks.push({
-    name: "Balance", ok: bal.sol >= need, funding: true,
-    detail: gas
-      ? `${bal.sol.toFixed(4)} SOL available, ${need.toFixed(3)} needed (${p.devBuySol} dev buy${creation > 0 ? ` + ${creation.toFixed(3)} creation rent` : ""}). Warhol fronts the fee${covered > 0 ? " and creation rent" : ""}, taken back from your USDC`
-      : `${bal.sol.toFixed(4)} SOL available, ${need.toFixed(3)} needed (${p.devBuySol} dev buy + ~${LAUNCH_SOL_OVERHEAD} for creation)`,
-  });
+  // the dev buy, creation rent and fee are paid in SOL; Warhol turns USDC/USDT into the SOL that is missing
+  const need = Math.round((p.devBuySol + GAS.launchRentSol + GAS.feeSol) * 1e4) / 1e4;
+  const g = await gasCheck(acct, bal, need, 0);
+  checks.push({ ...g.check, name: "Balance", detail: bal.sol >= need ? `${bal.sol.toFixed(4)} SOL covers the ${p.devBuySol} SOL dev buy and creation (${need.toFixed(3)} SOL)` : g.check.ok ? `Warhol turns USDC into the ${(need - bal.sol).toFixed(3)} SOL needed (${p.devBuySol} dev buy + creation)` : g.check.detail });
   const quote = {
     venue: "pump.fun", name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), description: p.description?.trim() ?? "",
-    image, devBuySol: p.devBuySol, devBuyUsd: usd, costSol: need, twitter: p.twitter ?? null, telegram: p.telegram ?? null, website: p.website ?? null,
+    image, devBuySol: p.devBuySol, devBuyUsd: usd, costSol: need, gasNeedSol: need, twitter: p.twitter ?? null, telegram: p.telegram ?? null, website: p.website ?? null,
     asOf: new Date().toISOString(), source: "pump.fun program (official SDK)",
   };
-  const needSol = Math.max(0, need + (gas ? 0.001 : 0.005) - bal.sol);
-  return insert(acct, "launch", { ...p, imageUrl: image }, quote, usd, checks, agent, () => fundingFor(acct, 0, needSol));
+  const needSol = g.needSol;
+  const needUsdL = g.needUsd;
+  return insert(acct, "launch", { ...p, imageUrl: image }, quote, usd, checks, agent, () => fundingFor(acct, needUsdL, needSol));
 }
 
 export type LendParams = { symbol: string; amount: number | "all"; withdraw?: boolean };
@@ -506,27 +512,26 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
   const usd = amt * tokenUsd;
   const checks = await baseChecks(acct, p.withdraw ? 0 : usd, "kamino");
   const bal = await getBalances(acct.wallet);
-  const gas = Boolean(await gasTank().catch(() => null));
-  const rentSol = positions.length ? GAS.kaminoRentSol : GAS.kaminoFirstRentSol;
-  const allow = gas ? await rentAllowance(userId) : 0;
-  const keep = gas ? 0 : SOL_KEEP;
-  const feeSol = gas ? Math.max(0, rentSol - allow) : 0.01;
-  let needUsd = 0, needSol = Math.max(0, feeSol - bal.sol);
+  let needUsd = 0, needSol = 0;
   if (p.withdraw) {
     checks.push({ name: "Supplied", ok: deposited > 0 && amt <= deposited + 1e-9, detail: `${deposited.toPrecision(6)} ${r.symbol} supplied on Kamino` });
   } else {
-    const have = r.mint === SOL_MINT ? Math.max(0, bal.sol - keep) : await tokenBalance(acct.wallet, r.mint);
+    const have = r.mint === SOL_MINT ? Math.max(0, bal.sol - SOL_KEEP) : await tokenBalance(acct.wallet, r.mint);
     checks.push({ name: "Balance", ok: have >= amt, funding: r.mint === SOL_MINT || r.mint === USDC_MINT, detail: `${have.toPrecision(6)} ${r.symbol} available, ${amt} needed` });
     if (r.mint === USDC_MINT) needUsd = Math.max(0, Math.ceil((amt - have) * 1.01 * 100) / 100);
-    if (r.mint === SOL_MINT) needSol = Math.max(0, amt + keep + feeSol - bal.sol);
+    if (r.mint === SOL_MINT) needSol = Math.max(0, amt + SOL_KEEP - bal.sol);
   }
-  const solIn = !p.withdraw && r.mint === SOL_MINT ? amt : 0;
-  checks.push(gas
-    ? { name: "Fees", ok: bal.sol >= solIn + feeSol, funding: true, detail: feeSol > 0 ? `Warhol pays the fee; ${feeSol.toFixed(3)} SOL of Kamino account rent needed` : "Network fee and Kamino account rent fronted by Warhol, taken back from your USDC" }
-    : { name: "Fees", ok: bal.sol >= 0.01, funding: true, detail: `${bal.sol.toFixed(4)} SOL for fees and Kamino account rent` });
+  const rentSol = positions.length ? GAS.ataRentSol : GAS.kaminoFirstRentSol;
+  const gasNeedSol = (!p.withdraw && r.mint === SOL_MINT ? amt : 0) + rentSol + GAS.feeSol;
+  const g = !p.withdraw && r.mint === SOL_MINT && bal.sol >= gasNeedSol
+    ? { check: { name: "Fees", ok: true, detail: `${bal.sol.toFixed(4)} SOL covers the deposit, fee and Kamino account rent` } as Check, needUsd: 0, needSol: 0 }
+    : await gasCheck(acct, bal, gasNeedSol, !p.withdraw && r.mint === USDC_MINT ? amt : 0);
+  checks.push(g.check);
+  needUsd = Math.max(needUsd, g.needUsd);
+  needSol = r.mint === SOL_MINT ? needSol : g.needSol;
   const quote = {
     venue: "Kamino", market: "Kamino Main", symbol: r.symbol, mint: r.mint, reserve: r.reserve, amount: amt, usd,
-    supplyApyPct: r.supplyApyPct, deposited, rentSol, asOf: new Date().toISOString(), source: "Kamino API and SDK",
+    supplyApyPct: r.supplyApyPct, deposited, asOf: new Date().toISOString(), source: "Kamino API and SDK", gasNeedSol,
   };
   return insert(acct, p.withdraw ? "lend_withdraw" : "lend", { ...p, reserve: r.reserve }, quote, p.withdraw ? 0 : usd, checks, agent, () => fundingFor(acct, needUsd, needSol));
 }

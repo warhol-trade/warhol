@@ -3,10 +3,10 @@ import {
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
   getTransactionDecoder,
+  signTransaction,
   type KeyPairSigner,
 } from "@solana/kit";
-import { rpc, signWith, waitForSignature, USDC_MINT } from "./solana";
-import { gasTank, noteSpend } from "./gas";
+import { rpc, waitForSignature, USDC_MINT } from "./solana";
 
 /**
  * Jupiter routes through every Solana DEX (Raydium, Orca, Meteora, Pump, Phoenix spot...).
@@ -82,28 +82,26 @@ export async function quote(inputMint: string, outputMint: string, amountAtoms: 
 export const routeLabels = (q: Quote) => [...new Set(q.routePlan.map((r) => r.swapInfo.label).filter(Boolean))] as string[];
 
 /** Build the swap with Jupiter, sign it with the user's wallet, send and confirm. */
-export async function executeSwap(signer: KeyPairSigner, q: Quote): Promise<string> {
-  // with the gas tank on, it pays the network fee and any new token-account rent (Jupiter's `payer`)
-  const tank = await gasTank();
+export async function executeSwap(signer: KeyPairSigner, q: Quote, opts?: { payer?: KeyPairSigner }): Promise<string> {
+  // `payer`: someone else pays the network fee and any temporary token-account rent (Warhol's gas tank, for gas swaps)
+  const payer = opts?.payer;
   const { swapTransaction } = await j<{ swapTransaction: string }>("/swap/v1/swap", {
     method: "POST",
     body: JSON.stringify({
       quoteResponse: q,
       userPublicKey: signer.address,
-      ...(tank ? { payer: tank.address } : {}),
+      ...(payer ? { payer: payer.address } : {}),
       wrapAndUnwrapSol: true,
       dynamicComputeUnitLimit: true,
-      prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: tank ? 400_000 : 2_000_000, priorityLevel: "high" } },
+      prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: 500_000, priorityLevel: "high" } },
     }),
   });
   const tx = getTransactionDecoder().decode(Buffer.from(swapTransaction, "base64"));
-  const signed = await signWith(tx as never, tank ? [tank.keyPair, signer.keyPair] : [signer.keyPair]);
+  const signed = await signTransaction(payer ? [payer.keyPair, signer.keyPair] : [signer.keyPair], tx);
   const sig = getSignatureFromTransaction(signed);
   const wire = getBase64EncodedWireTransaction(signed);
   await rpc().sendTransaction(wire, { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }).send();
-  const done = await waitForSignature(sig, wire);
-  if (tank) await noteSpend(done).catch(() => {});
-  return done;
+  return waitForSignature(sig, wire);
 }
 
 export type Holding = { mint: string; symbol: string; name: string; amount: number; priceUsd: number | null; valueUsd: number | null; icon: string | null };

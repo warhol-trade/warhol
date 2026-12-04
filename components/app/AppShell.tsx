@@ -16,7 +16,8 @@ import { Glyph } from "./Glyph";
  */
 import { SECTIONS, type Section } from "@/lib/sections";
 export type { Section };
-type Deposit = { solana: { address: string; qr: string }; evm: { address: string; qr: string; chains: string[] } | null };
+type Coin = { symbol: string; logo: string };
+type Deposit = { solana: { address: string; qr: string }; evm: { address: string; qr: string; chains: string[]; options: { name: string; id: number; logo: string; coins: Coin[] }[] } | null };
 type Toast = { id: number; text: string; bad?: boolean };
 
 const NAV: { id: Section; label: string; group: "money" | "ai" }[] = [
@@ -322,6 +323,25 @@ function Home({ s, stale, refresh, toast }: P) {
             )}
           </section>
 
+          <section className="ap-card pad0">
+            <div className="ap-card-h">
+              <div><h3 className="ap-h3">Today's budget</h3><small className="ap-card-s">What your AI may spend with one tap</small></div>
+              <Link href="/app/limits" className="ap-link">Limits<Glyph name="chev" size={14} /></Link>
+            </div>
+            <div className="ap-budget">
+              <Ring ratio={s.spentToday / s.limits.perDayUsd} label={`${Math.round(Math.min(1, s.spentToday / s.limits.perDayUsd) * 100)}%`} sub="used" />
+              <div className="ap-budget-r">
+                <div><i style={{ background: "var(--ap-accent)" }} /><span>Spent today</span><b className="num">{usd(s.spentToday)}</b></div>
+                <div><i style={{ background: "var(--ap-rule2)" }} /><span>Left today</span><b className="num">{usd(Math.max(0, s.limits.perDayUsd - s.spentToday))}</b></div>
+                <div><i style={{ background: "transparent", boxShadow: "inset 0 0 0 1.5px var(--ap-ink2)" }} /><span>Per trade</span><b className="num">{usd(s.limits.perActionUsd)}</b></div>
+              </div>
+            </div>
+            <div className="ap-spend">
+              <div className="ap-row-sb"><span>Agent spend, last 7 days</span><b className="num">{usd(week7)}</b></div>
+              <Bars days={s.spend7d} />
+            </div>
+          </section>
+
           <Allocation s={s} />
 
           <section className="ap-card pad0">
@@ -398,7 +418,14 @@ function Allocation({ s }: { s: AppState }) {
         </div>
       </div>
       {total <= 0 ? (
-        <div className="ap-clear">Empty for now. Add money and it shows here.</div>
+        <div className="ap-alloc">
+          <Ring ratio={0} label="$0" sub="total" size={112} />
+          <ul className="ap-legend">
+            {[["Cash (USDC)", PALETTE[0]], ["SOL", PALETTE[1]], ["Phoenix perps", PALETTE[2]], ["Kamino", PALETTE[3]]].map(([l, c]) => (
+              <li key={l}><i style={{ background: c, opacity: 0.35 }} /><span className="ap-trunc">{l}</span><b className="num">$0.00</b><em className="num">0%</em></li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <div className="ap-alloc">
           <svg viewBox="0 0 100 100" className="ap-donut" aria-hidden>
@@ -425,6 +452,21 @@ function Allocation({ s }: { s: AppState }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** A progress ring: used share of a budget, the label in the middle. */
+function Ring({ ratio, label, sub, size = 112 }: { ratio: number; label: string; sub: string; size?: number }) {
+  const r = 42, C = 2 * Math.PI * r, f = Math.max(0, Math.min(1, ratio));
+  const color = f >= 0.9 ? "var(--ap-down)" : "var(--ap-accent)";
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size} className="ap-ring" role="img" aria-label={`${label} ${sub}`}>
+      <circle cx="50" cy="50" r={r} fill="none" stroke="var(--ap-soft)" strokeWidth="9" />
+      <circle cx="50" cy="50" r={r} fill="none" stroke="var(--ap-rule)" strokeWidth="9" strokeDasharray="1 3.4" />
+      {f > 0 && <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${Math.max(2, f * C)} ${C}`} transform="rotate(-90 50 50)" className="ap-ring-arc" />}
+      <text x="50" y="50" textAnchor="middle" className="ap-ring-v">{label}</text>
+      <text x="50" y="63" textAnchor="middle" className="ap-ring-s">{sub}</text>
+    </svg>
   );
 }
 
@@ -500,7 +542,7 @@ function WalletPage({ s, deposit, privy, toast }: P) {
         {others.map((t) => (
           <Item key={t.mint} icon={t.icon ? <img src={t.icon} alt="" /> : <b>{t.symbol.slice(0, 2)}</b>} title={t.name} sub={`${t.amount.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${t.symbol}`} right={t.valueUsd != null ? usd(t.valueUsd) : "No price"} />
         ))}
-        <Item icon={<Glyph name="bolt" size={16} />} title="Network fees" sub={s.gas.owedUsd > 0.0049 ? "Warhol paid them; the cost comes back from your USDC after your next move" : "Warhol pays them up front and takes the cost back from your USDC"} right={s.gas.owedUsd > 0.0049 ? `${usd(s.gas.owedUsd)} owed` : s.gas.paidUsd > 0 ? `${usd(s.gas.paidUsd)} paid` : "Settled"} />
+        <Item icon={<Glyph name="bolt" size={16} />} title="Network fees" sub="No SOL needed: when a move needs some, Warhol turns a few cents of your USDC into SOL" right={s.gas.swaps > 0 ? `${usd(s.gas.swappedUsd)} converted` : "Automatic"} />
         {(s.phoenix?.portfolioValueUsd ?? 0) > 0 && <Item icon={<img src="/protocols/phoenix.png" alt="" />} title="Phoenix perps" sub={`${s.phoenix!.positions.length} open`} right={usd(s.phoenix!.portfolioValueUsd)} />}
       </div>
 
@@ -516,10 +558,10 @@ function WalletPage({ s, deposit, privy, toast }: P) {
       )}
 
       <div className="ap-sech" id="add"><h2>Add money</h2></div>
-      <div className="ap-card">
-        <div className="ap-seg">
+      <div className="ap-card dp">
+        <div className="ap-seg dp-tabs">
           <button className={tab === "crypto" ? "on" : ""} onClick={() => setTab("crypto")}>Crypto</button>
-          <button className={tab === "card" ? "on" : ""} onClick={() => setTab("card")}>Card or Apple Pay</button>
+          <button className={tab === "card" ? "on" : ""} onClick={() => setTab("card")}><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={APPLE} /></svg>Pay or card</button>
         </div>
         {tab === "card" ? (
           privy.appId ? (
@@ -530,23 +572,7 @@ function WalletPage({ s, deposit, privy, toast }: P) {
             <p className="ap-empty">Card and Apple Pay are being switched on. For now, send crypto from an exchange or another wallet.</p>
           )
         ) : (
-          <>
-            <div className="ap-seg wrap" style={{ marginTop: 10 }}>
-              {chains.map((c) => (
-                <button key={c} className={chain === c ? "on" : ""} onClick={() => setChain(c)}>{c}</button>
-              ))}
-            </div>
-            <div className="ap-dep">
-              <div className="ap-qr" dangerouslySetInnerHTML={{ __html: isSol ? deposit.solana.qr : deposit.evm?.qr ?? "" }} />
-              <div className="ap-dep-r">
-                <span className="ap-lab">Your {chain} address</span>
-                <CopyRow value={addr} />
-                <p className="ap-note">
-                  {isSol ? "Send USDC, USDT or SOL on Solana. No SOL needed for fees: Warhol pays them and takes the few cents back from your USDC." : `Send ETH or USDC on ${chain}. Relay converts it and it lands in your wallet as SOL in about a minute.`}
-                </p>
-              </div>
-            </div>
-          </>
+          <DepositCrypto deposit={deposit} />
         )}
       </div>
     </>
@@ -555,6 +581,70 @@ function WalletPage({ s, deposit, privy, toast }: P) {
 
 const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const APPLE = "M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.5-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.4z";
+const SOL_COINS: Coin[] = [{ symbol: "USDC", logo: "/tokens/usdc.png" }, { symbol: "USDT", logo: "/tokens/usdt.png" }, { symbol: "SOL", logo: "/protocols/solana.png" }];
+
+/** Pick a network, then a coin, then the address appears: Solana direct, other chains through Relay. */
+function DepositCrypto({ deposit }: { deposit: Deposit }) {
+  const nets = [{ name: "Solana", id: 0, logo: "/chains/solana.png", coins: SOL_COINS }, ...(deposit.evm?.options ?? [])];
+  const [net, setNet] = useState("Solana");
+  const n = nets.find((x) => x.name === net) ?? nets[0];
+  const [coin, setCoin] = useState("USDC");
+  const c = n.coins.find((x) => x.symbol === coin) ?? n.coins[0];
+  const isSol = n.name === "Solana";
+  const addr = isSol ? deposit.solana.address : deposit.evm?.address ?? "";
+  const qr = isSol ? deposit.solana.qr : deposit.evm?.qr ?? "";
+  return (
+    <div className="dp-body">
+      <div className="dp-step">
+        <span className="dp-n">1</span>
+        <span className="dp-t">Network</span>
+      </div>
+      <div className="dp-nets" role="radiogroup" aria-label="Network">
+        {nets.map((x) => (
+          <button key={x.name} role="radio" aria-checked={net === x.name} className={`dp-net ${net === x.name ? "on" : ""}`} onClick={() => { setNet(x.name); if (!x.coins.some((k) => k.symbol === coin)) setCoin(x.coins[0].symbol); }}>
+            <img src={x.logo} alt="" />
+            <span>{x.name}</span>
+            {x.name === "Solana" && <em>Instant</em>}
+          </button>
+        ))}
+      </div>
+
+      <div className="dp-step">
+        <span className="dp-n">2</span>
+        <span className="dp-t">Coin</span>
+      </div>
+      <div className="dp-coins" role="radiogroup" aria-label="Coin">
+        {n.coins.map((k) => (
+          <button key={k.symbol} role="radio" aria-checked={c.symbol === k.symbol} className={`dp-coin ${c.symbol === k.symbol ? "on" : ""}`} onClick={() => setCoin(k.symbol)}>
+            <img src={k.logo} alt="" />{k.symbol}
+          </button>
+        ))}
+      </div>
+
+      <div className="dp-step">
+        <span className="dp-n">3</span>
+        <span className="dp-t">Send {c.symbol} to this address</span>
+      </div>
+      <div className="dp-addr">
+        <div className="dp-qr">
+          <div className="ap-qr" dangerouslySetInnerHTML={{ __html: qr }} />
+          <span className="dp-qr-badge"><img src={n.logo} alt="" /><img src={c.logo} alt="" /></span>
+        </div>
+        <div className="dp-r">
+          <CopyRow value={addr} />
+          <div className="dp-facts">
+            <div><span>Network</span><b><img src={n.logo} alt="" />{n.name}</b></div>
+            <div><span>You send</span><b><img src={c.logo} alt="" />{c.symbol}</b></div>
+            <div><span>Arrives as</span><b><img src="/tokens/usdc.png" alt="" />{isSol ? (c.symbol === "USDC" ? "USDC, instantly" : `${c.symbol}, instantly`) : "USDC on Solana, ~1 min"}</b></div>
+            {!isSol && <div><span>Route</span><b><img src="/protocols/relay.png" alt="" />Relay</b></div>}
+          </div>
+          <p className="dp-warn"><Glyph name="shield" size={14} />Only send {c.symbol} on {n.name}. {isSol ? "No SOL needed for fees: Warhol turns a little USDC into SOL when a move needs it." : "Send at least $3 so the bridge fee stays small."}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Card, Apple Pay or Google Pay straight into the Warhol wallet as USDC, through Privy's onramp. */
 function BuyWithCard({ address, toast }: { address: string; toast: (t: string, bad?: boolean) => void }) {
@@ -573,21 +663,34 @@ function BuyWithCard({ address, toast }: { address: string; toast: (t: string, b
     }
     setBusy(null);
   };
+  const amt = Number(amount) || 0;
   return (
-    <div style={{ marginTop: 16 }}>
-      <span className="ap-lab">Amount in USD</span>
-      <input id="buy-amt" className="ap-inp num" style={{ marginTop: 8, maxWidth: 220 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} />
-      <div className="ap-acts">
-        <button className="ap-btn pri" disabled={!!busy} onClick={() => go("APPLE_PAY")}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.5-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.4z" /></svg>
-          {busy === "APPLE_PAY" ? "Opening" : "Apple Pay"}
+    <div className="buy">
+      <div className="buy-top">
+        <span className="buy-k">Buy USDC</span>
+        <label className="buy-amt" htmlFor="buy-amt">
+          <span>$</span>
+          <input id="buy-amt" inputMode="decimal" value={amount} size={Math.max(2, amount.length)} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, "").slice(0, 7))} aria-label="Amount in US dollars" />
+        </label>
+        <span className="buy-get"><img src="/tokens/usdc.png" alt="" />≈ {amt.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC on Solana</span>
+        <div className="buy-chips">
+          {["20", "50", "100", "250"].map((v) => (
+            <button key={v} className={amount === v ? "on" : ""} onClick={() => setAmount(v)}>${v}</button>
+          ))}
+        </div>
+      </div>
+      <div className="buy-btns">
+        <button className="buy-apple" disabled={!!busy || amt < 1} onClick={() => go("APPLE_PAY")} aria-label="Buy with Apple Pay">
+          {busy === "APPLE_PAY" ? "Opening…" : <><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={APPLE} /></svg>Pay</>}
         </button>
-        <button className="ap-btn" disabled={!!busy} onClick={() => go("CREDIT_DEBIT_CARD")}>
-          <Glyph name="card" size={15} />
-          {busy === "CREDIT_DEBIT_CARD" ? "Opening" : "Debit or credit card"}
+        <button className="buy-card" disabled={!!busy || amt < 1} onClick={() => go("CREDIT_DEBIT_CARD")}>
+          <Glyph name="card" size={17} />{busy === "CREDIT_DEBIT_CARD" ? "Opening…" : "Pay with debit or credit card"}
         </button>
       </div>
-      <p className="ap-note" style={{ marginTop: 12 }}>Arrives as USDC in this wallet. The payment partner may ask you to verify your identity the first time. Their fee is shown before you pay.</p>
+      <div className="buy-foot">
+        <span><Glyph name="shield" size={13} />Paid to MoonPay through Privy. Warhol never sees your card.</span>
+        <span>Their fee is shown before you pay. Availability depends on your country.</span>
+      </div>
     </div>
   );
 }

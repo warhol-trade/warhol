@@ -127,7 +127,7 @@ function funding(f){const sol=f.solana||{},any=f.anyChain;const cur=tab==="any"&
  return '<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--rule)"><div class="lab">Send to start</div><div class="big">'+(f.totalUsd?usd(f.totalUsd):"")+'</div><div class="note" style="margin-top:4px">'+esc(sol.send||"")+'. This card updates by itself.</div>'+
  (any?'<div class="seg"><button class="'+(tab==="solana"?"on":"")+'" data-act="tab-solana">Solana</button><button class="'+(tab==="any"?"on":"")+'" data-act="tab-any">Any chain</button></div>':'')+
  '<div class="dep"><div class="qr">'+(cur.qrSvg||"")+'</div><div class="addr">'+esc(cur.address||"")+'</div></div>'+
- '<div class="note">'+(cur===sol?"USDC or SOL on Solana.":"ETH or USDC on "+esc((any.chains||[]).join(", "))+". Arrives as SOL via Relay.")+'</div>'+
+ '<div class="note">'+(cur===sol?"USDC or SOL on Solana.":"ETH, USDC or USDT on "+esc((any.chains||[]).join(", "))+". Arrives as USDC via Relay.")+'</div>'+
  '<div class="btns"><button class="ghost" data-act="copy" data-copy="'+esc(cur.address||"")+'">Copy</button><button class="key" data-act="recheck">I sent it</button></div></div>'}
 function wallet(s){const px=s.phoenix;const toks=(s.tokens||[]).slice(0,6);
  return '<div class="card">'+head("Wallet",'<span class="r">Solana</span>')+'<div class="bd"><div class="lab">Total</div><div class="big">'+usd(s.totalUsd)+'</div>'+
@@ -139,7 +139,7 @@ function deposit(s){const any=s.anyChain;const cur=tab==="any"&&any?{address:any
  return '<div class="card">'+head("Deposit")+'<div class="bd"><div class="lab">Add money</div><div class="big">'+(tab==="any"&&any?"Any chain":"Solana")+'</div>'+
  (any?'<div class="seg"><button class="'+(tab==="solana"?"on":"")+'" data-act="tab-solana">Solana</button><button class="'+(tab==="any"?"on":"")+'" data-act="tab-any">Any chain</button></div>':'')+
  '<div class="dep"><div class="qr">'+cur.qrSvg+'</div><div class="addr">'+esc(cur.address)+'</div></div>'+
- '<div class="note">'+(tab==="any"&&any?"ETH or USDC on "+esc(any.chains.join(", "))+". Arrives as SOL via Relay.":"USDC, USDT or SOL. No SOL needed for fees: Warhol pays them.")+'</div>'+
+ '<div class="note">'+(tab==="any"&&any?"ETH, USDC or USDT on "+esc(any.chains.join(", "))+". Arrives as USDC via Relay.":"USDC, USDT or SOL. No SOL needed: Warhol turns a little USDC into SOL for fees.")+'</div>'+
  '<div class="btns"><button class="key" data-act="copy" data-copy="'+esc(cur.address)+'">Copy address</button></div></div></div>'}
 const COLORS=["#e0a800","#2a7de1","#2a7de1","#2a7de1","#2a9d8f","#c9a227"],PCOL=["#9b51e0","#e2683c","#0ea5e9"];
 function chart(s){const c=s.candles||[];if(!c.length)return '<div class="card">'+head("Chart")+'<div class="bd"><div class="note">No candles.</div></div></div>';

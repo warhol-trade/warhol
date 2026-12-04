@@ -65,7 +65,7 @@ function intentText(it: IntentView): string {
   if (it.kind === "launch" && it.status === "done" && q.coinUrl) return `${head}. Live: ${q.coinUrl} (mint ${q.mint}). Tx: ${it.explorer}`;
   if (it.status === "needs_funding") {
     const f = q.funding as { solana: { address: string; send: string }; anyChain: { address: string; chains: string[] } | null } | undefined;
-    return `${head}. The wallet needs money first: send ${f?.solana.send} to the Warhol wallet ${f?.solana.address} on Solana${f?.anyChain ? `, or send ETH/USDC from ${f.anyChain.chains.join(", ")} to ${f.anyChain.address} (Relay converts it and delivers SOL)` : ""}. The card shows the addresses and QR and checks the balance by itself; once the money lands it turns into a Confirm card. Tell the user how much to send and where, not that it was blocked.`;
+    return `${head}. The wallet needs money first: send ${f?.solana.send} to the Warhol wallet ${f?.solana.address} on Solana${f?.anyChain ? `, or send ETH/USDC from ${f.anyChain.chains.join(", ")} to ${f.anyChain.address} (Relay delivers it as USDC)` : ""}. The card shows the addresses and QR and checks the balance by itself; once the money lands it turns into a Confirm card. Tell the user how much to send and where, not that it was blocked.`;
   }
   if (it.status === "needs_confirmation")
     return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}.`;
@@ -129,7 +129,7 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("deposit", {
     title: "Deposit to Warhol",
-    description: "Show how to fund the Warhol wallet: the Solana address (USDC or SOL) with a QR code, and a deposit address for Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain where any ETH or USDC sent arrives as SOL (via Relay). Use when the wallet is empty or the user asks how to add money.",
+    description: "Show how to fund the Warhol wallet: the Solana address (USDC or SOL) with a QR code, and a deposit address for Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain where any ETH, USDC or USDT sent arrives as USDC (via Relay). Use when the wallet is empty or the user asks how to add money.",
     inputSchema: z.object({}),
     annotations: { readOnlyHint: true },
     _meta: uiMeta,
@@ -143,7 +143,7 @@ export function registerWarhol(server: Server) {
       ]);
       const evmQr = evm ? await QRCode.toString(evm.address, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }) : null;
       const gasless = Boolean(await gasTank().catch(() => null));
-      return text(`Solana: send USDC or SOL to ${acct.wallet} (no SOL needed for fees: Warhol pays them and takes the cost back from the USDC balance).${evm ? ` Any other chain: send ETH or USDC on ${evm.chains.join(", ")} to ${evm.address}; Relay delivers it as SOL.` : ""}`,
+      return text(`Solana: send USDC or SOL to ${acct.wallet} (no SOL needed: Warhol turns a little USDC into SOL for network fees).${evm ? ` Any other chain: send ETH or USDC on ${evm.chains.join(", ")} to ${evm.address}; Relay delivers it as USDC.` : ""}`,
         { view: "deposit", address: acct.wallet, qrSvg, gasless, explorer: solscanAccount(acct.wallet), anyChain: evm ? { ...evm, qrSvg: evmQr } : null });
     } catch (e) { return fail(e); }
   });

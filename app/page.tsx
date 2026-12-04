@@ -155,12 +155,12 @@ export default async function Home() {
         <h2 className="h mb-12 text-center text-[clamp(40px,5vw,64px)]">Common questions.</h2>
         <Faq
           items={[
-            { q: "How do I add money?", a: "Send USDC or SOL to your Warhol wallet on Solana. Or send ETH or USDC on Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain to your personal Relay address and it arrives as SOL. If a trade needs more, the card in the chat tells you exactly how much." },
+            { q: "How do I add money?", a: "Send USDC or SOL to your Warhol wallet on Solana. Or send ETH, USDC or USDT on Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain to your personal Relay address and it arrives as USDC. If a trade needs more, the card in the chat tells you exactly how much." },
             { q: "Who holds the keys?", a: "Warhol does, encrypted on our server, so a trade you confirm in the chat can be signed without opening another app. That makes it custodial in practice. Keep small amounts and withdraw what you are not using." },
             { q: "What can it do on Solana?", a: `Buy and sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and the rest. Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Trade ${count ?? "100+"} Phoenix perps, from SOL and BTC to kBONK, FARTCOIN, stocks and gold. World prediction markets are next.` },
             { q: "Can the AI trade without me?", a: "No. It prepares a trade, Warhol checks it, and a card appears. Only your tap on Confirm sends it. The AI cannot see or call that button." },
             { q: "Where do the numbers come from?", a: "Prices, trends and token data from CoinGecko. Markets, funding and positions from Phoenix. Balances from Solana. Every answer carries its source and time." },
-            { q: "What does it cost?", a: "Nothing to Warhol during the beta. Phoenix charges its taker fee, shown on every card. You never need SOL for gas: Warhol pays the network fee up front and takes the cost, usually under a cent, back from your USDC." },
+            { q: "What does it cost?", a: "Nothing to Warhol during the beta. Phoenix charges its taker fee, shown on every card. You never need to buy SOL for gas: when a move needs some, Warhol turns a few cents of your USDC into SOL first." },
           ]}
         />
       </section>

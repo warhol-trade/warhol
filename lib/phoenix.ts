@@ -6,9 +6,7 @@ import {
   appendTransactionMessageInstructions,
   createTransactionMessage,
   getBase64EncodedWireTransaction,
-  compileTransaction,
-  getAddressFromPublicKey,
-  partiallySignTransaction,
+  partiallySignTransactionMessageWithSigners,
   pipe,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
@@ -17,7 +15,6 @@ import {
 } from "@solana/kit";
 import { env } from "./env";
 import { rpc, sendInstructions, waitForSignature, USDC_DECIMALS } from "./solana";
-import { gasTank, noteSpend } from "./gas";
 
 type Client = ReturnType<typeof createPhoenixClient>;
 let _client: Client | null = null;
@@ -142,33 +139,22 @@ function fromWeb3(ix: Web3Ix): Instruction {
 /** One-time Phoenix sign-up for a Warhol wallet, without a referral code. Phoenix co-signs and sends it. */
 export async function registerTrader(signer: KeyPairSigner): Promise<string | null> {
   const c = phoenix();
-  const tank = await gasTank();
-  const payer = tank ?? signer;
-  const built = await c.api.exchange().buildRegisterIxs({ traderAuthority: signer.address, txFeePayer: payer.address });
+  const built = await c.api.exchange().buildRegisterIxs({ traderAuthority: signer.address, txFeePayer: signer.address });
   if (!built.includeRegisterTrader || built.instructions.length === 0) return null; // already a Phoenix trader
   const { value: blockhash } = await rpc().getLatestBlockhash({ commitment: "confirmed" }).send();
   const msg = pipe(
     createTransactionMessage({ version: 0 }),
-    (m) => setTransactionMessageFeePayerSigner(payer, m),
+    (m) => setTransactionMessageFeePayerSigner(signer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
     (m) => appendTransactionMessageInstructions(built.instructions.map((i) => fromWeb3(i as unknown as Web3Ix)), m),
   );
-  // Phoenix co-signs and sends; we sign as the fee payer and as the trader where required
-  const compiled = compileTransaction(msg);
-  const mine = new Set(Object.keys(compiled.signatures));
-  const keys = [payer.keyPair, signer.keyPair].filter((k, i, a) => a.indexOf(k) === i);
-  const partial = await partiallySignTransaction(
-    (await Promise.all(keys.map(async (k) => ((mine.has(await getAddressFromPublicKey(k.publicKey))) ? k : null)))).filter(Boolean) as CryptoKeyPair[],
-    compiled,
-  );
+  const partial = await partiallySignTransactionMessageWithSigners(msg);
   const sent = await c.api.exchange().sendRegisterIxs({
     transaction: getBase64EncodedWireTransaction(partial),
     traderAuthority: signer.address,
-    txFeePayer: payer.address,
+    txFeePayer: signer.address,
   });
-  const done = await waitForSignature(sent.signature);
-  if (tank) await noteSpend(done).catch(() => {});
-  return done;
+  return waitForSignature(sent.signature);
 }
 
 const usdcAtoms = (usd: number) => BigInt(Math.floor(usd * 10 ** USDC_DECIMALS));

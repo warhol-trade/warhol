@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { sessionUserId } from "@/lib/session";
 import { appState } from "@/lib/appstate";
 import { env } from "@/lib/env";
-import { evmDepositAddress } from "@/lib/relay";
+import { evmDepositAddress, RELAY_OPTIONS } from "@/lib/relay";
 import { getAccount } from "@/lib/users";
 import { AppShell } from "@/components/app/AppShell";
 import { SECTIONS, type Section } from "@/lib/sections";
@@ -12,7 +12,7 @@ import { privyFiat, privyLogin } from "@/lib/privy";
 export const metadata = { title: "Wallet" };
 export const dynamic = "force-dynamic";
 
-const qr = (v: string) => QRCode.toString(v, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } });
+const qr = (v: string) => QRCode.toString(v, { type: "svg", margin: 0, errorCorrectionLevel: "H", color: { dark: "#1e1e1e", light: "#ffffff" } });
 
 export default async function AppPage({ params, searchParams }: { params: Promise<{ section?: string[] }>; searchParams: Promise<{ intent?: string }> }) {
   const userId = await sessionUserId();
@@ -31,7 +31,7 @@ export default async function AppPage({ params, searchParams }: { params: Promis
       section={name}
       initial={state}
       connectorUrl={`${env.publicUrl}/mcp`}
-      deposit={{ solana: { address: state.wallet, qr: solQr }, evm: evm && evmQr ? { address: evm.address, qr: evmQr, chains: evm.chains } : null }}
+      deposit={{ solana: { address: state.wallet, qr: solQr }, evm: evm && evmQr ? { address: evm.address, qr: evmQr, chains: evm.chains, options: RELAY_OPTIONS } : null }}
       focusIntent={intent ?? null}
       privy={{ ...pl, fiat }}
     />
