@@ -1,0 +1,16 @@
+import { requireUser } from "@/lib/guard";
+import { setLimits } from "@/lib/users";
+
+export async function POST(req: Request) {
+  const u = await requireUser();
+  if (u instanceof Response) return u;
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const pick = (k: string) => (typeof b[k] === "number" && Number.isFinite(b[k]) ? (b[k] as number) : undefined);
+  const next = await setLimits(u, {
+    ...(pick("perActionUsd") !== undefined ? { perActionUsd: pick("perActionUsd") } : {}),
+    ...(pick("perDayUsd") !== undefined ? { perDayUsd: pick("perDayUsd") } : {}),
+    ...(pick("maxLeverage") !== undefined ? { maxLeverage: pick("maxLeverage") } : {}),
+    ...(typeof b.paused === "boolean" ? { paused: b.paused } : {}),
+  });
+  return Response.json({ limits: next });
+}

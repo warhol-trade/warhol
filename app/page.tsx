@@ -1,0 +1,329 @@
+import Link from "next/link";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { Glass } from "@/components/site/Glass";
+import { Cli } from "@/components/site/Cli";
+import { BinaryBanana } from "@/components/site/BinaryBanana";
+import { BananaStage } from "@/components/landing/BananaStage";
+import { Faq } from "@/components/landing/Faq";
+import { perpMarkets, type PerpMarket } from "@/lib/phoenix";
+import { trendingCoins, type TrendingCoin } from "@/lib/coingecko";
+import { sessionUserId } from "@/lib/session";
+import { env } from "@/lib/env";
+import { links, protocols, safety, site } from "@/lib/config";
+import { pct, usd } from "@/lib/format";
+
+export const revalidate = 60;
+
+async function data() {
+  const [mk, tr] = await Promise.all([perpMarkets().catch(() => null), trendingCoins().catch(() => null)]);
+  return { markets: mk?.markets.filter((m) => m.status === "active") ?? null, asOf: mk?.asOf ?? null, trending: tr?.coins ?? null };
+}
+
+export default async function Home() {
+  const [{ markets, trending }, signedIn] = await Promise.all([data(), sessionUserId().then(Boolean).catch(() => false)]);
+  const connector = `${env.publicUrl}/mcp`;
+  const sol = markets?.find((m) => m.symbol === "SOL") ?? null;
+  const count = markets?.length ?? null;
+
+  return (
+    <div className="site relative overflow-x-clip">
+      <SiteHeader signedIn={signedIn} />
+
+      {/* ---------- hero ---------- */}
+      <section className="relative px-4 pb-6 pt-10 text-center sm:px-6" style={{ ["--astrid" as string]: "min(62vw, calc(100vh + 10px))" }}>
+        <div className="pointer-events-none absolute inset-0 hidden overflow-hidden md:block">
+          <BinaryBanana side="left" />
+          <BinaryBanana side="right" />
+        </div>
+        <div className="relative mx-auto max-w-[1100px]">
+          <h1 className="h mx-auto text-[clamp(46px,6.5vw,90px)]">
+            Give your AI
+            <br />
+            <span className="text-[var(--s-y-ink)]">a wallet</span> it can trade.
+          </h1>
+
+          <p className="mt-11 flex items-center justify-center gap-2 text-[clamp(18px,2vw,22px)] text-[var(--s-ink-2)]">
+            Give this to Claude or ChatGPT
+          </p>
+          <div className="mx-auto mt-5 max-w-[560px]">
+            <Cli cmd={connector} prefix="$ connect" />
+          </div>
+          <p className="mt-6 text-[clamp(18px,2vw,22px)] text-[var(--s-ink-2)]">and let it take it from there.</p>
+
+          <div className="relative mx-auto mt-6 h-[150px] w-[150px] sm:h-[170px] sm:w-[170px]">
+            <BananaStage className="absolute inset-0" />
+          </div>
+          <div className="relative flex justify-center">
+            <span className="h inline-flex items-center gap-1.5 rounded-full bg-[#1e1e1e] px-4 py-2 text-[16px] text-white shadow-[0_10px_30px_-10px_rgba(0,0,0,.5)]">
+              Warhol <img src="/brand/mark-light.svg" alt="" className="h-4 w-4" />
+            </span>
+          </div>
+          <Fan />
+        </div>
+
+        {/* the wall: every protocol Warhol reaches */}
+        <div id="protocols" className="relative mx-auto max-w-[1240px] scroll-mt-24">
+          <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {protocols.map((p) => (
+              <Glass key={p.name} as="a" href={p.href} target="_blank" rel="noreferrer" className={`group flex min-h-[64px] items-center gap-3 px-4 py-3 text-left transition-transform duration-200 hover:-translate-y-0.5 ${p.live ? "" : "opacity-60"}`}>
+                <img src={p.logo} alt="" width={32} height={32} loading="lazy" className="h-8 w-8 shrink-0 rounded-[8px] object-cover" />
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-semibold">{p.name}</p>
+                  <p className="mono truncate text-[12px] text-[var(--s-muted)]">
+                    {p.what}
+                    {p.live ? "" : " · soon"}
+                  </p>
+                </div>
+              </Glass>
+            ))}
+            <Link href={signedIn ? "/app" : "/login"} className="flex min-h-[64px] items-center justify-between rounded-[10px] bg-[var(--s-y)] px-4 py-3 text-[15px] font-semibold text-[#1e1e1e] transition-colors hover:bg-[var(--s-y-hover)]">
+              Get your wallet
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </Link>
+          </div>
+          <p className="mt-3 text-right text-[12px] text-[var(--s-faint)]">Logos belong to their projects. Warhol is not affiliated with them.</p>
+        </div>
+      </section>
+
+      {/* ---------- how ---------- */}
+      <section id="how" className="relative mt-16 scroll-mt-20 border-y border-[var(--s-line)] bg-[var(--s-bg-subtle)] px-4 py-[72px] sm:px-6 sm:py-[100px]">
+        <h2 className="h mx-auto max-w-[900px] text-center text-[clamp(36px,5vw,64px)]">Tell your AI what to do. It picks the trade itself.</h2>
+        <div className="mx-auto mt-14 grid max-w-[1000px] gap-10 sm:grid-cols-3 sm:gap-6">
+          <HowStep icon={<IconSearch />} title="Research every chain" pill="trending()" lines={["trending coins + DEX pools", "from CoinGecko, sourced"]} />
+          <HowStep icon={<IconBolt />} title="Prepare the trade" pill="prepare_perp_order()" lines={["limits + price checked", "before you see it"]} />
+          <HowStep icon={<IconTap />} title="You confirm" pill="1 tap" lines={["a card in the chat", "lands on Solana"]} />
+        </div>
+      </section>
+
+      {/* ---------- killed ---------- */}
+      <section className="px-4 py-[72px] sm:px-6 sm:py-[100px]">
+        <h2 className="h text-center text-[clamp(40px,6vw,80px)]">We killed the trading app.</h2>
+        <p className="mt-4 text-center text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Your AI has one wallet for every market.</p>
+        <div className="mx-auto mt-14 grid max-w-[1000px] gap-8 text-center sm:grid-cols-3">
+          <BigStat a={count ? String(count) : "100+"} b="perp markets on Phoenix" />
+          <BigStat a="any" b="Solana token through Jupiter" />
+          <BigStat a="1 tap" b="to confirm, never the AI" />
+        </div>
+
+        <div className="relative mx-auto mt-14 max-w-[880px]">
+          <Terminal sol={sol} trending={trending} />
+        </div>
+      </section>
+
+      {/* ---------- safety ---------- */}
+      <section id="safety" className="scroll-mt-20 border-y border-[var(--s-line)] bg-[var(--s-bg-subtle)] px-4 py-[72px] sm:px-6 sm:py-[100px]">
+        <div className="relative mx-auto max-w-[1240px]">
+          <h2 className="h text-[clamp(40px,6vw,80px)]">Your AI can't press Confirm.</h2>
+          <p className="mt-4 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">It only prepares. The button that signs is hidden from it and needs a one-time token only the card gets.</p>
+          <div className="relative mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <GlassCard title={`$${safety.perActionUsd} a trade, $${safety.perDayUsd} a day`} body="Your starting limits. Over them is blocked, not asked." />
+            <GlassCard title={`${safety.priceGuardPct}% price check`} body="Phoenix's price against CoinGecko, when the AI asks and again when you tap." />
+            <GlassCard title="Saved addresses only" body="Money only leaves to addresses you saved. Never one the AI read." />
+            <GlassCard title={`${safety.quoteSeconds}s quotes`} body="Every card expires. A stale price never gets signed." />
+            <GlassCard title="Pause everything" body="One key stops every connected AI from trading." />
+            <GlassCard title="Disconnect instantly" body="Access dies the second you remove an app." />
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- connect ---------- */}
+      <section className="mx-auto max-w-[1240px] px-4 py-[72px] sm:px-6 sm:py-[100px]">
+        <h2 className="h text-[clamp(40px,6vw,80px)]">Three ways to connect.</h2>
+        <p className="mt-4 text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Same wallet, same limits, whichever AI you use.</p>
+        <div className="mt-10 grid gap-3 md:grid-cols-3">
+          <Way title="Claude" body="Settings, Connectors, add custom connector." href={links.claudeConnectors} />
+          <Way title="ChatGPT" body="Developer mode, create app, paste the URL." href={links.chatgptApps} />
+          <Way title="Claude Code" body="One command in your terminal." href="#cli" />
+        </div>
+        <div id="cli" className="mt-4 max-w-[760px]">
+          <Cli cmd={`claude mcp add --transport http warhol ${connector}`} />
+        </div>
+      </section>
+
+      {/* ---------- cta ---------- */}
+      <section className="relative overflow-hidden bg-[var(--s-y)] px-4 py-[72px] text-center text-[#1e1e1e] sm:px-6 sm:py-[88px]">
+        <img src="/brand/mark-light.svg" alt="" aria-hidden className="pointer-events-none absolute -right-6 -top-8 h-32 w-32 rotate-12 sm:right-12 sm:h-40 sm:w-40" />
+        <h2 className="h relative text-[clamp(40px,6vw,76px)]">Let your AI find the trade.</h2>
+        <p className="relative mt-4 text-[17px] text-[#1e1e1e]/75">Free while in beta. You only pay Phoenix's fee and Solana gas.</p>
+        <div className="relative mx-auto mt-8 max-w-[560px]">
+          <Cli cmd={connector} prefix="$ connect" light />
+        </div>
+      </section>
+
+      {/* ---------- faq ---------- */}
+      <section id="faq" className="mx-auto max-w-[760px] scroll-mt-20 px-4 py-[72px] sm:px-6 sm:py-[100px]">
+        <h2 className="h mb-12 text-center text-[clamp(40px,5vw,64px)]">Common questions.</h2>
+        <Faq
+          items={[
+            { q: "How do I add money?", a: "Send USDC or SOL to your Warhol wallet on Solana. Or send ETH or USDC on Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain to your personal Relay address and it arrives as SOL. If a trade needs more, the card in the chat tells you exactly how much." },
+            { q: "Who holds the keys?", a: "Warhol does, encrypted on our server, so a trade you confirm in the chat can be signed without opening another app. That makes it custodial in practice. Keep small amounts and withdraw what you are not using." },
+            { q: "What can it do on Solana?", a: `Buy and sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and the rest. Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Trade ${count ?? "100+"} Phoenix perps, from SOL and BTC to kBONK, FARTCOIN, stocks and gold. World prediction markets are next.` },
+            { q: "Can the AI trade without me?", a: "No. It prepares a trade, Warhol checks it, and a card appears. Only your tap on Confirm sends it. The AI cannot see or call that button." },
+            { q: "Where do the numbers come from?", a: "Prices, trends and token data from CoinGecko. Markets, funding and positions from Phoenix. Balances from Solana. Every answer carries its source and time." },
+            { q: "What does it cost?", a: "Nothing to Warhol during the beta. Phoenix charges its taker fee, shown on every card, and Solana charges a tiny network fee." },
+          ]}
+        />
+      </section>
+
+      {/* ---------- built on ---------- */}
+      <section className="mx-auto max-w-[1240px] px-4 pb-[72px] sm:px-6 sm:pb-[100px]">
+        <div className="relative overflow-hidden rounded-[10px] bg-[var(--s-bg-warm)] px-6 py-14 text-center sm:py-16">
+          <h2 className="h relative text-[clamp(36px,5vw,64px)]">Built on Solana.</h2>
+          <p className="relative mx-auto mt-4 max-w-[52ch] text-[17px] text-[var(--s-muted)]">Perps settle on Phoenix in about a second, for a fraction of a cent. Research comes from CoinGecko across every chain it tracks.</p>
+          <Link href={signedIn ? "/app" : "/login"} className="lbtn lbtn-y lbtn-lg relative mt-8">
+            {signedIn ? "Open your wallet" : "Get your wallet"}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </Link>
+        </div>
+      </section>
+
+      {/* ---------- footer ---------- */}
+      <footer className="relative overflow-hidden bg-[var(--s-dark-2)] px-4 pt-[72px] text-white sm:px-6">
+        <div className="mx-auto flex max-w-[1312px] flex-col justify-between gap-12 md:flex-row">
+          <div className="max-w-[340px]">
+            <p className="text-[14px] leading-[1.55] text-[#adadad]">{site.description}</p>
+            <p className="mt-11 text-[13px] text-[#8a8a8a]">© {new Date().getFullYear()} Warhol</p>
+          </div>
+          <div className="flex gap-12 sm:gap-24">
+            <FooterCol title="Product" items={[["Home", "/"], ["Wallet", signedIn ? "/app" : "/login"], ["Protocols", "#protocols"], ["FAQ", "#faq"]]} />
+            <FooterCol title="Company" items={[["Terms", "/terms"], ["Privacy", "/privacy"], ...(site.x ? ([["X", site.x]] as [string, string][]) : [])]} />
+          </div>
+        </div>
+        <div className="mx-auto mt-14 max-w-[1312px]">
+          <p className="mono mb-4 text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a]">Built on</p>
+          <ul className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            {[{ name: "Solana", logo: "/protocols/solana.png", href: "https://solana.com" }, ...protocols].map((p) => (
+              <li key={p.name}>
+                <a href={p.href} target="_blank" rel="noreferrer" title={p.name} aria-label={p.name} className="block opacity-85 transition-opacity hover:opacity-100">
+                  <img src={p.logo} alt={p.name} width={28} height={28} loading="lazy" className="h-7 w-7 rounded-[7px] object-cover" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div aria-hidden className="mx-auto mt-14 flex max-w-[1312px] select-none items-end justify-between leading-none">
+          <span className="h text-[clamp(96px,24vw,360px)] leading-[0.75] tracking-[-0.05em] text-[var(--s-y)]">Warhol</span>
+          <img src="/brand/mark-light.svg" alt="" className="mb-[1vw] h-[24vw] max-h-[340px] w-auto" />
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function Fan() {
+  const xs = [100, 300, 500, 700, 900];
+  return (
+    <svg aria-hidden viewBox="0 0 1000 80" preserveAspectRatio="none" className="mx-auto block h-[64px] w-full max-w-[1000px] text-[var(--s-y)] sm:h-[80px]">
+      {xs.map((x, i) => (
+        <path key={x} pathLength={1} className="draw" style={{ animationDelay: `${200 + i * 70}ms` }} d={`M500 0 C500 40, ${x} 36, ${x} 80`} fill="none" stroke="currentColor" strokeWidth="2" strokeOpacity={i === 2 ? 1 : 0.7} vectorEffect="non-scaling-stroke" />
+      ))}
+    </svg>
+  );
+}
+
+function HowStep({ icon, title, pill, lines }: { icon: React.ReactNode; title: string; pill: string; lines: string[] }) {
+  return (
+    <div className="flex flex-col items-center text-center">
+      <span className="grid h-10 w-10 place-items-center rounded-[8px] border border-[var(--s-line)] bg-[var(--s-bg)] text-[var(--s-ink)]">{icon}</span>
+      <h3 className="h mt-5 text-[22px] tracking-[-0.02em]">{title}</h3>
+      <span className="mono mt-3 rounded-[6px] border border-[var(--s-line)] bg-[var(--s-bg)] px-2.5 py-1 text-[12.5px] text-[var(--s-y-ink)]">{pill}</span>
+      <p className="mt-3 text-[15px] leading-snug text-[var(--s-muted)]">
+        {lines[0]}
+        <br />
+        {lines[1]}
+      </p>
+    </div>
+  );
+}
+
+function BigStat({ a, b }: { a: string; b: string }) {
+  return (
+    <div>
+      <p className="h text-[clamp(44px,5vw,60px)] text-[var(--s-y-ink)]">{a}</p>
+      <p className="mt-2 text-[14px] text-[var(--s-muted)]">{b}</p>
+    </div>
+  );
+}
+
+function GlassCard({ title, body }: { title: string; body: string }) {
+  return (
+    <Glass className="p-6">
+      <h3 className="h text-[20px] tracking-[-0.02em]">{title}</h3>
+      <p className="mt-2 text-[15px] leading-relaxed text-[var(--s-muted)]">{body}</p>
+    </Glass>
+  );
+}
+
+function Way({ title, body, href }: { title: string; body: string; href: string }) {
+  const ext = href.startsWith("http");
+  return (
+    <Glass as="a" href={href} target={ext ? "_blank" : undefined} rel={ext ? "noreferrer" : undefined} className="group block p-6 transition-transform duration-200 hover:-translate-y-0.5">
+      <div className="flex items-start justify-between">
+        <h3 className="h text-[24px] tracking-[-0.02em]">{title}</h3>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[var(--s-faint)] transition-transform group-hover:translate-x-0.5"><path d="M9 6l6 6-6 6" /></svg>
+      </div>
+      <p className="mt-3 text-[15px] text-[var(--s-muted)]">{body}</p>
+    </Glass>
+  );
+}
+
+function FooterCol({ title, items }: { title: string; items: [string, string][] }) {
+  return (
+    <div>
+      <p className="mono mb-4 text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a]">{title}</p>
+      <ul className="space-y-2.5 text-[14px]">
+        {items.map(([l, h]) => (
+          <li key={l}>
+            <a href={h} className="text-white/90 transition-colors hover:text-[var(--s-y)]" {...(h.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}>{l}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Monid's terminal, telling a Warhol session. Labelled as an example; numbers are live. */
+function Terminal({ sol, trending }: { sol: PerpMarket | null; trending: TrendingCoin[] | null }) {
+  const t = trending?.slice(0, 3) ?? [];
+  const mark = sol?.markPrice;
+  const lines: [string, string, string?][] = [
+    ["$", "what's moving? if SOL looks weak, short $10 at 3x", ""],
+    [">", 'trending({ network: "all" })', ""],
+    ["", `  → ${t.length ? t.map((c) => `${c.symbol} ${pct(c.change24hPct, 1)}`).join(" · ") : "trending coins + pools"}  (CoinGecko)`, ""],
+    [">", 'perp_markets({ symbols: ["SOL"] })', ""],
+    ["", `  → SOL ${mark != null ? usd(mark) : "live"} ${sol?.change24hPct != null ? pct(sol.change24hPct, 1) : ""} · funding ${sol?.fundingAnnualPct != null ? sol.fundingAnnualPct.toFixed(1) + "%/yr" : "live"}  (Phoenix)`, ""],
+    [">", 'prepare_perp_order({ symbol: "SOL", side: "short", margin_usd: 10, leverage: 3 })', ""],
+    ["", "  → limits ok · price check ok · card shown", ""],
+    ["→", "you tapped Confirm", "solscan ↗"],
+  ];
+  return (
+    <div className="relative overflow-hidden rounded-[10px] bg-[#121212] text-left shadow-[0_30px_80px_-30px_rgba(0,0,0,.55)]">
+      <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-3">
+        <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+        <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+        <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+        <span className="mono ml-3 truncate text-[12px] text-[#8a8a8a]">~/claude/warhol · example session, live numbers</span>
+        <span className="mono ml-auto shrink-0 rounded-[6px] bg-[var(--s-y)] px-2 py-1 text-[11.5px] font-medium text-[#1e1e1e]">wallet · Solana</span>
+      </div>
+      <div className="mono space-y-1.5 overflow-x-auto px-5 py-5 text-[12.5px] leading-relaxed text-[#d4d4d4] sm:text-[13px]">
+        {lines.map(([p, l, r], i) => (
+          <div key={i} className={`flex gap-3 whitespace-pre ${i === lines.length - 1 ? "text-white" : ""}`}>
+            <span className="w-3 shrink-0 text-[#8a8a8a]">{p}</span>
+            <span className="flex-1">{l}</span>
+            {r && <span className="shrink-0 text-[var(--s-y)]">{r}</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const IconSearch = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+);
+const IconBolt = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
+);
+const IconTap = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+);

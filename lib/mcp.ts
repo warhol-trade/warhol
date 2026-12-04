@@ -1,0 +1,490 @@
+import "server-only";
+import { z } from "zod";
+import QRCode from "qrcode";
+import { CARD_URI, cardHtml } from "./card";
+import { env } from "./env";
+import { getAccount, savedAddresses, spentToday } from "./users";
+import { getBalances, solscanAccount } from "./solana";
+import { perpMarkets, findMarket, phoenixAccount } from "./phoenix";
+import { prices, searchCoin, tokenResearch, trendingCoins, trendingPools } from "./coingecko";
+import {
+  confirmIntent, getIntent, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareWithdraw, recheckIntent, rejectIntent, type IntentView,
+} from "./intents";
+import { holdings, LSTS } from "./jupiter";
+import { evmDepositAddress } from "./relay";
+import { buildChart, INTERVALS, type Interval } from "./charts";
+import { kaminoRates, kaminoPositions, KAMINO_SOURCE } from "./kamino";
+import { touchAgent } from "./oauth";
+
+type Server = Parameters<Parameters<typeof import("mcp-handler").createMcpHandler>[0]>[0];
+type Ctx = { http?: { authInfo?: { clientId: string; extra?: Record<string, unknown> } } };
+type Result = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown>; isError?: boolean };
+
+export const SERVER_INSTRUCTIONS = `Warhol is the user's own Solana wallet, connected to this chat.
+Research: any coin on any chain with CoinGecko data (trending coins, trending DEX pools, token stats, prices), and candlestick charts with technical indicators (SMA, EMA, Bollinger, VWAP, RSI, MACD) from Phoenix and CoinGecko data, drawn in the chat.
+Act on Solana: buy or sell any Solana token through Jupiter (routes across Raydium, Orca, Meteora, Pump and more),
+stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), launch new coins on pump.fun, lend on Kamino for yield, and trade perpetual futures on Phoenix
+(115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
+Money in: Solana USDC/SOL directly, or from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain through a Relay deposit address.
+Every action is two steps: a prepare_* tool checks the user's limits and shows a card; the user presses Confirm on that card.
+If the wallet is short, the card shows exactly what to send and where, and turns into a Confirm card once the money lands. Do not tell the
+user the trade was blocked for a low balance; tell them how much to send and that the card updates by itself.
+You cannot confirm or sign anything. Every number comes with its source and time; cite them.`;
+
+const uiMeta = { ui: { resourceUri: CARD_URI }, "ui/resourceUri": CARD_URI, "openai/outputTemplate": CARD_URI };
+const appOnly = { ui: { resourceUri: CARD_URI, visibility: ["app"] }, "ui/resourceUri": CARD_URI };
+
+const text = (t: string, structured?: Record<string, unknown>, meta?: Record<string, unknown>): Result => ({
+  content: [{ type: "text", text: t }],
+  ...(structured ? { structuredContent: structured } : {}),
+  ...(meta ? { _meta: meta } : {}),
+});
+const fail = (e: unknown): Result => ({ content: [{ type: "text", text: (e as Error).message || String(e) }], isError: true });
+
+function who(ctx: Ctx): { userId: string; clientId: string; agent: string } {
+  const a = ctx.http?.authInfo;
+  const userId = a?.extra?.userId as string | undefined;
+  if (!a || !userId) throw new Error("Not signed in to Warhol. Reconnect the Warhol connector.");
+  return { userId, clientId: a.clientId, agent: (a.extra?.agent as string) ?? "AI app" };
+}
+
+const amt = (n: unknown) => { const v = Number(n); return !Number.isFinite(v) ? String(n) : v >= 1000 ? v.toLocaleString("en-US", { maximumFractionDigits: 2 }) : v >= 1 ? v.toLocaleString("en-US", { maximumFractionDigits: 4 }) : v.toPrecision(4); };
+const json = (o: unknown) => JSON.stringify(o, (_k, v) => (typeof v === "number" && !Number.isInteger(v) ? Number(v.toPrecision(8)) : v));
+
+function intentText(it: IntentView): string {
+  const q = it.quote ?? {};
+  const head =
+    it.kind === "perp_open" ? `${String(q.side).toUpperCase()} ${q.market} ${q.leverage}x, $${it.usd} margin ($${Number(q.notionalUsd).toFixed(2)} position) at mark $${q.markPrice}`
+    : it.kind === "perp_close" ? `Close ${q.market}`
+    : it.kind === "swap" ? `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : "Swap"} ${amt(q.inAmount)} ${q.inSymbol} for about ${amt(q.outAmount)} ${q.outSymbol} via Jupiter (${(q.route as string[] | undefined)?.join(", ") || "best route"}, impact ${Number(q.priceImpactPct).toFixed(2)}%)`
+    : it.kind === "lend" ? `Supply ${amt(q.amount)} ${q.symbol} on Kamino at ${Number(q.supplyApyPct).toFixed(2)}% APY`
+    : it.kind === "lend_withdraw" ? `Withdraw ${amt(q.amount)} ${q.symbol} from Kamino`
+    : it.kind === "launch" ? `Launch ${q.name} ($${q.symbol}) on pump.fun${Number(q.devBuySol) > 0 ? ` with a ${q.devBuySol} SOL first buy` : ""}`
+    : `Withdraw ${q.amount} ${q.asset}`;
+  if (it.kind === "launch" && it.status === "done" && q.coinUrl) return `${head}. Live: ${q.coinUrl} (mint ${q.mint}). Tx: ${it.explorer}`;
+  if (it.status === "needs_funding") {
+    const f = q.funding as { solana: { address: string; send: string }; anyChain: { address: string; chains: string[] } | null } | undefined;
+    return `${head}. The wallet needs money first: send ${f?.solana.send} to the Warhol wallet ${f?.solana.address} on Solana${f?.anyChain ? `, or send ETH/USDC from ${f.anyChain.chains.join(", ")} to ${f.anyChain.address} (Relay converts it and delivers SOL)` : ""}. The card shows the addresses and QR and checks the balance by itself; once the money lands it turns into a Confirm card. Tell the user how much to send and where, not that it was blocked.`;
+  }
+  if (it.status === "needs_confirmation")
+    return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}.`;
+  if (it.status === "blocked") return `${head}. BLOCKED by Warhol's checks: ${it.reason}. Nothing was sent. Tell the user why; they can change limits at ${env.publicUrl}/app.`;
+  if (it.status === "done") return `${head}. Done on Solana: ${it.explorer}`;
+  if (it.status === "failed") return `${head}. Failed: ${it.error}. Nothing else was sent.`;
+  return `${head}. Status: ${it.status}${it.reason ? ` (${it.reason})` : ""}.`;
+}
+
+export function registerWarhol(server: Server) {
+  server.registerResource("Warhol card", CARD_URI, {
+    title: "Warhol card",
+    mimeType: "text/html;profile=mcp-app",
+    _meta: {
+      ui: {
+        csp: {
+          resourceDomains: ["https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://phoenixcdn.trade", "https://coin-images.coingecko.com"],
+          connectDomains: [],
+        },
+        prefersBorder: false,
+      },
+    },
+  }, async (uri: URL) => ({
+    contents: [{
+      uri: uri.href, mimeType: "text/html;profile=mcp-app", text: cardHtml(env.publicUrl),
+      _meta: { ui: { csp: { resourceDomains: ["https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://phoenixcdn.trade", "https://coin-images.coingecko.com"] }, prefersBorder: false } },
+    }],
+  }));
+
+  // ---------- wallet ----------
+  async function walletState(userId: string) {
+    const acct = (await getAccount(userId))!;
+    const [balances, px, spent, sol, tokens] = await Promise.all([
+      getBalances(acct.wallet), phoenixAccount(acct.wallet).catch(() => null), spentToday(userId),
+      prices(["solana"]).then((p) => p.prices.solana?.usd ?? null).catch(() => null),
+      holdings(acct.wallet).catch(() => []),
+    ]);
+    const other = tokens.filter((t) => t.symbol !== "USDC" || t.mint !== "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+    const totalUsd = (sol ? balances.sol * sol : 0) + tokens.reduce((a, t) => a + (t.valueUsd ?? 0), 0) + (px?.portfolioValueUsd ?? 0);
+    return {
+      view: "wallet", address: acct.wallet, chain: "solana-mainnet", balances, solPriceUsd: sol, totalUsd, tokens: other.slice(0, 20),
+      phoenix: px, limits: acct.limits, spentToday: spent, explorer: solscanAccount(acct.wallet),
+      sources: { balances: "Solana RPC", tokens: "Jupiter prices", phoenix: "Phoenix", solPrice: "CoinGecko" }, asOf: new Date().toISOString(),
+    };
+  }
+
+  server.registerTool("wallet", {
+    title: "Warhol wallet",
+    description: "Show the user's Warhol wallet on Solana: address, SOL and every token held (memecoins, staked SOL, USDC) with USD values, open Phoenix perp positions with PnL, and today's spend limit. Use for balance, portfolio, holdings, positions or PnL.",
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true },
+    _meta: uiMeta,
+  }, async (_a: unknown, ctx: Ctx) => {
+    try {
+      const { userId, clientId } = who(ctx);
+      void touchAgent(userId, clientId);
+      const s = await walletState(userId);
+      return text(`Warhol wallet ${s.address}: ${s.balances.sol.toFixed(4)} SOL, ${s.balances.usdc.toFixed(2)} USDC, total ~$${s.totalUsd.toFixed(2)}. ${json({ tokens: s.tokens.map((t) => ({ symbol: t.symbol, amount: t.amount, valueUsd: t.valueUsd })), phoenix: s.phoenix, limits: s.limits, spentToday: s.spentToday, asOf: s.asOf })}`, s);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("deposit", {
+    title: "Deposit to Warhol",
+    description: "Show how to fund the Warhol wallet: the Solana address (USDC or SOL) with a QR code, and a deposit address for Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain where any ETH or USDC sent arrives as SOL (via Relay). Use when the wallet is empty or the user asks how to add money.",
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true },
+    _meta: uiMeta,
+  }, async (_a: unknown, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const acct = (await getAccount(userId))!;
+      const [qrSvg, evm] = await Promise.all([
+        QRCode.toString(`solana:${acct.wallet}`, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }),
+        evmDepositAddress(userId, acct.wallet).catch(() => null),
+      ]);
+      const evmQr = evm ? await QRCode.toString(evm.address, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }) : null;
+      return text(`Solana: send USDC or SOL to ${acct.wallet} (keep ~0.03 SOL for fees).${evm ? ` Any other chain: send ETH or USDC on ${evm.chains.join(", ")} to ${evm.address}; Relay delivers it as SOL.` : ""}`,
+        { view: "deposit", address: acct.wallet, qrSvg, explorer: solscanAccount(acct.wallet), anyChain: evm ? { ...evm, qrSvg: evmQr } : null });
+    } catch (e) { return fail(e); }
+  });
+
+  // ---------- research (CoinGecko) ----------
+  server.registerTool("trending", {
+    title: "Trending crypto",
+    description: "What is trending in crypto right now, across chains, from CoinGecko: the most-searched coins and the hottest DEX pools (memecoins, new launches) with volume, price moves and buy/sell counts. Optionally one chain: solana, eth, base, bsc, arbitrum. Marks which ones can be traded as a Phoenix perp.",
+    inputSchema: z.object({
+      network: z.string().optional().describe("Chain for DEX pools: all (default), solana, eth, base, bsc, arbitrum, ..."),
+      limit: z.number().int().min(1).max(20).optional(),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async ({ network, limit }: { network?: string; limit?: number }) => {
+    try {
+      const [coins, pools, mk] = await Promise.all([
+        trendingCoins(), trendingPools(network || "all", limit ?? 10), perpMarkets().catch(() => null),
+      ]);
+      const perpBy = new Map<string, string>();
+      for (const m of mk?.markets ?? []) {
+        if (m.coinGeckoId) perpBy.set(m.coinGeckoId, m.symbol);
+        perpBy.set(m.symbol.toUpperCase().replace(/^K/, ""), m.symbol);
+        perpBy.set(m.symbol.toUpperCase(), m.symbol);
+      }
+      const out = {
+        coins: coins.coins.slice(0, limit ?? 10).map((c) => ({ ...c, phoenixPerp: perpBy.get(c.id) ?? perpBy.get(c.symbol) ?? null })),
+        pools: pools.pools.map((p) => ({ ...p, phoenixPerp: perpBy.get((p.name.split(" / ")[0] || "").toUpperCase()) ?? null })),
+        source: "CoinGecko (trending search + GeckoTerminal trending pools)", asOf: coins.asOf,
+      };
+      return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("token_research", {
+    title: "Token research",
+    description: "Look up any token on any chain via CoinGecko: price, market cap, FDV, volume, 1h/24h/7d/30d moves, distance from all-time high, categories, contract addresses per chain, links. Accepts a name, ticker or CoinGecko id. Also says whether Phoenix lists it as a perp.",
+    inputSchema: z.object({ query: z.string().min(1).describe("Token name, ticker or CoinGecko id, e.g. 'bonk', 'WIF', 'solana'") }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async ({ query }: { query: string }) => {
+    try {
+      const r = await tokenResearch(query);
+      if (!r) return text(`CoinGecko has no token matching "${query}".`);
+      const m = await findMarket(r.symbol).catch(() => null);
+      const out = { ...r, phoenixPerp: m ? { symbol: m.symbol, markPrice: m.markPrice, maxLeverage: m.maxLeverage, fundingAnnualPct: m.fundingAnnualPct } : null };
+      return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("price", {
+    title: "Crypto prices",
+    description: "Current USD price and 24h change for one or more tokens from CoinGecko. Accepts tickers, names or CoinGecko ids.",
+    inputSchema: z.object({ tokens: z.array(z.string()).min(1).max(20) }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async ({ tokens }: { tokens: string[] }) => {
+    try {
+      const ids: Record<string, string> = {};
+      await Promise.all(tokens.map(async (t) => { const s = await searchCoin(t).catch(() => null); if (s) ids[t] = s.id; }));
+      const p = await prices(Object.values(ids));
+      const out = { prices: Object.fromEntries(Object.entries(ids).map(([t, i]) => [t, { coingeckoId: i, ...p.prices[i] }])), source: p.source, asOf: p.asOf };
+      return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("chart", {
+    title: "Price chart with indicators",
+    description: "Draw a candlestick chart in the chat, read only: any Phoenix market (SOL, BTC, ETH, HYPE, kBONK, FARTCOIN, NVDA, GOLD and 100+ more), or any other coin through CoinGecko. Add technical indicators to analyse it: sma:N, ema:N, bb:N (Bollinger), vwap, rsi:N, macd. Returns the latest indicator values too, so you can explain what the chart shows. Use for 'show me the SOL chart', 'is BTC overbought', 'draw the 50 EMA'.",
+    inputSchema: z.object({
+      coin: z.string().describe("Ticker or name, e.g. SOL, BTC, ETH, BONK, NVDA"),
+      interval: z.enum(INTERVALS).default("1h"),
+      bars: z.number().int().min(20).max(300).default(120),
+      indicators: z.array(z.string()).max(6).default([]).describe('e.g. ["ema:20","ema:50","rsi:14"] or ["bb:20","macd"]'),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { coin: string; interval?: Interval; bars?: number; indicators?: string[] }) => {
+    try {
+      const spec = await buildChart(a.coin, a.interval ?? "1h", a.bars ?? 120, a.indicators ?? []);
+      const c = spec.candles;
+      const first = c[0], lastC = c[c.length - 1];
+      const hi = Math.max(...c.map((k) => k.h)), lo = Math.min(...c.map((k) => k.l));
+      const summary = Object.entries(spec.summary).filter(([, v]) => v != null).map(([k, v]) => `${k} ${Number(v).toPrecision(6)}`).join(", ");
+      return text(
+        `${spec.coin} ${spec.interval}, ${c.length} candles from ${new Date(first.t).toISOString()} to ${new Date(lastC.t).toISOString()}: open ${first.o}, last ${lastC.c} (${(((lastC.c - first.o) / first.o) * 100).toFixed(2)}%), high ${hi}, low ${lo}. Latest: ${summary}. Source ${spec.source}. The chart is shown to the user.`,
+        spec as unknown as Record<string, unknown>,
+      );
+    } catch (e) { return fail(e); }
+  });
+
+  // ---------- Phoenix ----------
+  server.registerTool("perp_markets", {
+    title: "Phoenix perp markets",
+    description: "Solana perpetual futures on Phoenix: mark price, 24h change, volume, open interest, funding rate and max leverage. Covers crypto (SOL, BTC, ETH, HYPE...), memecoins (kBONK, kPEPE, FARTCOIN, PUMP...), stocks (NVDA, TSLA, SPY...) and commodities (GOLD, OIL). Filter by symbol or class, sort by volume, change or funding.",
+    inputSchema: z.object({
+      symbols: z.array(z.string()).optional().describe("e.g. ['SOL','BTC','BONK']"),
+      asset_class: z.enum(["crypto", "equities", "commodities", "fx"]).optional(),
+      sort: z.enum(["volume", "change", "funding", "open_interest"]).optional(),
+      limit: z.number().int().min(1).max(120).optional(),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async ({ symbols, asset_class, sort, limit }: { symbols?: string[]; asset_class?: string; sort?: string; limit?: number }) => {
+    try {
+      const { markets, source, asOf } = await perpMarkets();
+      let list = markets.filter((m) => m.status === "active");
+      if (symbols?.length) {
+        const found = await Promise.all(symbols.map((s) => findMarket(s)));
+        list = found.filter((m): m is NonNullable<typeof m> => Boolean(m));
+      }
+      if (asset_class) list = list.filter((m) => (asset_class === "fx" ? m.assetClass == null && m.symbol !== "SOL" : m.assetClass === asset_class));
+      const key = { volume: "volume24hUsd", change: "change24hPct", funding: "fundingAnnualPct", open_interest: "openInterestUsd" }[sort ?? "volume"] as keyof (typeof list)[0];
+      list = [...list].sort((a, b) => Math.abs(Number(b[key] ?? 0)) - Math.abs(Number(a[key] ?? 0))).slice(0, limit ?? 15);
+      const out = { markets: list.map(({ logo: _l, ...m }) => m), count: list.length, source, asOf };
+      return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_perp_order", {
+    title: "Prepare a Phoenix perp trade",
+    description: `Prepare a long or short on a Phoenix perpetual future, paid in USDC from the user's Warhol wallet. margin_usd is the USDC the user puts in; position size = margin_usd x leverage. Optional take profit / stop loss prices. Checks the user's limits and compares Phoenix's price with CoinGecko, then shows a confirm card. This does NOT place the trade: the user must press Confirm on the card within ${INTENT_TTL_SECONDS}s. Use only when the user asked for this trade.`,
+    inputSchema: z.object({
+      symbol: z.string().describe("Phoenix market, e.g. SOL, BTC, ETH, kBONK, NVDA"),
+      side: z.enum(["long", "short"]),
+      margin_usd: z.number().positive().max(100_000).describe("USDC to put in"),
+      leverage: z.number().min(1).max(50).default(1),
+      take_profit: z.number().positive().optional().describe("Take-profit trigger price in USD"),
+      stop_loss: z.number().positive().optional().describe("Stop-loss trigger price in USD"),
+    }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { symbol: string; side: "long" | "short"; margin_usd: number; leverage: number; take_profit?: number; stop_loss?: number }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await preparePerpOpen(userId, {
+        symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, takeProfit: a.take_profit ?? null, stopLoss: a.stop_loss ?? null,
+      }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_close_position", {
+    title: "Prepare closing a Phoenix position",
+    description: "Prepare closing the user's whole open Phoenix perp position in one market at market price; freed USDC returns to the wallet. Shows a confirm card; the user presses Confirm.",
+    inputSchema: z.object({ symbol: z.string() }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ symbol }: { symbol: string }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await preparePerpClose(userId, { symbol }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_withdraw", {
+    title: "Prepare a withdrawal",
+    description: "Prepare sending USDC or SOL out of the Warhol wallet to one of the user's saved addresses (saved by the user on the Warhol website; call get_limits to list them by id). Never accepts a raw address. Shows a confirm card; the user presses Confirm.",
+    inputSchema: z.object({
+      asset: z.enum(["USDC", "SOL"]),
+      amount: z.number().positive(),
+      address_id: z.string().describe("Id of a saved address from get_limits"),
+    }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { asset: "USDC" | "SOL"; amount: number; address_id: string }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareWithdraw(userId, { asset: a.asset, amount: a.amount, addressId: a.address_id }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_swap", {
+    title: "Prepare a Solana token swap",
+    description: `Buy or sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and every other Solana DEX. Use for "buy $5 of BONK", "sell all my WIF", "swap SOL to USDC". from/to take a ticker, name or mint. amount is in the 'from' token unless amount_in is "usd". Checks limits, price impact, token liquidity and CoinGecko's price, then shows a card the user confirms within ${INTENT_TTL_SECONDS}s. If the wallet is short, the card asks for the money instead.`,
+    inputSchema: z.object({
+      from: z.string().describe("Token to pay with: SOL, USDC, a ticker or a mint"),
+      to: z.string().describe("Token to receive: ticker, name or mint, e.g. BONK, WIF, JUP"),
+      amount: z.number().positive(),
+      amount_in: z.enum(["token", "usd"]).default("token"),
+      slippage_bps: z.number().int().min(10).max(300).optional(),
+    }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { from: string; to: string; amount: number; amount_in?: "token" | "usd"; slippage_bps?: number }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareSwap(userId, { from: a.from, to: a.to, amount: a.amount, amountIn: a.amount_in ?? "token", slippageBps: a.slippage_bps, purpose: "swap" }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  const lstNames = Object.entries(LSTS).map(([k, v]) => `${k} (${v.by})`).join(", ");
+  server.registerTool("prepare_stake", {
+    title: "Prepare staking SOL",
+    description: `Stake SOL by swapping it into a liquid staking token through Jupiter: ${lstNames}. The token earns staking yield in its price and can be sold back any time. Default JITOSOL. Shows a card the user confirms.`,
+    inputSchema: z.object({ sol_amount: z.number().positive(), lst: z.enum(Object.keys(LSTS) as [string, ...string[]]).default("JITOSOL") }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { sol_amount: number; lst?: string }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareSwap(userId, { from: "SOL", to: a.lst ?? "JITOSOL", amount: a.sol_amount, amountIn: "token", purpose: "stake" }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_unstake", {
+    title: "Prepare unstaking",
+    description: `Unstake by swapping a liquid staking token (${Object.keys(LSTS).join(", ")}) back to SOL through Jupiter, instantly. Shows a card the user confirms.`,
+    inputSchema: z.object({ lst: z.enum(Object.keys(LSTS) as [string, ...string[]]), amount: z.number().positive().describe("Amount of the staking token") }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { lst: string; amount: number }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareSwap(userId, { from: a.lst, to: "SOL", amount: a.amount, amountIn: "token", purpose: "unstake" }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_launch", {
+    title: "Prepare a pump.fun coin launch",
+    description: `Launch a new coin on pump.fun from the user's Warhol wallet, with an optional first buy (dev buy) in SOL. Use when the user wants to create, launch or deploy a token or memecoin. Needs a name (max 32 chars) and ticker (max 10). image_url should be a direct https link to an image; without one the Warhol banana is used. Costs about ${"0.03"} SOL plus the dev buy. Shows a card the user confirms; if the wallet is short, the card asks for the SOL.`,
+    inputSchema: z.object({
+      name: z.string().min(1).max(32),
+      ticker: z.string().min(1).max(10),
+      description: z.string().max(500).optional(),
+      image_url: z.string().url().optional(),
+      dev_buy_sol: z.number().min(0).max(50).default(0),
+      twitter: z.string().url().optional(),
+      telegram: z.string().url().optional(),
+      website: z.string().url().optional(),
+    }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { name: string; ticker: string; description?: string; image_url?: string; dev_buy_sol?: number; twitter?: string; telegram?: string; website?: string }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareLaunch(userId, {
+        name: a.name, symbol: a.ticker, description: a.description, imageUrl: a.image_url, devBuySol: a.dev_buy_sol ?? 0,
+        twitter: a.twitter, telegram: a.telegram, website: a.website,
+      }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("lending_rates", {
+    title: "Kamino lending rates",
+    description: "Live supply and borrow APYs on Kamino's main Solana lending market, for USDC, SOL, JitoSOL, PYUSD and the rest, plus what the user has supplied there. Use for 'where can I earn yield', 'best USDC rate'.",
+    inputSchema: z.object({ symbols: z.array(z.string()).optional() }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async (a: { symbols?: string[] }, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const acct = (await getAccount(userId))!;
+      let rates = await kaminoRates();
+      if (a.symbols?.length) { const w = a.symbols.map((x) => x.toUpperCase()); rates = rates.filter((r) => w.includes(r.symbol.toUpperCase())); }
+      const out = { reserves: rates.slice(0, 25).map(({ symbol, supplyApyPct, borrowApyPct, totalSupplyUsd }) => ({ symbol, supplyApyPct, borrowApyPct, totalSupplyUsd })), supplied: await kaminoPositions(acct.wallet).catch(() => []), source: KAMINO_SOURCE, asOf: new Date().toISOString() };
+      return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_lend", {
+    title: "Prepare lending on Kamino",
+    description: "Supply a token (USDC, SOL, JitoSOL...) to Kamino's main market to earn its supply APY, or withdraw it (withdraw: true, amount 'all' allowed). Shows a card the user confirms; if the wallet is short, the card asks for the money.",
+    inputSchema: z.object({ symbol: z.string(), amount: z.union([z.number().positive(), z.literal("all")]), withdraw: z.boolean().default(false) }),
+    annotations: { destructiveHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { symbol: string; amount: number | "all"; withdraw?: boolean }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      if (a.amount === "all" && !a.withdraw) throw new Error("Give an amount to supply.");
+      const { intent, confirmToken } = await prepareLend(userId, { symbol: a.symbol, amount: a.amount, withdraw: a.withdraw }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("intent_status", {
+    title: "Trade status",
+    description: "Status of a prepared Warhol trade or withdrawal by intent id: waiting for the user, blocked (and why), sending, done (with Solscan link) or failed.",
+    inputSchema: z.object({ intent_id: z.string() }),
+    annotations: { readOnlyHint: true },
+    _meta: uiMeta,
+  }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const it = await getIntent(userId, intent_id);
+      if (!it) return text(`No intent ${intent_id}.`);
+      return text(intentText(it), { view: "intent", intent: it });
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("get_limits", {
+    title: "Warhol limits",
+    description: "The user's Warhol safety limits (max per action, max per 24h, max leverage, paused or not), how much is used today, and their saved withdrawal addresses. Read only: the user changes these on the Warhol website.",
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true },
+  }, async (_a: unknown, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const acct = (await getAccount(userId))!;
+      const out = { limits: acct.limits, spentToday: await spentToday(userId), savedAddresses: await savedAddresses(userId), changeAt: `${env.publicUrl}/app` };
+      return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  // ---------- app-only: only the card can call these ----------
+  server.registerTool("confirm_intent", {
+    title: "Confirm (card button)",
+    description: "Called by the Confirm button on the Warhol card. Not for the model.",
+    inputSchema: z.object({ intent_id: z.string(), confirm_token: z.string() }),
+    _meta: appOnly,
+  }, async ({ intent_id, confirm_token }: { intent_id: string; confirm_token: string }, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      if (!confirm_token) return fail(new Error("Only the user can confirm, from the Warhol card."));
+      const it = await confirmIntent(userId, intent_id, { token: confirm_token });
+      return text(intentText(it), { view: "intent", intent: it });
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("recheck_intent", {
+    title: "Check again (card button)",
+    description: "Called by the Warhol card after the user sends money: re-runs the checks and, when funded, returns a Confirm card.",
+    inputSchema: z.object({ intent_id: z.string() }),
+    _meta: appOnly,
+  }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const { intent, confirmToken } = await recheckIntent(userId, intent_id);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("cancel_intent", {
+    title: "Cancel (card button)",
+    description: "Called by the Cancel button on the Warhol card.",
+    inputSchema: z.object({ intent_id: z.string() }),
+    _meta: appOnly,
+  }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const it = await rejectIntent(userId, intent_id);
+      return text(it ? intentText(it) : "Unknown intent", it ? { view: "intent", intent: it } : undefined);
+    } catch (e) { return fail(e); }
+  });
+}

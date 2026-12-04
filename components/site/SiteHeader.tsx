@@ -1,0 +1,62 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { liquidGlass } from "@/lib/liquid-glass";
+import { ThemeKey } from "@/components/ThemeKey";
+
+/** Monid's sticky bar, in liquid glass: it bends what scrolls under it. */
+export function SiteHeader({ signedIn, right, nav: navOverride }: { signedIn: boolean; right?: React.ReactNode; nav?: readonly (readonly [string, string])[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const path = usePathname();
+  useEffect(() => {
+    if (!ref.current) return;
+    const g = liquidGlass(ref.current, { scale: -64, chroma: 4, border: 0.22, mapBlur: 9, blur: 2, saturate: 1.6, radius: 0, fallbackBlur: 18 });
+    return () => g.destroy();
+  }, []);
+  const nav = navOverride ?? ([
+    ["Home", "/"],
+    ["Protocols", "/#protocols"],
+    ["How it works", "/#how"],
+    ["Safety", "/#safety"],
+    ["FAQ", "/#faq"],
+  ] as const);
+  return (
+    <div className="sticky top-0 z-50">
+      <div ref={ref} className="hdr">
+        <header className="mx-auto flex h-[72px] max-w-[1312px] items-center justify-between px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-1.5" aria-label="Warhol home">
+            <span className="h text-[26px] tracking-[-0.03em] text-[var(--s-y-ink)]">Warhol</span>
+            <img src="/brand/mark-light.svg" alt="" className="h-10 w-10 -my-1" />
+          </Link>
+          <nav className="hidden gap-1 md:flex" aria-label="Main">
+            {nav.map(([l, h], i) => (
+              <a key={h} href={h} className={`rounded-[8px] px-3.5 py-2 text-[15px] transition-colors hover:bg-[var(--s-bg-warm)] ${path === h ? "font-medium text-[var(--s-ink)]" : "text-[var(--s-muted)] hover:text-[var(--s-ink)]"}`}>
+                {l}
+              </a>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeKey className="!h-9 !w-9" />
+            {right ?? <Link href={signedIn ? "/app" : "/login"} className="lbtn lbtn-n">
+              {signedIn ? "Open wallet" : "Get started"}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </Link>}
+            <button className="grid h-10 w-10 place-items-center rounded-[8px] md:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
+            </button>
+          </div>
+        </header>
+      </div>
+      {open && (
+        <div className="border-b border-[var(--s-line)] bg-[var(--s-bg)] px-4 pb-3 md:hidden">
+          {nav.map(([l, h]) => (
+            <a key={h} href={h} onClick={() => setOpen(false)} className="block rounded-[8px] px-3 py-3 text-[16px] hover:bg-[var(--s-bg-warm)]">{l}</a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

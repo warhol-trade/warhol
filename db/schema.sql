@@ -1,0 +1,141 @@
+-- Warhol schema. Idempotent: safe to run again.
+
+create table if not exists users (
+  id            text primary key,                 -- usr_...
+  login_kind    text not null,                    -- 'solana' (wallet sign-in) | 'google' | 'apple'
+  login_id      text not null,                    -- the wallet address or provider subject
+  created_at    timestamptz not null default now(),
+  unique (login_kind, login_id)
+);
+
+-- One Warhol wallet per user. The secret key is encrypted with WALLET_MASTER_KEY.
+create table if not exists wallets (
+  user_id       text primary key references users(id) on delete cascade,
+  address       text not null unique,
+  secret_enc    text not null,                    -- base64(iv | tag | ciphertext)
+  signer        text not null default 'keystore', -- 'keystore' | 'privy'
+  phoenix_registered boolean not null default false,
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists limits (
+  user_id       text primary key references users(id) on delete cascade,
+  per_action_usd numeric not null default 200,
+  per_day_usd    numeric not null default 500,
+  max_leverage   numeric not null default 5,
+  paused         boolean not null default false,
+  updated_at     timestamptz not null default now()
+);
+
+-- Withdraw destinations. Only ever written from the signed-in website or the card, never from model text.
+create table if not exists saved_addresses (
+  id            text primary key,
+  user_id       text not null references users(id) on delete cascade,
+  label         text not null,
+  address       text not null,
+  created_at    timestamptz not null default now(),
+  unique (user_id, address)
+);
+
+create table if not exists intents (
+  id            text primary key,                 -- int_...
+  user_id       text not null references users(id) on delete cascade,
+  kind          text not null,                    -- 'perp_open' | 'perp_close' | 'withdraw'
+  params        jsonb not null,
+  quote         jsonb,
+  usd           numeric not null default 0,
+  status        text not null,                    -- needs_confirmation | blocked | signed | filling | done | failed | rejected | expired
+  reason        text,
+  confirm_hash  text,                             -- sha256 of the one-time confirm token
+  agent         text,
+  signature     text,
+  error         text,
+  created_at    timestamptz not null default now(),
+  expires_at    timestamptz not null,
+  updated_at    timestamptz not null default now()
+);
+create index if not exists intents_user_created on intents (user_id, created_at desc);
+
+-- OAuth 2.1 authorization server for the MCP connector.
+create table if not exists oauth_clients (
+  client_id     text primary key,
+  name          text,
+  redirect_uris jsonb not null,
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists oauth_codes (
+  code_hash     text primary key,
+  client_id     text not null,
+  user_id       text not null references users(id) on delete cascade,
+  redirect_uri  text not null,
+  code_challenge text not null,
+  scope         text,
+  resource      text,
+  expires_at    timestamptz not null,
+  used          boolean not null default false
+);
+
+create table if not exists oauth_refresh (
+  token_hash    text primary key,
+  client_id     text not null,
+  user_id       text not null references users(id) on delete cascade,
+  scope         text,
+  expires_at    timestamptz not null,
+  revoked       boolean not null default false,
+  created_at    timestamptz not null default now()
+);
+
+-- Which AI apps are connected, for the website's "Agents" list.
+create table if not exists agent_links (
+  user_id       text not null references users(id) on delete cascade,
+  client_id     text not null,
+  client_name   text,
+  last_used_at  timestamptz not null default now(),
+  primary key (user_id, client_id)
+);
+
+create table if not exists auth_nonces (
+  nonce         text primary key,
+  expires_at    timestamptz not null
+);
+
+-- Reusable Relay deposit addresses: any-chain money in, SOL out to the user's Warhol wallet.
+create table if not exists deposit_routes (
+  user_id       text not null references users(id) on delete cascade,
+  kind          text not null,                    -- 'evm'
+  address       text not null,
+  request_id    text,
+  created_at    timestamptz not null default now(),
+  primary key (user_id, kind)
+);
+
+-- Coins launched from Warhol. Metadata is served by Warhol at /api/token-meta/<id>.
+create table if not exists launches (
+  id            text primary key,
+  user_id       text not null references users(id) on delete cascade,
+  mint          text unique,
+  name          text not null,
+  symbol        text not null,
+  description   text,
+  image         text not null,
+  twitter       text,
+  telegram      text,
+  website       text,
+  signature     text,
+  created_at    timestamptz not null default now()
+);
+
+-- A readable name for the account (email for Privy logins).
+alter table users add column if not exists label text;
+
+-- Wallet value over time, for the Home chart. One row at most per user per hour.
+create table if not exists snapshots (
+  user_id   text not null references users(id) on delete cascade,
+  at        timestamptz not null default now(),
+  total_usd numeric not null,
+  primary key (user_id, at)
+);
+
+-- Which protocols the user lets their AI use (Apps page). Missing key = on.
+alter table limits add column if not exists apps jsonb not null default '{}'::jsonb;

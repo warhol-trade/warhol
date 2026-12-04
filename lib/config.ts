@@ -1,0 +1,51 @@
+/** Everything launch-sensitive in one place. */
+export const site = {
+  name: "Warhol",
+  tagline: "Give your AI a wallet",
+  description:
+    "Warhol gives Claude and ChatGPT a Solana wallet. Research any coin on any chain with CoinGecko, buy any Solana token through Jupiter, stake SOL, launch coins on pump.fun, trade Phoenix perps, and confirm every move yourself, right in the chat.",
+  url: process.env.NEXT_PUBLIC_SITE_URL || process.env.PUBLIC_URL || "http://localhost:4410",
+  /** Add real, maintained links here; empty ones are hidden. */
+  x: "",
+  support: "",
+} as const;
+
+export const links = {
+  phoenix: "https://phoenix.trade",
+  coingecko: "https://www.coingecko.com",
+  claudeConnectors: "https://claude.ai/settings/connectors",
+  chatgptApps: "https://chatgpt.com/#settings/Connectors",
+} as const;
+
+export const safety = {
+  perActionUsd: 200,
+  perDayUsd: 500,
+  maxLeverage: 5,
+  priceGuardPct: 1.5,
+  quoteSeconds: 120,
+} as const;
+
+export const features = {
+  googleLogin: false, // turns on with Privy
+  appleLogin: false,
+  predictionMarkets: false, // World, next
+} as const;
+
+/** The protocol wall on the site. "via" says how Warhol reaches it; soon = not wired yet. */
+export const protocols = [
+  { name: "Phoenix", what: "Perps and charts", via: "direct", logo: "/protocols/phoenix.png", href: "https://phoenix.trade", live: true },
+  { name: "Jupiter", what: "Swaps, any token", via: "direct", logo: "/protocols/jupiter.png", href: "https://jup.ag", live: true },
+  { name: "Raydium", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/raydium.png", href: "https://raydium.io", live: true },
+  { name: "Orca", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/orca.png", href: "https://orca.so", live: true },
+  { name: "Meteora", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/meteora.png", href: "https://meteora.ag", live: true },
+  { name: "Pump", what: "Launch and buy coins", via: "direct", logo: "/protocols/pump.png", href: "https://pump.fun", live: true },
+  { name: "Jito", what: "Stake as JitoSOL", via: "Jupiter", logo: "/protocols/jito.png", href: "https://jito.network", live: true },
+  { name: "Marinade", what: "Stake as mSOL", via: "Jupiter", logo: "/protocols/marinade.png", href: "https://marinade.finance", live: true },
+  { name: "Sanctum", what: "Stake as INF", via: "Jupiter", logo: "/protocols/sanctum.png", href: "https://sanctum.so", live: true },
+  { name: "BlazeStake", what: "Stake as bSOL", via: "Jupiter", logo: "/protocols/blazestake.png", href: "https://stake.solblaze.org", live: true },
+  { name: "Relay", what: "Deposit from any chain", via: "direct", logo: "/protocols/relay.png", href: "https://relay.link", live: true },
+  { name: "CoinGecko", what: "Research, every chain", via: "direct", logo: "/protocols/coingecko.png", href: "https://www.coingecko.com", live: true },
+  { name: "Kamino", what: "Lend for yield", via: "direct", logo: "/protocols/kamino.png", href: "https://kamino.finance", live: true },
+  { name: "Drift", what: "Perps and more", via: "next", logo: "/protocols/drift.png", href: "https://drift.trade", live: false },
+  { name: "World", what: "Prediction markets", via: "next", logo: "/protocols/world.png", href: "https://world.xyz", live: false },
+] as const;
