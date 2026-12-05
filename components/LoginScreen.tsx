@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import { PrivyProvider, useLoginWithEmail, useLoginWithOAuth, usePrivy } from "@privy-io/react-auth";
+import dynamic from "next/dynamic";
 
 /**
  * Sign in, as Ryan's demo designed it: the form on the left (Google, X, email, or a wallet),
@@ -19,51 +19,35 @@ type SignFeature = { signMessage: (...i: { account: WalletAccount; message: Uint
 const solanaWallets = (all: readonly Wallet[]) =>
   all.filter((w) => w.chains.some((c) => c.startsWith("solana:")) && "standard:connect" in w.features && "solana:signMessage" in w.features);
 
-type Step = "home" | "email" | "code" | "wallets" | "sign" | "wait" | "setup";
-type Handlers = { google?: () => Promise<void>; twitter?: () => Promise<void>; sendCode?: (e: string) => Promise<void>; verify?: (c: string) => Promise<void> };
+export type Step = "home" | "email" | "code" | "wallets" | "sign" | "wait" | "setup";
+export type Handlers = { google?: () => Promise<void>; twitter?: () => Promise<void>; sendCode?: (e: string) => Promise<void>; verify?: (c: string) => Promise<void> };
+
+// Privy (Google, X, email) is a large library: the page draws first and Privy loads right after,
+// in the background. A tap before it is ready waits for it and then continues.
+const PrivyBridge = dynamic(() => import("./login/PrivyBridge").then((m) => m.PrivyBridge), { ssr: false });
 
 export function LoginScreen({ next = "/app", title, privy }: { next?: string; title?: string; privy?: PrivyFlags }) {
-  if (privy?.enabled && privy.appId) {
-    return (
-      <PrivyProvider appId={privy.appId} config={{ appearance: { theme: "light", accentColor: "#ffc800" }, embeddedWallets: { ethereum: { createOnLogin: "off" }, solana: { createOnLogin: "off" } } }}>
-        <WithPrivy next={next} title={title} flags={privy} />
-      </PrivyProvider>
-    );
-  }
-  return <Login next={next} title={title} handlers={{}} />;
-}
-
-function WithPrivy({ next, title, flags }: { next: string; title?: string; flags: PrivyFlags }) {
-  const { getAccessToken } = usePrivy();
   const ctl = useRef<{ setStep: (s: Step) => void; setErr: (m: string | null) => void } | null>(null);
-  const finish = async () => {
-    try {
-      ctl.current?.setStep("setup");
-      const token = await getAccessToken();
-      if (!token) throw new Error("Sign-in did not finish. Try again.");
-      const r = await fetch("/api/auth/privy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
-      const b = await r.json();
-      if (!r.ok) throw new Error(b.error ?? "Sign-in failed.");
-      window.location.assign(next);
-    } catch (e) {
-      ctl.current?.setErr((e as Error).message);
-      ctl.current?.setStep("home");
-    }
-  };
-  const fail = (e: unknown) => {
-    const m = String((e as Error)?.message ?? e);
-    ctl.current?.setErr(/cancel|closed|denied/i.test(m) ? "Sign-in cancelled. Nothing happened." : m);
-    ctl.current?.setStep("home");
-  };
-  const oauth = useLoginWithOAuth({ onComplete: finish, onError: fail });
-  const mail = useLoginWithEmail({ onComplete: finish, onError: fail });
-  const handlers: Handlers = {
-    google: flags.google ? () => oauth.initOAuth({ provider: "google" }) : undefined,
-    twitter: flags.twitter ? () => oauth.initOAuth({ provider: "twitter" }) : undefined,
-    sendCode: flags.email ? (email) => mail.sendCode({ email }) : undefined,
-    verify: flags.email ? (code) => mail.loginWithCode({ code }) : undefined,
-  };
-  return <Login next={next} title={title} handlers={handlers} ctl={ctl} />;
+  const ready = useMemo(() => {
+    let resolve!: (h: Handlers) => void;
+    const promise = new Promise<Handlers>((r) => { resolve = r; });
+    return { promise, resolve };
+  }, []);
+  const on = Boolean(privy?.enabled && privy.appId);
+  const handlers: Handlers = on
+    ? {
+        google: privy!.google ? async () => (await ready.promise).google?.() : undefined,
+        twitter: privy!.twitter ? async () => (await ready.promise).twitter?.() : undefined,
+        sendCode: privy!.email ? async (e: string) => (await ready.promise).sendCode?.(e) : undefined,
+        verify: privy!.email ? async (c: string) => (await ready.promise).verify?.(c) : undefined,
+      }
+    : {};
+  return (
+    <>
+      {on && <PrivyBridge appId={privy!.appId} flags={privy!} next={next} ctl={ctl} onReady={ready.resolve} />}
+      <Login next={next} title={title} handlers={handlers} ctl={ctl} />
+    </>
+  );
 }
 
 function Login({ next, title, handlers, ctl }: { next: string; title?: string; handlers: Handlers; ctl?: React.MutableRefObject<{ setStep: (s: Step) => void; setErr: (m: string | null) => void } | null> }) {
@@ -265,7 +249,7 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
         </div>
       </div>
       <div className="lg-art">
-        <video ref={video} src="/login-art.mp4" poster="/login-art.jpg" muted loop playsInline autoPlay />
+        <video ref={video} src="/login-art.mp4" poster="/login-art.jpg" muted loop playsInline autoPlay preload="none" />
         <button
           className="lg-vp"
           aria-label={paused ? "Play" : "Pause"}
