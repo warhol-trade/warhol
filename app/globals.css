@@ -1272,3 +1272,8 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .sc-dk { display: none; }
 .dark .sc-lt { display: none; }
 .dark .sc-dk { display: block; }
+/* header button: rounder, no border or shadow */
+.btn3d, .btn3d:hover, .btn3d:active { border-radius: 999px; box-shadow: none; border: 0; }
+.btn3d { padding: 0 18px; }
+.btn3d:hover { transform: none; filter: brightness(1.04); }
+.btn3d:active { transform: scale(.97); }
