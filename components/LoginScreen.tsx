@@ -159,7 +159,12 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
             <span>Solflare</span>
             <em className="lg-pref">Preferred</em>
           </button>
-          <Btn primary={!handlers.google && !handlers.twitter && !handlers.sendCode} icon={<img src="/3d/wallet.png" alt="" className="h-[22px] w-[22px]" />} onClick={() => { setErr(null); setStep("wallets"); }}>Other wallets</Btn>
+          <button className={`lg-btn lg-ow ${!handlers.google && !handlers.twitter && !handlers.sendCode ? "lg-pri" : ""}`} onClick={() => { setErr(null); setStep("wallets"); }}>
+            <span className="lg-wstack" aria-hidden>
+              {["phantom.svg", "backpack.png", "okx.svg", "bitget.png", "coinbase.svg"].map((f) => <i key={f}><img src={`/wallets/${f}`} alt="" /></i>)}
+            </span>
+            <span>Other wallets</span>
+          </button>
         </div>
       </>
     );
