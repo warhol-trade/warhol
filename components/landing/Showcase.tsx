@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 
 /** One wallet, every move: a list on the left, the real in-chat card on the right (Hermit-style). */
 const ITEMS = [
-  { key: "perps", title: "Perps", line: "Long or short 100+ markets.", body: "SOL, BTC, memecoins, stocks and gold on Phoenix, with leverage, take-profit and stop-loss. Limits and a CoinGecko price check run before you see the card.", img: "/showcase/perps.png", live: true },
-  { key: "swap", title: "Swap", line: "Any Solana token, best route.", body: "Buy or sell anything through Jupiter, routed across Raydium, Orca, Meteora and Pump. The card shows price impact and the least you will get.", img: "/showcase/swap.png", live: true },
-  { key: "defi", title: "Earn", line: "Lend and stake in one line.", body: "Kamino lending rates live in the chat, and SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Withdraw any time.", img: "/showcase/defi.png", live: true },
-  { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun with an optional first buy.", img: "/showcase/build.png", live: true },
+  { key: "perps", title: "Perps", line: "Long or short 100+ markets.", body: "SOL, BTC, memecoins, stocks and gold on Phoenix, with leverage, take-profit and stop-loss. Limits and a CoinGecko price check run before you see the card.", img: "/showcase/perps.jpg", live: true },
+  { key: "swap", title: "Swap", line: "Any Solana token, best route.", body: "Buy or sell anything through Jupiter, routed across Raydium, Orca, Meteora and Pump. The card shows price impact and the least you will get.", img: "/showcase/swap.jpg", live: true },
+  { key: "defi", title: "Earn", line: "Lend and stake in one line.", body: "Kamino lending rates live in the chat, and SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Withdraw any time.", img: "/showcase/defi.jpg", live: true },
+  { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun with an optional first buy.", img: "/showcase/build.jpg", live: true },
   { key: "pm", title: "Prediction markets", line: "Bet on what happens next.", body: "Odds and positions on World's Solana prediction markets, confirmed the same way.", img: null, live: false },
   { key: "dca", title: "DCA", line: "Buy a little, every day.", body: "Standing orders your AI sets up and you approve once, inside your limits.", img: null, live: false },
 ];
