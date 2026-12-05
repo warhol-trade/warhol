@@ -154,7 +154,12 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
           {handlers.twitter && <Btn primary={!handlers.google} icon={<XIcon />} onClick={() => oauth("twitter")}>Continue with X</Btn>}
           {handlers.sendCode && <Btn icon={<MailIcon />} onClick={() => { setErr(null); setStep("email"); }}>Continue with email</Btn>}
           {(handlers.google || handlers.twitter || handlers.sendCode) && <div className="lg-or">or</div>}
-          <Btn primary={!handlers.google && !handlers.twitter && !handlers.sendCode} icon={<WalletIcon />} onClick={() => { setErr(null); setStep("wallets"); }}>Connect a wallet</Btn>
+          <button className="lg-btn lg-sf" onClick={() => { setErr(null); const sf = wallets.find((w) => /solflare/i.test(w.name)); if (sf) void pickWallet(sf); else if (/android|iphone|ipad/i.test(navigator.userAgent) && deepLinks) window.location.href = deepLinks.solflare; else window.open("https://solflare.com/download", "_blank", "noopener"); }}>
+            <i className="lg-ic"><img src="/wallets/solflare.png" alt="" className="h-5 w-5 rounded-[5px]" /></i>
+            <span>Solflare</span>
+            <em className="lg-pref">Preferred</em>
+          </button>
+          <Btn primary={!handlers.google && !handlers.twitter && !handlers.sendCode} icon={<img src="/3d/wallet.png" alt="" className="h-[22px] w-[22px]" />} onClick={() => { setErr(null); setStep("wallets"); }}>Other wallets</Btn>
         </div>
       </>
     );
@@ -188,12 +193,12 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
     body = (
       <>
         {back}
-        <div className="lg-big"><WalletIcon size={28} /></div>
+        <div className="lg-big"><img src="/3d/wallet.png" alt="" className="h-9 w-9" /></div>
         <h1 className="lg-h">Connect a wallet</h1>
         <p className="lg-mute">{wallets.length ? "Pick a Solana wallet." : "No Solana wallet in this browser."}</p>
         <div className="lg-stack">
           {[...wallets].sort((a, b) => Number(/solflare/i.test(b.name)) - Number(/solflare/i.test(a.name))).map((w) => (
-            <Btn key={w.name} icon={<img src={w.icon} alt="" className="h-5 w-5 rounded-[5px]" />} onClick={() => pickWallet(w)}>{w.name}</Btn>
+            <Btn key={w.name} icon={<img src={w.icon} alt="" className="h-5 w-5 rounded-[5px]" />} onClick={() => pickWallet(w)}>{w.name}{/solflare/i.test(w.name) && <em className="lg-pref">Preferred</em>}</Btn>
           ))}
           {wallets.length > 0 && !wallets.some((w) => /solflare/i.test(w.name)) && deepLinks && (
             <a className="lg-btn" href="https://solflare.com/download" target="_blank" rel="noreferrer"><img src="/wallets/solflare.png" alt="" className="h-5 w-5 rounded-[5px]" /><span>Get Solflare</span></a>

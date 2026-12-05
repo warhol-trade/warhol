@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { site } from "@/lib/config";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { liquidGlass } from "@/lib/liquid-glass";
@@ -39,8 +40,13 @@ export function SiteHeader({ signedIn, right, nav: navOverride }: { signedIn: bo
             ))}
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
+            {site.x && (
+              <a href={site.x} target="_blank" rel="noreferrer" aria-label="Warhol on X" className="hidden h-9 w-9 place-items-center rounded-[8px] text-[var(--s-muted)] transition-colors hover:text-[var(--s-ink)] md:grid">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.9-6.4L6.3 22H3.2l7.3-8.3L1 2h6.3l4.4 5.9zm-1.1 18.2h1.7L6.3 3.7H4.5z" /></svg>
+              </a>
+            )}
             <ThemeKey className="!h-9 !w-9" />
-            {right ?? <Link href={signedIn ? "/app" : "/login"} className="lbtn lbtn-n">
+            {right ?? <Link href={signedIn ? "/app" : "/login"} className="lbtn btn3d">
               {signedIn ? "Open wallet" : "Get started"}
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </Link>}

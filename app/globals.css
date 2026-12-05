@@ -1229,3 +1229,46 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .site .glass.glass-clear.lg-fallback { background: rgb(255 255 255 / .72); backdrop-filter: blur(14px); }
 .dark .site .glass.glass-clear.lg-fallback { background: rgb(20 20 22 / .7); }
 
+.vr-logo.vr-tile { object-fit: cover; border-radius: .18em; box-shadow: 0 0 0 1px rgb(0 0 0 / .06); }
+
+/* live pill, Monid-style: a yellow dot opens into a pill, then the text appears */
+.live-pill { display: inline-flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px 0 12px; border-radius: 99px; border: 1px solid var(--s-line); background: var(--s-bg); box-shadow: 0 1px 2px rgb(0 0 0 / .05); font-size: 11.5px; letter-spacing: .14em; color: var(--s-muted); animation: pillOpen .9s cubic-bezier(.2,.8,.2,1) .15s both; overflow: hidden; }
+.live-pill i { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 3px rgb(18 183 106 / .18); flex: none; animation: livePulse 2.2s ease-in-out 1.2s infinite; }
+.live-pill span { white-space: nowrap; animation: pillText .5s ease-out .75s both; }
+@keyframes pillOpen { 0% { clip-path: inset(0 calc(100% - 32px) 0 0 round 99px); background: var(--s-y); border-color: var(--s-y); } 45% { background: var(--s-y); border-color: var(--s-y); } 100% { clip-path: inset(0 0 0 0 round 99px); } }
+@keyframes pillText { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@keyframes livePulse { 0%, 100% { box-shadow: 0 0 0 3px rgb(18 183 106 / .18); } 50% { box-shadow: 0 0 0 6px rgb(18 183 106 / .06); } }
+
+/* chunky 3D yellow button */
+.btn3d { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border-radius: 12px; font-weight: 650; font-size: 15px; color: #1e1e1e; background: linear-gradient(180deg, #ffe066 0%, #ffcc00 55%, #f5b400 100%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), inset 0 -2px 0 rgb(170 110 0 / .25), 0 3px 0 #c98f00, 0 8px 18px -6px rgb(201 143 0 / .7); transition: transform .12s ease-out, box-shadow .12s ease-out; }
+.btn3d:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), inset 0 -2px 0 rgb(170 110 0 / .25), 0 4px 0 #c98f00, 0 12px 22px -6px rgb(201 143 0 / .75); }
+.btn3d:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .6), 0 1px 0 #c98f00, 0 4px 10px -4px rgb(201 143 0 / .6); }
+
+/* sign-in: Solflare preferred */
+.lg-sf { position: relative; }
+.lg-pref { margin-left: auto; font-style: normal; font: 600 10.5px/16px var(--font-inter), sans-serif; padding: 0 7px; border-radius: 99px; background: #ffe680; color: #6b4e00; }
+.lg-btn .lg-pref { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
+
+/* showcase: coming-soon items are not pressable */
+.sc-list button.sc-off { cursor: default; opacity: .6; }
+
+/* phones: Monid-like sizing */
+@media (max-width: 640px) {
+  .site h1.h { font-size: 36px; line-height: 1.02; letter-spacing: -.035em; }
+  .site h2.h { font-size: 30px !important; line-height: 1.08; }
+  .hero-sub { font-size: 14.5px; margin-top: 16px; }
+  .hero-give { font-size: 16px; margin-top: 30px; }
+  .al-i { width: 24px; height: 24px; } .al-i img { width: 14px; height: 14px; }
+  .cb-btn { height: 38px; font-size: 13.5px; padding: 0 14px 0 9px; } .cb-btn img { width: 19px; height: 19px; }
+  .live-pill { height: 28px; font-size: 10px; letter-spacing: .1em; padding: 0 11px 0 10px; }
+  .how-t { font-size: 18px; } .how-l { font-size: 14px; }
+  .sc-t { font-size: 17px; } .sc-list li.on .sc-t { font-size: 20px; } .sc-body p { font-size: 14px; }
+  .btn3d { height: 36px; font-size: 14px; padding: 0 13px; }
+}
+/* showcase: no box behind the shots; the shot itself is the window */
+.sc { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); }
+.sc-stage { background: none; border: 0; padding: 0; min-height: 0; }
+.sc-shot img { width: 100%; border-radius: 16px; background: transparent; box-shadow: 0 2px 6px rgb(0 0 0 / .06), 0 40px 80px -40px rgb(0 0 0 / .45); }
+.sc-dk { display: none; }
+.dark .sc-lt { display: none; }
+.dark .sc-dk { display: block; }

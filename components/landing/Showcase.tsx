@@ -4,20 +4,32 @@ import { useEffect, useState } from "react";
 
 /** One wallet, every move: a list on the left, the real in-chat card on the right (Hermit-style). */
 const ITEMS = [
-  { key: "perps", title: "Perps", line: "Long or short 100+ markets.", body: "SOL, BTC, memecoins, stocks and gold on Phoenix, with leverage, take-profit and stop-loss. Limits and a CoinGecko price check run before you see the card.", img: "/showcase/perps.jpg", live: true },
-  { key: "swap", title: "Swap", line: "Any Solana token, best route.", body: "Buy or sell anything through Jupiter, routed across Raydium, Orca, Meteora and Pump. The card shows price impact and the least you will get.", img: "/showcase/swap.jpg", live: true },
-  { key: "defi", title: "Earn", line: "Lend and stake in one line.", body: "Kamino lending rates live in the chat, and SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Withdraw any time.", img: "/showcase/defi.jpg", live: true },
-  { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun with an optional first buy.", img: "/showcase/build.jpg", live: true },
+  { key: "perps", title: "Perps", line: "Long or short 100+ markets.", body: "SOL, BTC, memecoins, stocks and gold on Phoenix, with leverage, take-profit and stop-loss. Limits and a CoinGecko price check run before you see the card.", img: "perps", live: true },
+  { key: "swap", title: "Swap", line: "Any Solana token, best route.", body: "Buy or sell anything through Jupiter, routed across Raydium, Orca, Meteora and Pump. The card shows price impact and the least you will get.", img: "swap", live: true },
+  { key: "defi", title: "Earn", line: "Lend and stake in one line.", body: "Kamino lending rates live in the chat, and SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Withdraw any time.", img: "defi", live: true },
+  { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun with an optional first buy.", img: "build", live: true },
+  { key: "dash", title: "Your dashboard", line: "Every move, one place.", body: "Balance, allocation, open positions, today's budget and every move your AI made, live at warhol.trade/app. Shown with sample data.", img: "dashboard", live: true },
   { key: "pm", title: "Prediction markets", line: "Bet on what happens next.", body: "Odds and positions on World's Solana prediction markets, confirmed the same way.", img: null, live: false },
   { key: "dca", title: "DCA", line: "Buy a little, every day.", body: "Standing orders your AI sets up and you approve once, inside your limits.", img: null, live: false },
 ];
+
+/** The right shot for the site's theme: light and dark versions, swapped by CSS. */
+function Shot({ img, title }: { img: string; title: string }) {
+  return (
+    <>
+      <img className="sc-lt" src={`/showcase/${img}-light.webp`} alt={`${title} in Claude`} />
+      <img className="sc-dk" src={`/showcase/${img}-dark.webp`} alt={`${title} in Claude`} />
+    </>
+  );
+}
 
 export function Showcase() {
   const [i, setI] = useState(0);
   const [hold, setHold] = useState(false);
   useEffect(() => {
     if (hold || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => setI((v) => (v + 1) % ITEMS.length), 5200);
+    const live = ITEMS.map((x, k) => (x.live ? k : -1)).filter((k) => k >= 0);
+    const t = setInterval(() => setI((v) => live[(live.indexOf(v) + 1) % live.length]), 5200);
     return () => clearInterval(t);
   }, [hold]);
   const cur = ITEMS[i];
@@ -26,7 +38,7 @@ export function Showcase() {
       <ul className="sc-list">
         {ITEMS.map((it, k) => (
           <li key={it.key} className={k === i ? "on" : ""}>
-            <button onClick={() => { setI(k); setHold(true); }} aria-expanded={k === i}>
+            <button onClick={() => { if (it.live) { setI(k); setHold(true); } }} aria-expanded={k === i} disabled={!it.live} className={it.live ? "" : "sc-off"}>
               <span className="sc-t">{it.title}{!it.live && <em>Soon</em>}</span>
               {k === i && <i className="sc-bar" key={`${k}-${hold}`} style={{ animationPlayState: hold ? "paused" : "running" }} />}
             </button>
@@ -34,14 +46,14 @@ export function Showcase() {
               <div className="sc-body">
                 <b>{it.line}</b>
                 <p>{it.body}</p>
-                <div className="sc-shot sc-mobile">{it.img ? <img src={it.img} alt={`${it.title} card in the chat`} /> : <Soon title={it.title} />}</div>
+                <div className="sc-shot sc-mobile">{it.img ? <Shot img={it.img} title={it.title} /> : <Soon title={it.title} />}</div>
               </div>
             )}
           </li>
         ))}
       </ul>
       <div className="sc-stage">
-        <div className="sc-shot" key={cur.key}>{cur.img ? <img src={cur.img} alt={`${cur.title} card in the chat`} /> : <Soon title={cur.title} />}</div>
+        <div className="sc-shot" key={cur.key}>{cur.img ? <Shot img={cur.img} title={cur.title} /> : <Soon title={cur.title} />}</div>
       </div>
     </div>
   );

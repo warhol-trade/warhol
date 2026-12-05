@@ -40,13 +40,17 @@ export default async function Home() {
           <BinaryBanana side="right" />
         </div>
         <div className="relative mx-auto max-w-[1100px]">
-          <h1 className="h mx-auto text-[clamp(42px,6.5vw,90px)]">
+          <span className="live-pill" aria-label="Live: 19 tools on Solana">
+            <i />
+            <span className="mono">LIVE · 19 TOOLS · SOLANA</span>
+          </span>
+          <h1 className="h mx-auto mt-6 text-[clamp(34px,6.5vw,90px)]">
             Give your AI <span className="text-[var(--s-y-ink)]">a wallet</span>
             <br />
             it can trade on <VenueRotator />
           </h1>
           <p className="hero-sub">
-            Bring the 1.5B monthly users of Claude, ChatGPT, Perplexity and Cursor to agentic payments, powered by Solana.
+            Bring the 1.5B monthly users of Claude, ChatGPT, Perplexity and Grok Build to agentic payments, powered by Solana.
           </p>
 
           <p className="hero-give">
@@ -146,7 +150,7 @@ export default async function Home() {
       {/* ---------- connect ---------- */}
       <section className="mx-auto max-w-[1240px] px-4 py-[72px] sm:px-6 sm:py-[100px]">
         <h2 className="h text-[clamp(40px,6vw,80px)]">Three ways to connect.</h2>
-        <p className="mt-4 text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Same wallet, same limits, whichever AI you use. Gemini, Grok, Perplexity and Cursor take the same address.</p>
+        <p className="mt-4 text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Same wallet, same limits, whichever AI you use. Gemini, Grok Build and Perplexity take the same address.</p>
         <div className="mt-10 grid gap-3 md:grid-cols-3">
           <Way logo="/ai/claude-color.svg" title="Claude" body="Opens Claude with Warhol filled in. Press Add, sign in." href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Warhol&connectorUrl=${encodeURIComponent(connector)}`} />
           <Way logo="/ai/chatgpt.svg" title="ChatGPT" body="Plugins, + , Add custom MCP server, paste the URL." href="https://chatgpt.com/plugins" />

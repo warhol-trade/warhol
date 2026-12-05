@@ -6,7 +6,7 @@ export const site = {
     "Warhol gives Claude and ChatGPT a Solana wallet. Research any coin on any chain with CoinGecko, buy any Solana token through Jupiter, stake SOL, launch coins on pump.fun, trade Phoenix perps, and confirm every move yourself, right in the chat.",
   url: process.env.NEXT_PUBLIC_SITE_URL || process.env.PUBLIC_URL || "http://localhost:4410",
   /** Add real, maintained links here; empty ones are hidden. */
-  x: "",
+  x: "https://x.com/WarholTrade",
   support: "",
 } as const;
 

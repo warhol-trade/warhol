@@ -580,7 +580,7 @@ function Bars({ days }: { days: { day: string; usd: number }[] }) {
   );
 }
 
-const AI_LOGOS: [RegExp, string][] = [[/claude/i, "claude"], [/chatgpt|openai|gpt/i, "chatgpt"], [/gemini/i, "gemini"], [/cursor/i, "cursor"], [/perplexity/i, "perplexity"]];
+const AI_LOGOS: [RegExp, string][] = [[/claude/i, "claude"], [/chatgpt|openai|gpt/i, "chatgpt"], [/gemini/i, "gemini"], [/cursor|grok/i, "grok"], [/perplexity/i, "perplexity"]];
 function aiLogo(name: string) {
   return AI_LOGOS.find(([r]) => r.test(name))?.[1] ?? null;
 }

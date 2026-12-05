@@ -4,7 +4,7 @@ export function usd(n: number | null | undefined, opts: { compact?: boolean } = 
   if (n < 0) return "-" + usd(-n, opts);
   const a = Math.abs(n);
   if (opts.compact && a >= 1000) return "$" + compact(n);
-  if (a >= 1000) return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (a >= 1000) return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (a >= 1) return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (a === 0) return "$0.00";
   return "$" + n.toPrecision(4);

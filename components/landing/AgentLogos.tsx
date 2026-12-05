@@ -7,9 +7,8 @@ const AGENTS = [
   { name: "Claude", logo: "/ai/claude-color.svg" },
   { name: "ChatGPT", logo: "/ai/chatgpt.svg" },
   { name: "Gemini", logo: "/ai/gemini-color.svg" },
-  { name: "Grok", logo: "/ai/grok.svg" },
+  { name: "Grok Build", logo: "/ai/grok.svg" },
   { name: "Perplexity", logo: "/ai/perplexity-color.svg" },
-  { name: "Cursor", logo: "/ai/cursor.svg" },
 ];
 
 export function AgentLogos() {
