@@ -14,7 +14,6 @@ export function Cli({ cmd, prefix = "$", light = false }: { cmd: string; prefix?
           try {
             await navigator.clipboard.writeText(cmd);
             setOk(true);
-            window.dispatchEvent(new CustomEvent("warhol:copied", { detail: cmd }));
             setTimeout(() => setOk(false), 1500);
           } catch {}
         }}

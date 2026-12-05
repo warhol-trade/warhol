@@ -1278,3 +1278,12 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .btn3d:hover { transform: none; filter: brightness(1.04); }
 .btn3d:active { transform: scale(.97); }
 .site .lbtn.btn3d, .site .lbtn.btn3d:hover, .site .lbtn.btn3d:active, .lbtn.btn3d { border-radius: 999px !important; box-shadow: none !important; border: 0 !important; }
+/* phones: the connector address fits on one line */
+@media (max-width: 640px) {
+  .site .mono.flex.items-center.gap-4 { gap: 10px; padding-left: 14px; font-size: 12.5px; }
+}
+@media (max-width: 380px) {
+  .site .mono.flex.items-center.gap-4 { font-size: 11.5px; }
+}
+/* phones: the rotating venue always gets its own line */
+@media (max-width: 640px) { .vr { display: flex; justify-content: center; width: 100%; } }

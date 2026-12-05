@@ -23,7 +23,6 @@ export function AgentLogos() {
       {AGENTS.map((a, k) => (
         <span key={a.name} className={`al-i ${k === i ? "on" : ""}`} title={a.name}>
           <img src={a.logo} alt="" />
-          <em>{a.name}</em>
         </span>
       ))}
     </span>
