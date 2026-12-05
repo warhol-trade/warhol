@@ -57,7 +57,6 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   let back = "";
   try { back = new URL(redirectUri).host; } catch {}
   const L = acct?.limits;
-  const appsOn = L ? Object.values(L.apps).filter(Boolean).length : 0;
 
   const can: [GlyphName, string, string][] = [
     ["wallet", "See your wallet", "Balances, positions, limits and activity"],
@@ -116,7 +115,6 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
               <div><span>Per trade</span><b className="num">{usd(L.perActionUsd)}</b></div>
               <div><span>Per day</span><b className="num">{usd(L.perDayUsd)}</b></div>
               <div><span>Leverage</span><b className="num">{L.maxLeverage}x max</b></div>
-              <div><span>Apps</span><b className="num">{appsOn} on</b></div>
             </div>
           )}
 

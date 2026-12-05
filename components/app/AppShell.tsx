@@ -10,6 +10,7 @@ import { PrivyProvider, useAddFunds } from "@privy-io/react-auth";
 import type { PrivyLogin } from "@/lib/privy";
 import { Glyph } from "./Glyph";
 import { BalanceChart } from "./BalanceChart";
+import { ConnectButtons } from "@/components/site/ConnectButtons";
 
 /**
  * The Warhol app, laid out as Ryan's demo: a sidebar of seven sections, the cash card and
@@ -118,7 +119,7 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
             <span className="ap-me-t"><b className="ap-trunc">{s.me.name}</b><small>{s.me.via}</small></span>
             <Glyph name="dots" size={16} />
           </button>
-          {menu === "side" && <AccountMenu s={s} where="side" toast={toast} />}
+          {menu === "side" && <AccountMenu s={s} where="side" toast={toast} refresh={refresh} />}
         </div>
       </aside>
 
@@ -134,7 +135,7 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
               <span className="ap-me-n ap-trunc">{s.me.name}</span>
               <span className="ap-role">Owner</span>
             </button>
-            {menu === "top" && <AccountMenu s={s} where="top" toast={toast} />}
+            {menu === "top" && <AccountMenu s={s} where="top" toast={toast} refresh={refresh} />}
           </div>
         </header>
         <main className="ap-main">
@@ -158,8 +159,18 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
 }
 
 /* ---------------------------------------------------------- Account menu */
-function AccountMenu({ s, where, toast }: { s: AppState; where: "top" | "side"; toast: (t: string, bad?: boolean) => void }) {
+const POP = Array.from({ length: 12 }, (_, i) => `/avatars/pop/${String(i + 1).padStart(2, "0")}.png`);
+
+function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" | "side"; toast: (t: string, bad?: boolean) => void; refresh: () => Promise<void> }) {
   const [dark, setDark] = useState(false);
+  const [pick, setPick] = useState(false);
+  const choose = async (avatar: string) => {
+    const r = await fetch("/api/app/profile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ avatar }) });
+    if (!r.ok) return toast("Could not save your picture", true);
+    toast("Picture updated.");
+    setPick(false);
+    void refresh();
+  };
   useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
   const theme = (next: boolean) => {
     setDark(next);
@@ -169,12 +180,25 @@ function AccountMenu({ s, where, toast }: { s: AppState; where: "top" | "side"; 
   return (
     <div className={`ap-menu ${where}`} role="menu">
       <div className="ap-menu-h">
-        <img className="ap-av lg" src={s.me.avatar} alt="" />
+        <button className="ap-av-edit" onClick={() => setPick((v) => !v)} aria-label="Change picture" title="Change picture">
+          <img className="ap-av lg" src={s.me.avatar} alt="" />
+          <span><Glyph name="pen" size={11} /></span>
+        </button>
         <span className="ap-me-t">
           <b className="ap-trunc">{s.me.name}</b>
           <small className="ap-trunc">{s.login.includes("@") ? s.login : `Signed in with ${s.me.via}`}</small>
         </span>
       </div>
+      {pick && (
+        <div className="ap-pick">
+          <span className="ap-pick-t">Pick a picture</span>
+          <div className="ap-pick-g">
+            {POP.map((a) => (
+              <button key={a} className={s.me.avatar === a ? "on" : ""} onClick={() => choose(a)} aria-label="Use this picture"><img src={a} alt="" /></button>
+            ))}
+          </div>
+        </div>
+      )}
       <button
         className="ap-menu-w"
         role="menuitem"
@@ -779,9 +803,9 @@ function CopyRow({ value }: { value: string }) {
 
 /* ---------------------------------------------------------------- Agents */
 const HOW: Record<string, string[]> = {
-  Claude: ["Open Claude, then Settings, then Connectors.", "Add a custom connector and paste the address above.", "Sign in to Warhol when asked, and allow it."],
-  ChatGPT: ["Open ChatGPT, then Settings, then Apps, and turn on developer mode.", "Create an app and paste the address above.", "Sign in to Warhol when asked, and allow it."],
-  "Claude Code": ["In Claude Code, run /plugin marketplace add warhol-trade/warhol, then /plugin install warhol@warhol. Or run the command below.", "Then run /mcp, pick warhol and sign in.", "Claude Code shows no cards, so confirm trades under Approvals."],
+  Claude: ["Press Add to Claude above: Claude opens with Warhol filled in.", "Press Add, then sign in to Warhol and allow it.", "Ask anything, like \"what's trending?\"."],
+  ChatGPT: ["Press Add to ChatGPT above: the address is copied and Plugins opens.", "Press +, Add custom MCP server, paste the address, pick OAuth, then Create as a plugin.", "Type @Warhol in a chat and sign in. Needs ChatGPT Business, Enterprise or Edu for trading."],
+  "Claude Code": ["Run /plugin marketplace add warhol-trade/warhol, then /plugin install warhol@warhol. Or run the command below.", "Then run /mcp, pick warhol and sign in.", "Claude Code shows no cards, so confirm trades under Approvals."],
 };
 
 function Agents({ s, connectorUrl, refresh, toast }: P) {
@@ -792,6 +816,7 @@ function Agents({ s, connectorUrl, refresh, toast }: P) {
       <div className="ap-card">
         <span className="ap-lab">Connector address</span>
         <CopyRow value={connectorUrl} />
+        <ConnectButtons url={connectorUrl} />
         <div className="ap-seg" style={{ marginTop: 14 }}>
           {Object.keys(HOW).map((h) => <button key={h} className={`ag-tab ${host === h ? "on" : ""}`} onClick={() => setHost(h)}><img src={`/ai/${h === "ChatGPT" ? "chatgpt" : "claude"}.svg`} alt="" />{h}</button>)}
         </div>

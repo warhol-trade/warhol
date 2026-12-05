@@ -124,7 +124,7 @@ async function fundingFor(acct: Account, needUsd: number, needSol: number): Prom
     : needUsd > 0 ? `${fmtUsd(needUsd)} of USDC or SOL` : `${sol3} SOL${solPrice ? ` (about ${fmtUsd(totalUsd)})` : ""}`;
   return {
     needUsd, needSol, totalUsd, solPriceUsd: solPrice,
-    solana: { address: acct.wallet, send, qrSvg: await qr(`solana:${acct.wallet}`) },
+    solana: { address: acct.wallet, send, qrSvg: await qr(acct.wallet) },
     anyChain: evm ? { address: evm.address, chains: evm.chains, accepts: evm.accepts, arrivesAs: evm.arrivesAs, qrSvg: await qr(evm.address) } : null,
   };
 }

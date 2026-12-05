@@ -192,14 +192,17 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
         <h1 className="lg-h">Connect a wallet</h1>
         <p className="lg-mute">{wallets.length ? "Pick a Solana wallet." : "No Solana wallet in this browser."}</p>
         <div className="lg-stack">
-          {wallets.map((w) => (
+          {[...wallets].sort((a, b) => Number(/solflare/i.test(b.name)) - Number(/solflare/i.test(a.name))).map((w) => (
             <Btn key={w.name} icon={<img src={w.icon} alt="" className="h-5 w-5 rounded-[5px]" />} onClick={() => pickWallet(w)}>{w.name}</Btn>
           ))}
+          {wallets.length > 0 && !wallets.some((w) => /solflare/i.test(w.name)) && deepLinks && (
+            <a className="lg-btn" href="https://solflare.com/download" target="_blank" rel="noreferrer"><img src="/wallets/solflare.png" alt="" className="h-5 w-5 rounded-[5px]" /><span>Get Solflare</span></a>
+          )}
           {!wallets.length && deepLinks && (
             <>
               <p className="lg-mute" style={{ marginTop: 4 }}>On a phone, open this page in your wallet app. On a computer, install Phantom or Solflare and reload.</p>
+              <a className="lg-btn" href={deepLinks.solflare}><img src="/wallets/solflare.png" alt="" className="h-5 w-5 rounded-[5px]" /><span>Open in Solflare</span></a>
               <a className="lg-btn" href={deepLinks.phantom}><span>Open in Phantom</span></a>
-              <a className="lg-btn" href={deepLinks.solflare}><span>Open in Solflare</span></a>
             </>
           )}
         </div>

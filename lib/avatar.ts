@@ -3,10 +3,9 @@
  * otherwise an illustrated face picked from their user id, the same on every visit.
  * Pure, so server and client draw the same face.
  */
-const POOL: readonly string[] = Array.from({ length: 12 }, (_, i) => {
-  const n = String(i + 1).padStart(2, "0");
-  return [`/avatars/notionists/${n}.svg`, `/avatars/lorelei/${n}.svg`];
-}).flat();
+/** Pop-art portraits, silkscreen style (bold flat colour, offset ink), made for Warhol. */
+export const AVATARS: readonly string[] = Array.from({ length: 12 }, (_, i) => `/avatars/pop/${String(i + 1).padStart(2, "0")}.png`);
+const POOL = AVATARS;
 
 function hash(text: string): number {
   let h = 0x811c9dc5;

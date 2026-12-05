@@ -163,7 +163,7 @@ export function registerWarhol(server: Server) {
       const { userId } = who(ctx);
       const acct = (await getAccount(userId))!;
       const [qrSvg, evm] = await Promise.all([
-        QRCode.toString(`solana:${acct.wallet}`, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }),
+        QRCode.toString(acct.wallet, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }),
         evmDepositAddress(userId, acct.wallet).catch(() => null),
       ]);
       const evmQr = evm ? await QRCode.toString(evm.address, { type: "svg", margin: 0, color: { dark: "#1e1e1e", light: "#ffffff" } }) : null;

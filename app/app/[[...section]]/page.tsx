@@ -23,7 +23,7 @@ export default async function AppPage({ params, searchParams }: { params: Promis
   const [state, acct] = await Promise.all([appState(userId), getAccount(userId)]);
   if (!state || !acct) redirect("/login");
   const evm = await evmDepositAddress(userId, acct.wallet).catch(() => null);
-  const [solQr, evmQr] = await Promise.all([qr(`solana:${state.wallet}`), evm ? qr(evm.address) : Promise.resolve(null)]);
+  const [solQr, evmQr] = await Promise.all([qr(state.wallet), evm ? qr(evm.address) : Promise.resolve(null)]);
   const { intent } = await searchParams;
   const [pl, fiat] = await Promise.all([privyLogin(), privyFiat()]);
   return (

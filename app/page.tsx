@@ -6,6 +6,9 @@ import { ConnectButtons } from "@/components/site/ConnectButtons";
 import { BinaryBanana } from "@/components/site/BinaryBanana";
 import { BananaStage } from "@/components/landing/BananaStage";
 import { Faq } from "@/components/landing/Faq";
+import { VenueRotator } from "@/components/landing/VenueRotator";
+import { AgentLogos } from "@/components/landing/AgentLogos";
+import { Showcase } from "@/components/landing/Showcase";
 import { perpMarkets, type PerpMarket } from "@/lib/phoenix";
 import { trendingCoins, type TrendingCoin } from "@/lib/coingecko";
 import { sessionUserId } from "@/lib/session";
@@ -37,14 +40,18 @@ export default async function Home() {
           <BinaryBanana side="right" />
         </div>
         <div className="relative mx-auto max-w-[1100px]">
-          <h1 className="h mx-auto text-[clamp(46px,6.5vw,90px)]">
-            Give your AI
+          <h1 className="h mx-auto text-[clamp(42px,6.5vw,90px)]">
+            Give your AI <span className="text-[var(--s-y-ink)]">a wallet</span>
             <br />
-            <span className="text-[var(--s-y-ink)]">a wallet</span> it can trade.
+            it can trade on <VenueRotator />
           </h1>
+          <p className="hero-sub">
+            Bring the 1.5B monthly users of Claude, ChatGPT, Perplexity and Cursor to agentic payments, powered by Solana.
+          </p>
 
-          <p className="mt-11 flex items-center justify-center gap-2 text-[clamp(18px,2vw,22px)] text-[var(--s-ink-2)]">
-            Give this to Claude or ChatGPT
+          <p className="hero-give">
+            <span>Give this to your agent</span>
+            <AgentLogos />
           </p>
           <div className="mx-auto mt-5 max-w-[560px]">
             <Cli cmd={connector} prefix="$ connect" />
@@ -88,13 +95,21 @@ export default async function Home() {
       </section>
 
       {/* ---------- how ---------- */}
-      <section id="how" className="relative mt-16 scroll-mt-20 border-y border-[var(--s-line)] bg-[var(--s-bg-subtle)] px-4 py-[72px] sm:px-6 sm:py-[100px]">
-        <h2 className="h mx-auto max-w-[900px] text-center text-[clamp(36px,5vw,64px)]">Tell your AI what to do. It picks the trade itself.</h2>
-        <div className="mx-auto mt-14 grid max-w-[1000px] gap-10 sm:grid-cols-3 sm:gap-6">
-          <HowStep icon={<IconSearch />} title="Research every chain" pill="trending()" lines={["trending coins + DEX pools", "from CoinGecko, sourced"]} />
-          <HowStep icon={<IconBolt />} title="Prepare the trade" pill="prepare_perp_order()" lines={["limits + price checked", "before you see it"]} />
-          <HowStep icon={<IconTap />} title="You confirm" pill="1 tap" lines={["a card in the chat", "lands on Solana"]} />
+      <section id="how" className="how-y scroll-mt-20">
+        <img src="/brand/mark-light.svg" alt="" aria-hidden className="how-mark" />
+        <h2 className="h how-h">Tell your AI what to do.<br />It finds the trade itself.</h2>
+        <div className="how-grid">
+          <HowCard n="01" icon={<IconSearch />} title="Research every chain" pill="trending()" line="Trending coins and DEX pools from CoinGecko, every number sourced." />
+          <HowCard n="02" icon={<IconBolt />} title="Prepare the trade" pill="prepare_perp_order()" line="Your limits and the price are checked before you ever see it." />
+          <HowCard n="03" icon={<IconTap />} title="You confirm" pill="1 tap" line="A card in the chat. Tap Confirm and it lands on Solana." />
         </div>
+      </section>
+
+      {/* ---------- showcase ---------- */}
+      <section className="mx-auto max-w-[1240px] px-4 py-[72px] sm:px-6 sm:py-[100px]">
+        <h2 className="h text-[clamp(36px,5vw,64px)]">One wallet. Every move.</h2>
+        <p className="mt-3 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Everything your AI can do on Solana, each one confirmed by you on a card in the chat.</p>
+        <Showcase />
       </section>
 
       {/* ---------- killed ---------- */}
@@ -131,14 +146,15 @@ export default async function Home() {
       {/* ---------- connect ---------- */}
       <section className="mx-auto max-w-[1240px] px-4 py-[72px] sm:px-6 sm:py-[100px]">
         <h2 className="h text-[clamp(40px,6vw,80px)]">Three ways to connect.</h2>
-        <p className="mt-4 text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Same wallet, same limits, whichever AI you use.</p>
+        <p className="mt-4 text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Same wallet, same limits, whichever AI you use. Gemini, Grok, Perplexity and Cursor take the same address.</p>
         <div className="mt-10 grid gap-3 md:grid-cols-3">
-          <Way title="Claude" body="Settings, Connectors, add custom connector." href={links.claudeConnectors} />
-          <Way title="ChatGPT" body="Developer mode, create app, paste the URL." href={links.chatgptApps} />
-          <Way title="Claude Code" body="One command in your terminal." href="#cli" />
+          <Way logo="/ai/claude-color.svg" title="Claude" body="Opens Claude with Warhol filled in. Press Add, sign in." href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Warhol&connectorUrl=${encodeURIComponent(connector)}`} />
+          <Way logo="/ai/chatgpt.svg" title="ChatGPT" body="Plugins, + , Add custom MCP server, paste the URL." href="https://chatgpt.com/plugins" />
+          <Way logo="/ai/claude-color.svg" title="Claude Code" body="Install the plugin, or one command in your terminal." href="#cli" />
         </div>
         <div id="cli" className="mt-4 max-w-[760px]">
-          <Cli cmd={`claude mcp add --transport http warhol ${connector}`} />
+          <Cli cmd="/plugin marketplace add warhol-trade/warhol" />
+          <div className="mt-2"><Cli cmd={`claude mcp add --transport http warhol ${connector}`} /></div>
         </div>
       </section>
 
@@ -223,17 +239,16 @@ function Fan() {
   );
 }
 
-function HowStep({ icon, title, pill, lines }: { icon: React.ReactNode; title: string; pill: string; lines: string[] }) {
+function HowCard({ n, icon, title, pill, line }: { n: string; icon: React.ReactNode; title: string; pill: string; line: string }) {
   return (
-    <div className="flex flex-col items-center text-center">
-      <span className="grid h-10 w-10 place-items-center rounded-[8px] border border-[var(--s-line)] bg-[var(--s-bg)] text-[var(--s-ink)]">{icon}</span>
-      <h3 className="h mt-5 text-[22px] tracking-[-0.02em]">{title}</h3>
-      <span className="mono mt-3 rounded-[6px] border border-[var(--s-line)] bg-[var(--s-bg)] px-2.5 py-1 text-[12.5px] text-[var(--s-y-ink)]">{pill}</span>
-      <p className="mt-3 text-[15px] leading-snug text-[var(--s-muted)]">
-        {lines[0]}
-        <br />
-        {lines[1]}
-      </p>
+    <div className="how-c">
+      <div className="how-ct">
+        <span className="how-ic">{icon}</span>
+        <span className="mono how-n">{n}</span>
+      </div>
+      <h3 className="h how-t">{title}</h3>
+      <span className="mono how-p">{pill}</span>
+      <p className="how-l">{line}</p>
     </div>
   );
 }
@@ -256,12 +271,12 @@ function GlassCard({ title, body }: { title: string; body: string }) {
   );
 }
 
-function Way({ title, body, href }: { title: string; body: string; href: string }) {
+function Way({ logo, title, body, href }: { logo: string; title: string; body: string; href: string }) {
   const ext = href.startsWith("http");
   return (
     <Glass as="a" href={href} target={ext ? "_blank" : undefined} rel={ext ? "noreferrer" : undefined} className="group block p-6 transition-transform duration-200 hover:-translate-y-0.5">
-      <div className="flex items-start justify-between">
-        <h3 className="h text-[24px] tracking-[-0.02em]">{title}</h3>
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex items-center gap-3"><img src={logo} alt="" className="h-9 w-9 rounded-[10px] bg-white p-1.5 shadow-[0_0_0_1px_rgba(0,0,0,.08)]" /><h3 className="h text-[24px] tracking-[-0.02em]">{title}</h3></span>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[var(--s-faint)] transition-transform group-hover:translate-x-0.5"><path d="M9 6l6 6-6 6" /></svg>
       </div>
       <p className="mt-3 text-[15px] text-[var(--s-muted)]">{body}</p>

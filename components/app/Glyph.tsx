@@ -8,7 +8,7 @@ import * as React from "react";
 export type GlyphName =
   | "home" | "wallet" | "agents" | "approvals" | "apps" | "limits" | "activity"
   | "plus" | "out" | "link" | "copy" | "check" | "x" | "chev" | "chevDown" | "ext"
-  | "sun" | "moon" | "logout" | "eye" | "eyeOff" | "shield" | "pause" | "book" | "card" | "bolt" | "clock" | "dots";
+  | "sun" | "moon" | "logout" | "eye" | "eyeOff" | "shield" | "pause" | "book" | "card" | "bolt" | "clock" | "dots" | "pen";
 
 const SOLID: Partial<Record<GlyphName, React.ReactNode>> = {
   home: <path d="M11.3 3.3a1 1 0 0 1 1.4 0l8 7.4a1 1 0 0 1-.7 1.8h-1V20a1 1 0 0 1-1 1h-3.5v-5.5a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1V21H6a1 1 0 0 1-1-1v-7.5H4a1 1 0 0 1-.7-1.8z" />,
@@ -55,6 +55,7 @@ const LINE: Partial<Record<GlyphName, string>> = {
   card: "M3 6.5h18v11H3zM3 10h18M7 14.5h3",
   clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2",
   dots: "M6 12h.01M12 12h.01M18 12h.01",
+  pen: "M14.2 5.6 18.4 9.8 9.2 19H5v-4.2zM12 7.8l4.2 4.2",
 };
 
 export function Glyph({ name, size = 18, className = "" }: { name: GlyphName; size?: number; className?: string }) {
