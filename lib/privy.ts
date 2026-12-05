@@ -11,7 +11,7 @@ let cfg: { at: number; v: { email: boolean; google: boolean; apple: boolean; twi
 
 async function config() {
   if (cfg && Date.now() - cfg.at < 60_000) return cfg.v;
-  const r = await fetch(`https://auth.privy.io/api/v1/apps/${APP_ID()}`, { headers: { "privy-app-id": APP_ID() }, cache: "no-store" });
+  const r = await fetch(`https://auth.privy.io/api/v1/apps/${APP_ID()}`, { headers: { "privy-app-id": APP_ID() }, next: { revalidate: 300 } });
   if (!r.ok) throw new Error(`Privy config ${r.status}`);
   const d = (await r.json()) as { email_auth?: boolean; google_oauth?: boolean; apple_oauth?: boolean; twitter_oauth?: boolean; fiat_on_ramp_enabled?: boolean; verification_key: string };
   cfg = { at: Date.now(), v: { email: Boolean(d.email_auth), google: Boolean(d.google_oauth), apple: Boolean(d.apple_oauth), twitter: Boolean(d.twitter_oauth), fiat: Boolean(d.fiat_on_ramp_enabled), key: d.verification_key } };
