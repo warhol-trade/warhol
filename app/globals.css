@@ -1277,3 +1277,4 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .btn3d { padding: 0 18px; }
 .btn3d:hover { transform: none; filter: brightness(1.04); }
 .btn3d:active { transform: scale(.97); }
+.site .lbtn.btn3d, .site .lbtn.btn3d:hover, .site .lbtn.btn3d:active, .lbtn.btn3d { border-radius: 999px !important; box-shadow: none !important; border: 0 !important; }
