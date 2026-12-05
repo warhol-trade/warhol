@@ -99,9 +99,9 @@ export default async function Home() {
         <img src="/brand/mark-light.svg" alt="" aria-hidden className="how-mark" />
         <h2 className="h how-h">Tell your AI what to do.<br />It finds the trade itself.</h2>
         <div className="how-grid">
-          <HowCard n="01" icon={<IconSearch />} title="Research every chain" pill="trending()" line="Trending coins and DEX pools from CoinGecko, every number sourced." />
-          <HowCard n="02" icon={<IconBolt />} title="Prepare the trade" pill="prepare_perp_order()" line="Your limits and the price are checked before you ever see it." />
-          <HowCard n="03" icon={<IconTap />} title="You confirm" pill="1 tap" line="A card in the chat. Tap Confirm and it lands on Solana." />
+          <HowCard n="01" icon={<img src="/3d/search.png" alt="" />} title="Research every chain" pill="trending()" line="Trending coins and DEX pools from CoinGecko, every number sourced." />
+          <HowCard n="02" icon={<img src="/3d/bolt.png" alt="" />} title="Prepare the trade" pill="prepare_perp_order()" line="Your limits and the price are checked before you ever see it." />
+          <HowCard n="03" icon={<img src="/3d/check.png" alt="" />} title="You confirm" pill="1 tap" line="A card in the chat. Tap Confirm and it lands on Solana." />
         </div>
       </section>
 
@@ -132,7 +132,7 @@ export default async function Home() {
         <div className="relative mx-auto max-w-[1240px]">
           <h2 className="h text-[clamp(40px,6vw,80px)]">Your AI can't press Confirm.</h2>
           <p className="mt-4 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">It only prepares. The button that signs is hidden from it and needs a one-time token only the card gets.</p>
-          <div className="relative mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="safety-art relative mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <GlassCard title={`$${safety.perActionUsd} a trade, $${safety.perDayUsd} a day`} body="Your starting limits. Over them is blocked, not asked." />
             <GlassCard title={`${safety.priceGuardPct}% price check`} body="Phoenix's price against CoinGecko, when the AI asks and again when you tap." />
             <GlassCard title="Saved addresses only" body="Money only leaves to addresses you saved. Never one the AI read." />
@@ -264,7 +264,7 @@ function BigStat({ a, b }: { a: string; b: string }) {
 
 function GlassCard({ title, body }: { title: string; body: string }) {
   return (
-    <Glass className="p-6">
+    <Glass className="glass-clear p-6" strength={-60}>
       <h3 className="h text-[20px] tracking-[-0.02em]">{title}</h3>
       <p className="mt-2 text-[15px] leading-relaxed text-[var(--s-muted)]">{body}</p>
     </Glass>
