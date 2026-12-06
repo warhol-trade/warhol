@@ -38,9 +38,38 @@ export async function checkImage(url: string): Promise<string | null> {
 
 export const pumpCoinUrl = (mint: string) => `https://pump.fun/coin/${mint}`;
 
+/**
+ * What a new coin can be priced against (pump.fun "custom pairs"): SOL by default, or any quote
+ * asset pump.fun has whitelisted, e.g. tokenized stocks (NVDAx, TSLAx, SPYx), USDC, majors.
+ * Pump coins as quotes are left out: they need the quote coin's own curve accounts.
+ */
+export type QuoteAsset = { mint: string; symbol: string; name: string; tokenProgram: string };
+let quoteCache: { at: number; v: QuoteAsset[] } | null = null;
+export async function quoteAssets(): Promise<QuoteAsset[]> {
+  if (quoteCache && Date.now() - quoteCache.at < 3_600_000) return quoteCache.v;
+  const { OnlinePumpSdk } = await import("@pump-fun/pump-sdk");
+  const online = new OnlinePumpSdk(conn());
+  const mints = (await online.fetchSupportedQuoteMints()).map((m) => m.mint.toBase58()).filter((m) => !m.endsWith("pump"));
+  const { tokensByMint } = await import("./jupiter");
+  const meta: Record<string, { symbol: string; name: string }> = {};
+  for (let i = 0; i < mints.length; i += 50) Object.assign(meta, await tokensByMint(mints.slice(i, i + 50)).catch(() => ({})));
+  const infos = await conn().getMultipleAccountsInfo(mints.map((m) => new PublicKey(m)));
+  const v = mints.flatMap((m, i) => (meta[m] && infos[i] ? [{ mint: m, symbol: meta[m].symbol, name: meta[m].name, tokenProgram: infos[i]!.owner.toBase58() }] : []));
+  quoteCache = { at: Date.now(), v };
+  return v;
+}
+/** "NVDA", "nvdax", "Nvidia", "USDC" or a mint -> the quote asset, or null. */
+export async function findQuoteAsset(q: string): Promise<QuoteAsset | null> {
+  const k = q.trim().toLowerCase().replace(/^\$/, "");
+  if (!k || k === "sol" || k === "wsol") return null;
+  const list = await quoteAssets();
+  return list.find((a) => a.mint.toLowerCase() === k) ?? list.find((a) => a.symbol.toLowerCase() === k) ?? list.find((a) => a.symbol.toLowerCase() === `${k}x`)
+    ?? list.find((a) => a.name.toLowerCase() === k) ?? list.find((a) => a.name.toLowerCase().startsWith(k + " ")) ?? null;
+}
+
 /** Build, sign (wallet + fresh mint key) and send the create (+ optional dev buy). Returns mint and signature. */
 export async function launchCoin(p: {
-  secretKey: Uint8Array; name: string; symbol: string; uri: string; devBuySol: number;
+  secretKey: Uint8Array; name: string; symbol: string; uri: string; devBuySol: number; quote?: QuoteAsset | null;
 }): Promise<{ mint: string; signature: string }> {
   // loaded on demand: the SDK pulls in Anchor, which only launches need
   const { OnlinePumpSdk, PUMP_SDK, getBuyTokenAmountFromSolAmount } = await import("@pump-fun/pump-sdk");
@@ -49,7 +78,13 @@ export async function launchCoin(p: {
   const online = new OnlinePumpSdk(conn());
   const global = await online.fetchGlobal();
   const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: 500_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 100_000 })];
-  if (p.devBuySol > 0) {
+  if (p.quote) {
+    // paired launch: the curve is priced in the quote asset; no dev buy (it would be paid in that asset)
+    ixs.push(await PUMP_SDK.createV2Instruction({
+      mint: mint.publicKey, name: p.name, symbol: p.symbol, uri: p.uri, creator: user.publicKey, user: user.publicKey, mayhemMode: false,
+      quoteMint: new PublicKey(p.quote.mint), quoteTokenProgram: new PublicKey(p.quote.tokenProgram),
+    }));
+  } else if (p.devBuySol > 0) {
     const feeConfig = await online.fetchFeeConfig().catch(() => null);
     const solAmount = new BN(Math.floor(p.devBuySol * 1e9));
     const amount = getBuyTokenAmountFromSolAmount({ global, feeConfig, mintSupply: null, bondingCurve: null, amount: solAmount, quoteMint: NATIVE_MINT });

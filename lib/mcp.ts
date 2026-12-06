@@ -1,3 +1,5 @@
+import { predictionEvents, betPositions, MIN_BET_USD } from "./predict";
+import { memeCoins, type MemeList } from "./memes";
 import "server-only";
 import { z } from "zod";
 import QRCode from "qrcode";
@@ -9,8 +11,7 @@ import { getBalances, solscanAccount } from "./solana";
 import { perpMarkets, findMarket, phoenixAccount } from "./phoenix";
 import { prices, searchCoin, tokenResearch, trendingCoins, trendingPools } from "./coingecko";
 import {
-  confirmIntent, getIntent, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareWithdraw, recheckIntent, rejectIntent, type IntentView,
-} from "./intents";
+  confirmIntent, getIntent, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell } from "./intents";
 import { holdings, LSTS } from "./jupiter";
 import { evmDepositAddress } from "./relay";
 import { buildChart, INTERVALS, type Interval } from "./charts";
@@ -63,8 +64,10 @@ function intentText(it: IntentView): string {
     : it.kind === "lend" ? `Supply ${amt(q.amount)} ${q.symbol} on Kamino at ${Number(q.supplyApyPct).toFixed(2)}% APY`
     : it.kind === "lend_withdraw" ? `Withdraw ${amt(q.amount)} ${q.symbol} from Kamino`
     : it.kind === "launch" ? `Launch ${q.name} ($${q.symbol}) on pump.fun${Number(q.devBuySol) > 0 ? ` with a ${q.devBuySol} SOL first buy` : ""}`
+    : it.kind === "bet" ? `Bet $${it.usd} on ${String(q.side).toUpperCase()} for "${q.title || q.eventTitle}"${q.eventTitle && q.title ? ` (${q.eventTitle})` : ""} at ${q.price != null ? (Number(q.price) * 100).toFixed(1) + "¢" : "market"} (${q.impliedPct != null ? Number(q.impliedPct).toFixed(0) + "% implied" : ""}); pays about $${Number(q.payoutIfWinUsd ?? 0).toFixed(2)} if it wins. Source ${q.source}, ${q.asOf}`
+    : it.kind === "bet_sell" ? `Sell ${String(q.side).toUpperCase()} on "${q.title || q.eventTitle}": ${Number(q.contracts).toFixed(2)} contracts for about $${Number(q.valueUsd ?? 0).toFixed(2)}`
     : `Withdraw ${q.amount} ${q.asset}`;
-  if (it.kind === "launch" && it.status === "done" && q.coinUrl) return `${head}. Live: ${q.coinUrl} (mint ${q.mint}). Tx: ${it.explorer}`;
+  if (it.kind === "launch" && it.status === "done" && q.coinUrl) return `${head}. Live: ${q.coinUrl} (mint ${q.mint}). Tx: ${it.explorer}. Its live chart: call chart with coin "${q.mint}" and interval "1m".`;
   if (it.status === "needs_funding") {
     const f = q.funding as { solana: { address: string; send: string }; anyChain: { address: string; chains: string[] } | null } | undefined;
     return `${head}. The wallet needs money first: send ${f?.solana.send} to the Warhol wallet ${f?.solana.address} on Solana${f?.anyChain ? `, or send ETH/USDC from ${f.anyChain.chains.join(", ")} to ${f.anyChain.address} (Relay delivers it as USDC)` : ""}. The card shows the addresses and QR and checks the balance by itself; once the money lands it turns into a Confirm card. Tell the user how much to send and where, not that it was blocked.`;
@@ -84,7 +87,7 @@ export function registerWarhol(server: Server) {
     _meta: {
       ui: {
         csp: {
-          resourceDomains: ["https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://phoenixcdn.trade", "https://coin-images.coingecko.com"],
+          resourceDomains: ["https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://phoenixcdn.trade", "https://coin-images.coingecko.com", env.publicUrl],
           connectDomains: [],
         },
         prefersBorder: false,
@@ -93,7 +96,7 @@ export function registerWarhol(server: Server) {
   }, async (uri: URL) => ({
     contents: [{
       uri: uri.href, mimeType: "text/html;profile=mcp-app", text: cardHtml(env.publicUrl),
-      _meta: { ui: { csp: { resourceDomains: ["https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://phoenixcdn.trade", "https://coin-images.coingecko.com"] }, prefersBorder: false } },
+      _meta: { ui: { csp: { resourceDomains: ["https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://phoenixcdn.trade", "https://coin-images.coingecko.com", env.publicUrl] }, prefersBorder: false } },
     }],
   }));
 
@@ -149,7 +152,9 @@ export function registerWarhol(server: Server) {
         return `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}: size ${p.size} ${p.symbol} (${f(p.notionalUsd)}), entry ${f(p.entryPrice, 4)}, mark ${f(p.markPrice, 4)}, unrealized PnL ${f(p.unrealizedPnlUsd)}${p.pnlPct != null ? ` (${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct.toFixed(2)}% of ${f(p.marginUsd)} margin)` : ""}, liquidation ${f(p.liquidationPrice, 4)}${away != null ? ` (${away.toFixed(1)}% from mark)` : ""}, funding owed ${f(p.fundingOwedUsd)}${p.hasTpSl ? ", take-profit/stop-loss set" : ""}.`;
       });
       const head = list.length ? lines.join(" ") : want ? `No open ${want} position on Phoenix.` : "No open Phoenix positions.";
-      return text(`${head} Source: ${px.source}, ${px.asOf}.`, { view: "positions", positions: list, focus: want ?? null, asOf: px.asOf, source: px.source });
+      const bets = want ? [] : await betPositions(acct.wallet).catch(() => []);
+      const betLine = bets.length ? " Prediction positions: " + bets.map((b) => `${b.side.toUpperCase()} on "${b.title ?? b.marketId}" [${b.marketId}], ${b.contracts.toFixed(2)} contracts${b.valueUsd != null ? `, worth about $${b.valueUsd.toFixed(2)}` : ""}${b.pnlUsd != null ? `, PnL ${b.pnlUsd >= 0 ? "+" : "-"}$${Math.abs(b.pnlUsd).toFixed(2)}` : ""}${b.claimable ? ", claimable" : ""}`).join("; ") + "." : "";
+      return text(`${head}${betLine} Source: ${px.source}${bets.length ? ", Jupiter Prediction" : ""}, ${px.asOf}.`, { view: "positions", positions: list, bets, focus: want ?? null, asOf: px.asOf, source: px.source });
     } catch (e) { return fail(e); }
   });
 
@@ -200,6 +205,23 @@ export function registerWarhol(server: Server) {
         pools: pools.pools.map((p) => ({ ...p, phoenixPerp: perpBy.get((p.name.split(" / ")[0] || "").toUpperCase()) ?? null })),
         source: "CoinGecko (trending search + GeckoTerminal trending pools)", asOf: coins.asOf,
       };
+      return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("pump_coins", {
+    title: "Pump.fun coins",
+    description: "Memecoins on pump.fun right now, from CoinGecko on-chain data: list \"trending\" (hottest in the last hour), \"new\" (launched in the last minutes) or \"top\" (most traded bonding curves today). Each coin has its mint address, market cap, 1h/24h move, age, how close its bonding curve is to graduating, and what it is paired with (SOL, USDC or a stock like NVDAx). To buy one, call prepare_swap with its exact mint as `to`; to chart it, call chart with the mint.",
+    inputSchema: z.object({
+      list: z.enum(["trending", "new", "top"]).default("trending"),
+      limit: z.number().int().min(1).max(20).optional(),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ list, limit }: { list?: MemeList; limit?: number }) => {
+    try {
+      const r = await memeCoins(list ?? "trending", limit ?? 10);
+      const out = { view: "memes", ...r };
       return text(json(out), out);
     } catch (e) { return fail(e); }
   });
@@ -326,6 +348,53 @@ export function registerWarhol(server: Server) {
     } catch (e) { return fail(e); }
   });
 
+  server.registerTool("prediction_markets", {
+    title: "Prediction markets",
+    description: "Prediction markets (Polymarket and Kalshi events, traded on Solana through Jupiter): search by topic (\"bitcoin 150k\", \"fed rates\", \"lakers\", \"election\") or list what is trending, optionally in a category (crypto, sports, politics, economics, tech, culture, esports). Each market shows its YES and NO price in dollars, which is the implied probability, its volume and close time. To bet, call prepare_bet with a marketId from here.",
+    inputSchema: z.object({
+      query: z.string().optional(),
+      category: z.enum(["crypto", "sports", "politics", "economics", "tech", "culture", "esports", "finance"]).optional(),
+      limit: z.number().int().min(1).max(10).optional(),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ query, category, limit }: { query?: string; category?: string; limit?: number }) => {
+    try {
+      const r = await predictionEvents({ query, category, limit: limit ?? 5 });
+      const lines = r.events.map((e) => `${e.title}: ` + e.markets.map((m) => `${m.title || "Yes/No"} [${m.marketId}] YES ${m.yesPrice != null ? (m.yesPrice * 100).toFixed(1) + "¢" : "n/a"} / NO ${m.noPrice != null ? (m.noPrice * 100).toFixed(1) + "¢" : "n/a"}`).join("; "));
+      const out = { view: "predict", ...r };
+      return text(`${lines.join("\n") || "No open markets match."}\nSource: ${r.source}, ${r.asOf}.`, out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_bet", {
+    title: "Prepare a prediction market bet",
+    description: `Prepare buying YES or NO on one prediction market with USDC (minimum $${MIN_BET_USD}). Get the marketId from prediction_markets. A winning contract pays $1; the card shows the price, implied chance and payout. Checks limits; the user presses Confirm.`,
+    inputSchema: z.object({ market_id: z.string(), side: z.enum(["yes", "no"]), usd: z.number().positive() }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ market_id, side, usd }: { market_id: string; side: "yes" | "no"; usd: number }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareBet(userId, { marketId: market_id, side, usd }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_sell_bet", {
+    title: "Prepare selling a prediction position",
+    description: "Prepare selling all contracts of one open prediction-market position before it resolves (by market_id, or position from positions). Shows a confirm card; the user presses Confirm.",
+    inputSchema: z.object({ market_id: z.string().optional(), position: z.string().optional() }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ market_id, position }: { market_id?: string; position?: string }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareBetSell(userId, { marketId: market_id, positionPubkey: position }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
   server.registerTool("prepare_withdraw", {
     title: "Prepare a withdrawal",
     description: "Prepare sending USDC or SOL out of the Warhol wallet to one of the user's saved addresses (saved by the user on the Warhol website; call get_limits to list them by id). Never accepts a raw address. Shows a confirm card; the user presses Confirm.",
@@ -402,18 +471,19 @@ export function registerWarhol(server: Server) {
       description: z.string().max(500).optional(),
       image_url: z.string().url().optional(),
       dev_buy_sol: z.number().min(0).max(50).default(0),
+      paired_with: z.string().optional().describe("Price the coin in another asset instead of SOL (pump.fun custom pairs): a tokenized stock like NVDA, TSLA, SPY, AAPL, GME, a major, or USDC. Paired coins launch without a dev buy."),
       twitter: z.string().url().optional(),
       telegram: z.string().url().optional(),
       website: z.string().url().optional(),
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
-  }, async (a: { name: string; ticker: string; description?: string; image_url?: string; dev_buy_sol?: number; twitter?: string; telegram?: string; website?: string }, ctx: Ctx) => {
+  }, async (a: { name: string; ticker: string; description?: string; image_url?: string; dev_buy_sol?: number; paired_with?: string; twitter?: string; telegram?: string; website?: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
       const { intent, confirmToken } = await prepareLaunch(userId, {
         name: a.name, symbol: a.ticker, description: a.description, imageUrl: a.image_url, devBuySol: a.dev_buy_sol ?? 0,
-        twitter: a.twitter, telegram: a.telegram, website: a.website,
+        twitter: a.twitter, telegram: a.telegram, website: a.website, pairedWith: a.paired_with,
       }, agent);
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }

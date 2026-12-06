@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 /** One wallet, every move: a list on the left, the real in-chat card on the right (Hermit-style). */
 const ITEMS = [
   { key: "perps", title: "Perps", line: "Long or short 100+ markets.", body: "SOL, BTC, memecoins, stocks and gold on Phoenix, with leverage, take-profit and stop-loss. Limits and a CoinGecko price check run before you see the card.", img: "perps", live: true },
-  { key: "swap", title: "Swap", line: "Any Solana token, best route.", body: "Buy or sell anything through Jupiter, routed across Raydium, Orca, Meteora and Pump. The card shows price impact and the least you will get.", img: "swap", live: true },
-  { key: "defi", title: "Earn", line: "Lend and stake in one line.", body: "Kamino lending rates live in the chat, and SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Withdraw any time.", img: "defi", live: true },
-  { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun with an optional first buy.", img: "build", live: true },
+  { key: "pm", title: "Prediction markets", line: "Bet on what happens next.", body: "Polymarket and Kalshi markets, settled on Solana through Jupiter. Search any event, buy YES or NO from $5, and sell before it resolves.", img: "pm", live: true },
+  { key: "coins", title: "Trending coins", line: "What's pumping, right now.", body: "Trending, new and top pump.fun coins with market cap, age and how close each is to graduating. Buy one by its address, capped at $25 while it is new.", img: "coins", live: true },
+  { key: "swap", title: "Swap", line: "Any Solana token, best route.", body: "Buy or sell anything through Jupiter, routed across Raydium, Orca, Meteora and Pump. No SOL needed: Warhol covers the network fee from your USDC.", img: "swap", live: true },
+  { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun. Pair it with SOL, USDC or a stock like NVDAx or TSLAx.", img: "build", live: true },
+  { key: "defi", title: "Earn", line: "Lend and stake in one line.", body: "Lend USDC or SOL on Kamino at live rates, or stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Withdraw any time.", img: "defi", live: true },
   { key: "dash", title: "Your dashboard", line: "Every move, one place.", body: "Balance, allocation, open positions, today's budget and every move your AI made, live at warhol.trade/app. Shown with sample data.", img: "dashboard", live: true },
-  { key: "pm", title: "Prediction markets", line: "Bet on what happens next.", body: "Odds and positions on World's Solana prediction markets, confirmed the same way.", img: null, live: false },
-  { key: "dca", title: "DCA", line: "Buy a little, every day.", body: "Standing orders your AI sets up and you approve once, inside your limits.", img: null, live: false },
+  { key: "dca", title: "Limit orders and DCA", line: "Buy the dip, or a little every day.", body: "Standing orders your AI sets up and you approve once, inside your limits.", img: null, live: false },
 ];
 
 /** The right shot for the site's theme: light and dark versions, swapped by CSS. */

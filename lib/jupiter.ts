@@ -12,9 +12,13 @@ import { rpc, waitForSignature, USDC_MINT } from "./solana";
  * Jupiter routes through every Solana DEX (Raydium, Orca, Meteora, Pump, Phoenix spot...).
  * One integration gives Warhol spot swaps for any token and staking via liquid staking tokens.
  */
-const API = "https://lite-api.jup.ag";
+// api.jup.ag with our (free-tier) key when set; the keyless endpoint otherwise, and as the fallback on 429
+const KEY = () => process.env.JUP_API_KEY || "";
+const API = process.env.JUP_API_KEY ? "https://api.jup.ag" : "https://lite-api.jup.ag";
+export const JUP = API;
+export const jupHeaders = (): Record<string, string> => (KEY() ? { "x-api-key": KEY() } : {});
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
-export const JUP_SOURCE = "Jupiter (lite-api.jup.ag)";
+export const JUP_SOURCE = process.env.JUP_API_KEY ? "Jupiter (api.jup.ag)" : "Jupiter (lite-api.jup.ag)";
 
 export type Token = {
   mint: string; symbol: string; name: string; decimals: number; priceUsd: number | null; verified: boolean;
@@ -33,7 +37,11 @@ export const LSTS: Record<string, { mint: string; name: string; by: string }> = 
 const KNOWN: Record<string, string> = { SOL: SOL_MINT, WSOL: SOL_MINT, USDC: USDC_MINT, ...Object.fromEntries(Object.entries(LSTS).map(([k, v]) => [k, v.mint])) };
 
 async function j<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(API + path, { ...init, headers: { accept: "application/json", "content-type": "application/json", ...(init?.headers ?? {}) }, cache: "no-store" });
+  let r = await fetch(API + path, { ...init, headers: { accept: "application/json", "content-type": "application/json", ...(KEY() ? { "x-api-key": KEY() } : {}), ...(init?.headers ?? {}) }, cache: "no-store" });
+  if (r.status === 429 && KEY()) {
+    // free-tier key over its limit: one retry on the keyless endpoint
+    r = await fetch("https://lite-api.jup.ag" + path, { ...init, headers: { accept: "application/json", "content-type": "application/json", ...(init?.headers ?? {}) }, cache: "no-store" });
+  }
   const body = await r.json().catch(() => ({}));
   if (r.status === 429) throw new Error("Jupiter is busy for a moment. Try again in a few seconds.");
   if (!r.ok) throw new Error(`Jupiter: ${(body as { error?: string }).error ?? r.status}`);
@@ -72,7 +80,7 @@ export async function tokensByMint(mints: string[]): Promise<Record<string, Toke
 
 export type Quote = {
   inputMint: string; outputMint: string; inAmount: string; outAmount: string; otherAmountThreshold: string;
-  slippageBps: number; priceImpactPct: string; routePlan: { swapInfo: { label?: string } }[];
+  slippageBps: number; priceImpactPct: string; routePlan: { swapInfo: { label?: string; inputMint?: string; outputMint?: string } }[];
 };
 
 export async function quote(inputMint: string, outputMint: string, amountAtoms: bigint, slippageBps = 50): Promise<Quote> {

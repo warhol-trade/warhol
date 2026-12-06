@@ -1,4 +1,5 @@
 import "server-only";
+import { priorityFee } from "./rpc";
 import { generateKeyPairSync } from "node:crypto";
 import {
   address,
@@ -81,8 +82,10 @@ export function isAddress(s: string): boolean {
 export async function sendInstructions(
   signer: KeyPairSigner,
   ixs: Instruction[],
-  { computeUnits = 600_000, microLamports = 50_000 } = {},
+  { computeUnits = 600_000, microLamports }: { computeUnits?: number; microLamports?: number } = {},
 ): Promise<string> {
+  // live fee for the programs this transaction touches, unless the caller fixed one
+  microLamports ??= await priorityFee(computeUnits, [...new Set(ixs.map((ix) => String(ix.programAddress)))]);
   const { value: blockhash } = await rpc().getLatestBlockhash({ commitment: "confirmed" }).send();
   const msg = pipe(
     createTransactionMessage({ version: 0 }),

@@ -50,6 +50,18 @@ async function coingeckoCandles(id: string, interval: Interval, bars: number): P
   return d.map(([t, o, h, l, c]) => ({ t, o, h, l, c, v: 0 })).slice(-bars);
 }
 
+/** On-chain OHLCV for any Solana token address (pump.fun curves included), newest last. */
+async function onchainCandles(mint: string, interval: Interval, bars: number): Promise<{ symbol: string; candles: Candle[] }> {
+  const [tf, agg] = ({ "1m": ["minute", 1], "5m": ["minute", 5], "15m": ["minute", 15], "1h": ["hour", 1], "4h": ["hour", 4], "1d": ["day", 1] } as const)[interval];
+  const [o, t] = await Promise.all([
+    cg<{ data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } }; meta?: { base?: { symbol?: string } } }>(
+      `/onchain/networks/solana/tokens/${mint}/ohlcv/${tf}?aggregate=${agg}&limit=${bars}&currency=usd`, 15_000),
+    cg<{ data: { attributes: { symbol: string } } }>(`/onchain/networks/solana/tokens/${mint}`, 300_000).catch(() => null),
+  ]);
+  const candles = o.data.attributes.ohlcv_list.map(([ts, op, h, l, c, v]) => ({ t: ts * 1000, o: op, h, l, c, v })).sort((a, b) => a.t - b.t);
+  return { symbol: (t?.data.attributes.symbol ?? o.meta?.base?.symbol ?? mint.slice(0, 4)).toUpperCase(), candles };
+}
+
 /* ---- indicators ---- */
 type S = (number | null)[];
 export function sma(x: number[], n: number): S {
@@ -121,8 +133,13 @@ export type ChartSpec = {
 export async function buildChart(coinQ: string, interval: Interval, bars: number, indicators: string[]): Promise<ChartSpec> {
   const n = Math.min(300, Math.max(20, bars));
   let coin: string, cs: Candle[], source: string;
-  const m = await findMarket(coinQ).catch(() => null);
-  if (m) {
+  const mint = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(coinQ.trim()) ? coinQ.trim() : null;
+  const m = mint ? null : await findMarket(coinQ).catch(() => null);
+  if (mint) {
+    // a Solana token by address, e.g. a coin launched minutes ago: CoinGecko's on-chain candles start at creation
+    const r = await onchainCandles(mint, interval, n);
+    coin = r.symbol; cs = r.candles; source = "CoinGecko on-chain (GeckoTerminal)";
+  } else if (m) {
     coin = m.symbol; cs = await phoenixCandles(m.symbol, interval, n); source = "Phoenix (perp-api.phoenix.trade)";
   } else if (await perpCoin(coinQ).catch(() => null)) {
     coin = (await perpCoin(coinQ))!; cs = await perpCandles(coin, interval, n); source = "Perp market data";
@@ -131,7 +148,7 @@ export async function buildChart(coinQ: string, interval: Interval, bars: number
     if (!g) throw new Error(`No market or coin matches ${coinQ}.`);
     coin = g.symbol; cs = await coingeckoCandles(g.id, interval, n); source = "CoinGecko OHLC";
   }
-  if (cs.length < 5) throw new Error(`Not enough candles for ${coin} yet.`);
+  if (cs.length < (mint ? 1 : 5)) throw new Error(`Not enough candles for ${coin} yet.`);
   const close = cs.map((k) => k.c);
   const last = <T,>(a: T[]) => a[a.length - 1] ?? null;
   const spec: ChartSpec = { view: "chart", coin, interval, candles: cs, overlays: [], panes: [], summary: { close: last(close) }, source, asOf: new Date().toISOString() };

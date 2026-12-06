@@ -896,6 +896,7 @@ const APPS = [
   { key: "staking", name: "Staking", what: "Stake SOL as JitoSOL, JupSOL, mSOL, bSOL or INF", logo: "/protocols/jito.png" },
   { key: "pump", name: "pump.fun", what: "Launch new coins", logo: "/protocols/pump.png" },
   { key: "kamino", name: "Kamino", what: "Lend USDC, SOL and more for yield", logo: "/protocols/kamino.png" },
+  { key: "predict", name: "Prediction markets", what: "Bet YES or NO on Polymarket and Kalshi markets through Jupiter", logo: "/protocols/jupiter.png" },
 ] as const;
 
 function Apps({ s, refresh, toast }: P) {

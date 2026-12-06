@@ -4,9 +4,9 @@ import { id, open, seal } from "./crypto";
 import { newKeypairBytes, signerFromBytes } from "./solana";
 import { getAddressDecoder } from "@solana/kit";
 
-export type AppKey = "phoenix" | "jupiter" | "staking" | "pump" | "kamino";
+export type AppKey = "phoenix" | "jupiter" | "staking" | "pump" | "kamino" | "predict";
 export type Limits = { perActionUsd: number; perDayUsd: number; maxLeverage: number; paused: boolean; apps: Record<AppKey, boolean> };
-export const APP_KEYS: AppKey[] = ["phoenix", "jupiter", "staking", "pump", "kamino"];
+export const APP_KEYS: AppKey[] = ["phoenix", "jupiter", "staking", "pump", "kamino", "predict"];
 export type Account = { userId: string; loginKind: string; loginId: string; label: string | null; name: string | null; avatarUrl: string | null; wallet: string; limits: Limits; phoenixRegistered: boolean };
 
 /** Find the user for a login, or create them with a fresh Warhol wallet and default limits. */

@@ -1163,9 +1163,9 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .ap-root .cb-btns { justify-content: flex-start; }
 
 /* ---------- landing: hero rotator, agent logos ---------- */
-.vr { display: inline-flex; vertical-align: bottom; overflow: hidden; height: 1.08em; }
-.vr-in { display: inline-flex; align-items: center; gap: .18em; color: var(--s-y-ink); animation: vrIn .5s cubic-bezier(.2,.8,.2,1); }
-.vr-logo { width: .72em; height: .72em; object-fit: contain; }
+.vr { display: inline-flex; vertical-align: baseline; clip-path: inset(-.05em -.5em -.3em -.5em); } /* clip, not overflow: overflow would move the baseline to the box bottom */
+.vr-in { display: inline-flex; align-items: baseline; gap: .18em; color: var(--s-y-ink); animation: vrIn .5s cubic-bezier(.2,.8,.2,1); }
+.vr-logo { width: .72em; height: .72em; object-fit: contain; align-self: baseline; vertical-align: baseline; transform: translateY(.06em); } /* logo bottom on the baseline, a hair below like a round letter */
 .vr-dk { display: none; }
 .dark .vr-lt { display: none; }
 .dark .vr-dk { display: inline; }
@@ -1294,19 +1294,27 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .lg-wstack i:first-child { margin-left: 0; }
 .lg-wstack img { width: 100%; height: 100%; object-fit: cover; }
 .lg-wstack i:nth-child(3) img { width: 70%; height: 70%; object-fit: contain; }
-/* hero: solid "Powered by Solana" badge with a live dot */
-.sol-badge { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 14px; border-radius: 12px; background: #0b0b0d; color: #fff; text-decoration: none; box-shadow: 0 6px 18px -8px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .08); animation: pillOpen .9s cubic-bezier(.2,.8,.2,1) .15s both; transition: transform .15s ease; }
-.sol-badge:hover { transform: translateY(-1px); }
-.sol-badge:active { transform: scale(.98); }
-.sol-badge .sb-live { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #4ade80; }
-.sol-badge .sb-live i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / .25); animation: livePulse 2.2s ease-in-out 1.2s infinite; }
-.sol-badge .sb-div { width: 1px; height: 20px; background: rgb(255 255 255 / .16); }
-.sol-badge img { width: 20px; height: 20px; border-radius: 5px; }
-.sol-badge .sb-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; }
-.sol-badge .sb-txt small { font-size: 9.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: rgb(255 255 255 / .55); }
-.sol-badge .sb-txt b { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
-.dark .sol-badge, [data-theme="dark"] .sol-badge { background: #fff; color: #0b0b0d; box-shadow: 0 6px 18px -8px rgb(0 0 0 / .6); }
-.dark .sol-badge .sb-div, [data-theme="dark"] .sol-badge .sb-div { background: rgb(0 0 0 / .14); }
-.dark .sol-badge .sb-txt small, [data-theme="dark"] .sol-badge .sb-txt small { color: rgb(0 0 0 / .5); }
-.dark .sol-badge .sb-live, [data-theme="dark"] .sol-badge .sb-live { color: #16a34a; }
-@media (max-width: 760px) { .sol-badge { height: 38px; gap: 8px; padding: 0 12px 0 11px; } .sol-badge .sb-txt b { font-size: 13.5px; } }
+/* hero badge: solid Warhol yellow, sharp corners; the logo glitches between our banana and Solana */
+.sol-badge { display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 18px 0 10px; border-radius: 8px; white-space: nowrap; color: #fff; background: #dd9a00; position: relative; overflow: visible;
+  animation: solOpen .8s cubic-bezier(.2,.8,.2,1) .15s both; }
+@keyframes solOpen { from { clip-path: inset(-30px calc(100% - 44px) 0 -30px round 8px); } to { clip-path: inset(-30px -30px 0 -30px round 8px); } }
+/* a small 3D crown tipped onto the top-left corner, overlapping only a little */
+.sb-crown { position: absolute; left: -13px; top: -17px; width: 34px; height: 26px; transform: rotate(-22deg); filter: drop-shadow(0 2px 2px rgb(90 55 0 / .35)); pointer-events: none; }
+.sb-text { font-size: 12.5px; font-weight: 700; letter-spacing: .01em; text-shadow: 0 1px 1px rgb(110 60 0 / .55); } /* white on amber needs the shadow to read */
+.sb-logo { position: relative; flex: none; width: 26px; height: 26px; filter: drop-shadow(0 1px 1px rgb(120 80 0 / .35)); }
+.sb-banana, .sb-sol { position: absolute; animation: sbSwap 4s linear infinite; }
+.sb-banana { inset: 1px; background: #fff; -webkit-mask: url(/brand/banana-solid.svg) center / contain no-repeat; mask: url(/brand/banana-solid.svg) center / contain no-repeat; }
+.sb-sol { inset: 2px; width: 22px; height: 22px; animation-delay: -2s; }
+/* on for ~45% of the loop, then a short RGB-split glitch out; the other logo runs half a loop behind */
+@keyframes sbSwap {
+  0%, 42% { opacity: 1; transform: none; clip-path: inset(0); filter: none; }
+  44% { opacity: 1; transform: translateX(-2px); clip-path: inset(0 0 55% 0); filter: drop-shadow(2px 0 #ff2e88) drop-shadow(-2px 0 #00e5ff); }
+  45.5% { opacity: .7; transform: translateX(2px); clip-path: inset(45% 0 0 0); filter: drop-shadow(-2px 0 #ff2e88) drop-shadow(2px 0 #00e5ff); }
+  47% { opacity: 1; transform: translateX(-1px); clip-path: inset(25% 0 30% 0); filter: drop-shadow(2px 0 #00e5ff); }
+  48.5%, 92% { opacity: 0; }
+  93.5% { opacity: 1; transform: translateX(2px); clip-path: inset(50% 0 0 0); filter: drop-shadow(-2px 0 #ff2e88) drop-shadow(2px 0 #00e5ff); }
+  95% { opacity: .6; transform: translateX(-2px); clip-path: inset(0 0 60% 0); filter: drop-shadow(2px 0 #ff2e88); }
+  96.5%, 100% { opacity: 1; transform: none; clip-path: inset(0); filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sb-banana { animation: none; } .sb-sol { animation: none; opacity: 0; } }
+@media (max-width: 760px) { .sb-crown { left: -11px; top: -15px; width: 29px; height: 22px; } .sol-badge { height: 38px; gap: 8px; padding: 0 16px 0 8px; } .sb-text { font-size: 11.5px; } .sb-logo { width: 22px; height: 22px; } .sb-sol { inset: 2px; width: 18px; height: 18px; } }

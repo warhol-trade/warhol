@@ -40,12 +40,29 @@ export default async function Home() {
           <BinaryBanana side="right" />
         </div>
         <div className="relative mx-auto max-w-[1100px]">
-          <a className="sol-badge" href="https://solana.com" target="_blank" rel="noreferrer" aria-label="Live, powered by Solana">
-            <span className="sb-live"><i />Live</span>
-            <span className="sb-div" />
-            <img src="/chains/solana.png" alt="" />
-            <span className="sb-txt"><small>Powered by</small><b>Solana</b></span>
-          </a>
+          <div className="sol-badge" role="note" aria-label="One MCP for all of crypto, built on Solana">
+            <span className="sb-logo" aria-hidden="true">
+              <span className="sb-banana" />
+              <img className="sb-sol" src="/chains/solana.png" alt="" />
+            </span>
+            <span className="sb-text">1 MCP for all of crypto</span>
+            <svg className="sb-crown" viewBox="0 0 64 48" aria-hidden="true">
+              <defs>
+                <linearGradient id="crG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff3b0" /><stop offset=".45" stopColor="#ffd23f" /><stop offset="1" stopColor="#d98e04" /></linearGradient>
+                <linearGradient id="crS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#b86e00" /><stop offset=".5" stopColor="#f6b100" /><stop offset="1" stopColor="#a86200" /></linearGradient>
+                <radialGradient id="crJ" cx=".35" cy=".35" r=".7"><stop offset="0" stopColor="#ffd1e8" /><stop offset=".5" stopColor="#ff3d8b" /><stop offset="1" stopColor="#9c0a4a" /></radialGradient>
+              </defs>
+              <path d="M6 38 L4 12 L19 24 L32 6 L45 24 L60 12 L58 38 Z" fill="url(#crG)" stroke="#8a5300" strokeWidth="1.6" strokeLinejoin="round" />
+              <path d="M8 16 L19 26 L32 9 L19 22 Z" fill="#fffbe0" opacity=".7" />
+              <rect x="5" y="36" width="54" height="9" rx="3" fill="url(#crS)" stroke="#8a5300" strokeWidth="1.6" />
+              <rect x="9" y="38" width="40" height="2" rx="1" fill="#fff6c8" opacity=".75" />
+              <circle cx="4" cy="11" r="3.4" fill="url(#crG)" stroke="#8a5300" strokeWidth="1.2" />
+              <circle cx="32" cy="5" r="3.8" fill="url(#crG)" stroke="#8a5300" strokeWidth="1.2" />
+              <circle cx="60" cy="11" r="3.4" fill="url(#crG)" stroke="#8a5300" strokeWidth="1.2" />
+              <circle cx="32" cy="27" r="5" fill="url(#crJ)" stroke="#7a0838" strokeWidth="1.2" />
+              <circle cx="30.4" cy="25.4" r="1.4" fill="#fff" opacity=".9" />
+            </svg>
+          </div>
           <h1 className="h mx-auto mt-6 text-[clamp(34px,6.5vw,90px)]">
             Give your AI <span className="text-[var(--s-y-ink)]">a wallet</span>
             <br />
@@ -107,7 +124,7 @@ export default async function Home() {
         <div className="how-grid">
           <HowCard n="01" icon={<img src="/3d/search.png" alt="" />} title="Research every chain" pill="trending()" line="Trending coins and DEX pools from CoinGecko, every number sourced." />
           <HowCard n="02" icon={<img src="/3d/bolt.png" alt="" />} title="Prepare the trade" pill="prepare_perp_order()" line="Your limits and the price are checked before you ever see it." />
-          <HowCard n="03" icon={<img src="/3d/check.png" alt="" />} title="You confirm" pill="1 tap" line="A card in the chat. Tap Confirm and it lands on Solana." />
+          <HowCard n="03" icon={<img src="/3d/check.png" alt="" />} title="You confirm" pill="1 hold" line="A card in the chat. Hold Confirm and it lands on Solana." />
         </div>
       </section>
 
@@ -125,7 +142,7 @@ export default async function Home() {
         <div className="mx-auto mt-14 grid max-w-[1000px] gap-8 text-center sm:grid-cols-3">
           <BigStat a={count ? String(count) : "100+"} b="perp markets on Phoenix" />
           <BigStat a="any" b="Solana token through Jupiter" />
-          <BigStat a="1 tap" b="to confirm, never the AI" />
+          <BigStat a="1 hold" b="to confirm, never the AI" />
         </div>
 
         <div className="relative mx-auto mt-14 max-w-[880px]">
@@ -140,7 +157,7 @@ export default async function Home() {
           <p className="mt-4 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">It only prepares. The button that signs is hidden from it and needs a one-time token only the card gets.</p>
           <div className="safety-art relative mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <GlassCard title={`$${safety.perActionUsd} a trade, $${safety.perDayUsd} a day`} body="Your starting limits. Over them is blocked, not asked." />
-            <GlassCard title={`${safety.priceGuardPct}% price check`} body="Phoenix's price against CoinGecko, when the AI asks and again when you tap." />
+            <GlassCard title={`${safety.priceGuardPct}% price check`} body="Phoenix's price against CoinGecko, when the AI asks and again when you confirm." />
             <GlassCard title="Saved addresses only" body="Money only leaves to addresses you saved. Never one the AI read." />
             <GlassCard title={`${safety.quoteSeconds}s quotes`} body="Every card expires. A stale price never gets signed." />
             <GlassCard title="Pause everything" body="One key stops every connected AI from trading." />
@@ -181,9 +198,9 @@ export default async function Home() {
           items={[
             { q: "How do I add money?", a: "Send USDC or SOL to your Warhol wallet on Solana. Or send ETH, USDC or USDT on Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain to your personal Relay address and it arrives as USDC. If a trade needs more, the card in the chat tells you exactly how much." },
             { q: "Who holds the keys?", a: "Warhol does, encrypted on our server, so a trade you confirm in the chat can be signed without opening another app. That makes it custodial in practice. Keep small amounts and withdraw what you are not using." },
-            { q: "What can it do on Solana?", a: `Buy and sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and the rest. Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Trade ${count ?? "100+"} Phoenix perps, from SOL and BTC to kBONK, FARTCOIN, stocks and gold. World prediction markets are next.` },
-            { q: "Can the AI trade without me?", a: "No. It prepares a trade, Warhol checks it, and a card appears. Only your tap on Confirm sends it. The AI cannot see or call that button." },
-            { q: "Where do the numbers come from?", a: "Prices, trends and token data from CoinGecko. Markets, funding and positions from Phoenix. Balances from Solana. Every answer carries its source and time." },
+            { q: "What can it do on Solana?", a: `Buy and sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and the rest. Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Trade ${count ?? "100+"} Phoenix perps, from SOL and BTC to kBONK, FARTCOIN, stocks and gold. Bet on Polymarket and Kalshi prediction markets through Jupiter. See what is trending on pump.fun and buy it, or launch your own coin, paired with SOL or a stock like NVDAx.` },
+            { q: "Can the AI trade without me?", a: "No. It prepares a trade, Warhol checks it, and a card appears. Only you holding Confirm on that card sends it. The AI cannot see or press that button." },
+            { q: "Where do the numbers come from?", a: "Prices, trends and token data from CoinGecko. Markets, funding and positions from Phoenix. Prediction odds from Jupiter. Balances from Solana. Every answer carries its source and time." },
             { q: "What does it cost?", a: "Nothing to Warhol during the beta. Phoenix charges its taker fee, shown on every card. You never need to buy SOL for gas: when a move needs some, Warhol turns a few cents of your USDC into SOL first." },
           ]}
         />
@@ -316,7 +333,7 @@ function Terminal({ sol, trending }: { sol: PerpMarket | null; trending: Trendin
     ["", `  → SOL ${mark != null ? usd(mark) : "live"} ${sol?.change24hPct != null ? pct(sol.change24hPct, 1) : ""} · funding ${sol?.fundingAnnualPct != null ? sol.fundingAnnualPct.toFixed(1) + "%/yr" : "live"}  (Phoenix)`, ""],
     [">", 'prepare_perp_order({ symbol: "SOL", side: "short", margin_usd: 10, leverage: 3 })', ""],
     ["", "  → limits ok · price check ok · card shown", ""],
-    ["→", "you tapped Confirm", "solscan ↗"],
+    ["→", "you held Confirm", "solscan ↗"],
   ];
   return (
     <div className="relative overflow-hidden rounded-[10px] bg-[#121212] text-left shadow-[0_30px_80px_-30px_rgba(0,0,0,.55)]">

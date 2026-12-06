@@ -72,7 +72,8 @@ async function action(kind: "deposit" | "withdraw", signer: KeyPairSigner, reser
   await m.reload();
   const reserve = m.getReserveByAddress(reserveAddress as never);
   if (!reserve) throw new Error("Kamino reserve not found");
-  const slot = await rpc().getSlot().send();
+  // a finalized slot: its block time exists; the newest "confirmed" slot often has no block yet ("Block not available")
+  const slot = await rpc().getSlot({ commitment: "finalized" }).send();
   const currentLedgerInstant = await k.resolveLedgerInstantForSlot(rpc(), slot, "warhol");
   const decimals = reserve.state.liquidity.mintDecimals;
   const amount = amountUi === "all" ? "18446744073709551615" : BigInt(Math.floor(amountUi * 10 ** Number(decimals))).toString();

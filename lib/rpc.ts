@@ -9,14 +9,17 @@ import { env } from "./env";
  * short backoff instead of failing the user's request.
  */
 export function rpcUrls(): string[] {
-  return [env.rpcUrl, process.env.SOLANA_RPC_URL_2].filter((u, i, a): u is string => Boolean(u) && a.indexOf(u) === i);
+  // SOLANA_RPC_URL_2 is the Helius Pro plan: it goes first, the other endpoint is the fallback
+  return [process.env.SOLANA_RPC_URL_2, env.rpcUrl].filter((u, i, a): u is string => Boolean(u) && a.indexOf(u) === i);
 }
 
 function balanced(urls: string[]) {
   const transports = urls.map((url) => createDefaultRpcTransport({ url }));
   let next = 0;
   const transport = (async (req: Parameters<(typeof transports)[0]>[0]) => {
-    const start = next++ % transports.length;
+    // always start on the Pro endpoint; take turns only while falling back
+    const start = 0;
+    next++;
     for (let i = 0; ; i++) {
       try {
         return await transports[(start + i) % transports.length](req);
@@ -38,4 +41,27 @@ export const solanaRpc = () => (client ??= balanced(rpcUrls()));
 export function rpcUrlFor(slot: number): string {
   const u = rpcUrls();
   return u[slot % u.length];
+}
+
+/**
+ * Priority fee in microlamports per compute unit, from Helius's live estimate ("high" level),
+ * so a transaction lands during busy minutes. Capped so the whole fee never passes
+ * MAX_FEE_LAMPORTS; falls back to a fixed price if the estimate is unavailable.
+ */
+const MAX_FEE_LAMPORTS = 500_000; // 0.0005 SOL
+export async function priorityFee(computeUnits: number, accountKeys: string[] = []): Promise<number> {
+  const floor = 50_000;
+  const cap = Math.floor((MAX_FEE_LAMPORTS * 1_000_000) / Math.max(computeUnits, 1));
+  const url = rpcUrls().find((u) => u.includes("helius"));
+  if (!url) return Math.min(floor, cap);
+  try {
+    const r = await fetch(url, {
+      method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(1500),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getPriorityFeeEstimate", params: [{ accountKeys: accountKeys.slice(0, 20), options: { priorityLevel: "High" } }] }),
+    });
+    const est = Number((await r.json())?.result?.priorityFeeEstimate);
+    return Math.min(cap, Math.max(floor, Number.isFinite(est) ? Math.ceil(est) : floor));
+  } catch {
+    return Math.min(floor, cap);
+  }
 }

@@ -21,6 +21,8 @@ export const GAS = {
   phoenixSetupSol: 0.02,
   /** New token account a swap or a USDC withdrawal may open. */
   ataRentSol: 0.0021,
+  /** pump.fun / PumpSwap buy: the per-user volume account pump opens on a first buy. */
+  pumpUserRentSol: 0.0018,
   /** pump.fun create: mint, bonding curve and metadata rent. */
   launchRentSol: 0.025,
   /** Kamino first deposit: user metadata + obligation rent. */

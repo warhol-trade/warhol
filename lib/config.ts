@@ -38,7 +38,7 @@ export const protocols = [
   { name: "Raydium", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/raydium.png", href: "https://raydium.io", live: true },
   { name: "Orca", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/orca.png", href: "https://orca.so", live: true },
   { name: "Meteora", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/meteora.png", href: "https://meteora.ag", live: true },
-  { name: "Pump", what: "Launch and buy coins", via: "direct", logo: "/protocols/pump.png", href: "https://pump.fun", live: true },
+  { name: "Pump", what: "Trending coins, launch and buy", via: "direct", logo: "/protocols/pump.png", href: "https://pump.fun", live: true },
   { name: "Jito", what: "Stake as JitoSOL", via: "Jupiter", logo: "/protocols/jito.png", href: "https://jito.network", live: true },
   { name: "Marinade", what: "Stake as mSOL", via: "Jupiter", logo: "/protocols/marinade.png", href: "https://marinade.finance", live: true },
   { name: "Sanctum", what: "Stake as INF", via: "Jupiter", logo: "/protocols/sanctum.png", href: "https://sanctum.so", live: true },
@@ -46,6 +46,6 @@ export const protocols = [
   { name: "Relay", what: "Deposit from any chain", via: "direct", logo: "/protocols/relay.png", href: "https://relay.link", live: true },
   { name: "CoinGecko", what: "Research, every chain", via: "direct", logo: "/protocols/coingecko.png", href: "https://www.coingecko.com", live: true },
   { name: "Kamino", what: "Lend for yield", via: "direct", logo: "/protocols/kamino.png", href: "https://kamino.finance", live: true },
-  { name: "Drift", what: "Perps and more", via: "next", logo: "/protocols/drift.png", href: "https://drift.trade", live: false },
+  { name: "Jupiter Prediction", what: "Polymarket and Kalshi markets", via: "direct", logo: "/protocols/jupiter.png", href: "https://jup.ag/prediction", live: true },
   { name: "World", what: "Prediction markets", via: "next", logo: "/protocols/world.png", href: "https://world.xyz", live: false },
 ] as const;

@@ -1,8 +1,9 @@
+import { predictionMarket, tradingActive, betPositions, placeBet, sellBet, MIN_BET_USD, PREDICT_SOURCE, marketImage } from "./predict";
 import "server-only";
 import { sql } from "./db";
 import { id, sha256, token } from "./crypto";
 import { getAccount, loadSecret, loadSigner, savedAddresses, spentToday, type Account } from "./users";
-import { checkImage, launchCoin, pumpCoinUrl, validateLaunch } from "./pump";
+import { checkImage, launchCoin, pumpCoinUrl, validateLaunch, findQuoteAsset } from "./pump";
 import { env } from "./env";
 import { getBalances, sendInstructions, solscanTx, solTransferIx, usdcTransferIxs, SOL_FEE_RESERVE } from "./solana";
 import { closePosition, depositCollateral, findMarket, openIsolated, phoenixAccount, registerTrader, sweepIdle, withdrawCollateral, type PerpMarket } from "./phoenix";
@@ -22,7 +23,7 @@ export const PRICE_GUARD_PCT = 1.5;
 /** Phoenix needs a little SOL for fees and one-time account rent. */
 export const MIN_SOL_FOR_TRADING = 0.02;
 
-export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert";
+export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert" | "bet" | "bet_sell";
 export type IntentStatus = "needs_confirmation" | "needs_funding" | "blocked" | "signed" | "filling" | "done" | "failed" | "rejected" | "expired";
 /** Swaps: block when Jupiter's route moves the price more than this. */
 export const MAX_PRICE_IMPACT_PCT = 3;
@@ -94,7 +95,7 @@ async function priceGuard(m: PerpMarket): Promise<Check> {
 export const fmtUsd = (n: number) =>
   n === 0 ? "$0" : n >= 1000 ? `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : n >= 1 ? `$${n.toFixed(2)}` : `$${n.toPrecision(4)}`;
 
-const APP_NAMES = { phoenix: "Phoenix perps", jupiter: "Jupiter swaps", staking: "Staking", pump: "pump.fun launches", kamino: "Kamino lending" } as const;
+const APP_NAMES = { phoenix: "Phoenix perps", jupiter: "Jupiter swaps", staking: "Staking", pump: "pump.fun launches", kamino: "Kamino lending", predict: "Prediction markets" } as const;
 
 /** The limits check, in order. The first failure decides the status. */
 async function baseChecks(acct: Account, usd: number, app?: keyof typeof APP_NAMES): Promise<Check[]> {
@@ -180,6 +181,8 @@ function intentTitle(it: IntentView): string {
   if (it.kind === "lend") return `Lend ${q.symbol} on Kamino`;
   if (it.kind === "lend_withdraw") return `Withdraw ${q.symbol} from Kamino`;
   if (it.kind === "launch") return `Launch $${q.symbol}`;
+  if (it.kind === "bet") return `Bet ${String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
+  if (it.kind === "bet_sell") return `Sell ${String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
   return `Send ${q.asset ?? ""}`;
 }
 
@@ -377,7 +380,8 @@ export async function confirmIntent(
           ${p.twitter ?? null}, ${p.telegram ?? null}, ${p.website ?? null})`;
       const secret = await loadSecret(userId);
       try {
-        const r = await launchCoin({ secretKey: secret, name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), uri: `${env.publicUrl}/api/token-meta/${launchId}`, devBuySol: p.devBuySol });
+        const pair = p.pairedWith ? await findQuoteAsset(p.pairedWith) : null;
+        const r = await launchCoin({ secretKey: secret, name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), uri: `${env.publicUrl}/api/token-meta/${launchId}`, devBuySol: pair ? 0 : p.devBuySol, quote: pair });
         await sql()`update launches set mint = ${r.mint}, signature = ${r.signature} where id = ${launchId}`;
         await sql()`update intents set quote = quote || ${JSON.stringify({ mint: r.mint, coinUrl: pumpCoinUrl(r.mint) })}::jsonb where id = ${intentId}`;
         return setStatus(intentId, "done", { signature: r.signature });
@@ -385,13 +389,33 @@ export async function confirmIntent(
         secret.fill(0);
       }
     }
+    if (it.kind === "bet") {
+      const p = it.params as unknown as BetParams;
+      const m = await predictionMarket(p.marketId);
+      const q0 = it.quote as { price?: number | null };
+      const now = p.side === "yes" ? m.yesPrice : m.noPrice;
+      if (m.status !== "open" || now == null) return setStatus(intentId, "blocked", { reason: `This market is ${m.status} now.` });
+      if (q0.price != null && now > q0.price * 1.03 + 0.005) return setStatus(intentId, "blocked", { reason: `The ${p.side.toUpperCase()} price moved from ${(q0.price * 100).toFixed(1)}¢ to ${(now * 100).toFixed(1)}¢ since the card was made. Ask again.` });
+      await setStatus(intentId, "filling");
+      await ensureUsdc(userId, signer, p.usd, parent);
+      const r = await placeBet(signer, p);
+      await sql()`update intents set quote = quote || ${JSON.stringify({ orderPubkey: r.orderPubkey, positionPubkey: r.positionPubkey })}::jsonb where id = ${intentId}`;
+      return setStatus(intentId, "done", { signature: r.signature });
+    }
+    if (it.kind === "bet_sell") {
+      const p = it.params as unknown as { positionPubkey: string };
+      await setStatus(intentId, "filling");
+      const r = await sellBet(signer, p.positionPubkey);
+      return setStatus(intentId, "done", { signature: r.signature });
+    }
     if (it.kind === "swap") {
       const q0 = it.quote as unknown as SwapQuote;
       await setStatus(intentId, "filling");
       if (q0.inMint === USDC_MINT) await ensureUsdc(userId, signer, q0.inAmount, parent);
       const fresh = await jupQuote(q0.inMint, q0.outMint, BigInt(q0.raw.inAmount), q0.raw.slippageBps);
-      if (Number(fresh.outAmount) < Number(q0.raw.outAmount) * 0.99) {
-        return setStatus(intentId, "blocked", { reason: `Price moved more than 1% since the quote (${q0.outAmount.toPrecision(6)} ${q0.outSymbol} expected). Ask again.` });
+      // the card promised "at least" minOut; block only when today's price can no longer keep that promise
+      if (Number(fresh.outAmount) < Number(q0.raw.otherAmountThreshold ?? Number(q0.raw.outAmount) * 0.99)) {
+        return setStatus(intentId, "blocked", { reason: `Price moved past the card's limit (at least ${q0.minOut.toPrecision(6)} ${q0.outSymbol}). Ask again.` });
       }
       const sig = await executeSwap(signer, fresh);
       return setStatus(intentId, "done", { signature: sig });
@@ -408,7 +432,7 @@ export type SwapQuote = {
   inMint: string; inSymbol: string; inName: string; inAmount: number; inIcon: string | null;
   outMint: string; outSymbol: string; outName: string; outAmount: number; minOut: number; outIcon: string | null;
   inUsd: number | null; outUsd: number | null; priceImpactPct: number; slippagePct: number;
-  rate: string; stakeBy?: string; raw: { inAmount: string; outAmount: string; slippageBps: number };
+  rate: string; stakeBy?: string; raw: { inAmount: string; outAmount: string; slippageBps: number; otherAmountThreshold?: string };
   asOf: string; source: string; gasNeedSol?: number; autoConvert?: string | null; gasNote?: string;
 };
 
@@ -423,7 +447,9 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
   const inAmount = p.amountIn === "usd" ? (inPrice ? p.amount / inPrice : NaN) : p.amount;
   if (!Number.isFinite(inAmount) || inAmount <= 0) throw new Error(`No price for ${tin.symbol}, so give the amount in ${tin.symbol}.`);
   const atoms = BigInt(Math.floor(inAmount * 10 ** tin.decimals));
-  const slippageBps = Math.min(300, Math.max(10, p.slippageBps ?? 50));
+  // memecoins (pump.fun mints, unverified tokens) move several % a minute: 0.5% slippage fails on chain
+  const volatile = /pump$/.test(tout.mint) || /pump$/.test(tin.mint) || !tout.verified || !tin.verified;
+  const slippageBps = Math.min(300, Math.max(10, p.slippageBps ?? (volatile ? 200 : 50)));
   const q = await jupQuote(tin.mint, tout.mint, atoms, slippageBps);
   const outAmount = Number(q.outAmount) / 10 ** tout.decimals;
   const minOut = Number(q.otherAmountThreshold) / 10 ** tout.decimals;
@@ -436,7 +462,19 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
   const checks = await baseChecks(acct, usd, isStake ? "staking" : "jupiter");
   // trust: verified token or real liquidity
   const liquid = tout.verified || (tout.liquidityUsd ?? 0) >= 50_000;
-  checks.splice(1, 0, { name: "Token", ok: liquid, detail: tout.verified ? `${tout.symbol} is verified on Jupiter` : `${tout.symbol} is unverified with ${fmtUsd(tout.liquidityUsd ?? 0)} liquidity (min $50,000)` });
+  // a brand-new coin (e.g. on a pump.fun curve) is allowed only when named by its exact address, and only small
+  const byMint = p.to.trim() === tout.mint;
+  const NEW_COIN_MAX_USD = 25;
+  const newCoin = !liquid && byMint;
+  const newCoinOk = newCoin && usd <= NEW_COIN_MAX_USD;
+  checks.splice(1, 0, {
+    name: "Token",
+    ok: liquid || newCoinOk,
+    detail: tout.verified ? `${tout.symbol} is verified on Jupiter`
+      : liquid ? `${tout.symbol} is unverified with ${fmtUsd(tout.liquidityUsd ?? 0)} liquidity`
+      : newCoin ? (newCoinOk ? `New coin, high risk: ${tout.symbol} is unverified with ${fmtUsd(tout.liquidityUsd ?? 0)} liquidity. Buys are capped at $${NEW_COIN_MAX_USD}.` : `New unverified coins are capped at $${NEW_COIN_MAX_USD} a buy`)
+      : `${tout.symbol} is unverified with ${fmtUsd(tout.liquidityUsd ?? 0)} liquidity. To buy a new coin, use its exact address (up to $${NEW_COIN_MAX_USD}).`,
+  });
   checks.push({ name: "Price impact", ok: impact <= MAX_PRICE_IMPACT_PCT, detail: `${impact.toFixed(2)}% through ${routeLabels(q).join(", ") || "Jupiter"} (max ${MAX_PRICE_IMPACT_PCT}%)` });
 
   // CoinGecko reference for the token received
@@ -461,7 +499,12 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
   const have = autoConvert ? inAmount : haveRaw;
   checks.push({ name: "Balance", ok: have >= inAmount, funding: tin.mint === SOL_MINT || tin.mint === USDC_MINT, detail: autoConvert ? `${haveRaw.toFixed(2)} USDC + SOL Warhol converts: ${autoConvert.toLowerCase()}` : `${haveRaw.toPrecision(6)} ${tin.symbol} available, ${inAmount.toPrecision(6)} needed` });
   const spendStable = autoConvert ? haveRaw : tin.mint === USDC_MINT || tin.mint === USDT_MINT ? inAmount : 0;
-  const gasNeedSol = tin.mint === SOL_MINT ? 0 : GAS.feeSol + GAS.ataRentSol;
+  // rent the route needs while it runs: the output token account, a temporary wrapped-SOL account when the
+  // route passes through SOL, and pump.fun's per-user volume account on a pump buy (found on the fork test)
+  const labels = q.routePlan.map((r) => r.swapInfo.label ?? "");
+  const viaSol = q.routePlan.some((r) => r.swapInfo.outputMint === SOL_MINT || r.swapInfo.inputMint === SOL_MINT);
+  const pumpRoute = labels.some((l) => /pump/i.test(l));
+  const gasNeedSol = tin.mint === SOL_MINT ? 0 : GAS.feeSol + GAS.ataRentSol + (viaSol ? GAS.ataRentSol : 0) + (pumpRoute ? GAS.pumpUserRentSol : 0);
   const g = tin.mint === SOL_MINT
     ? { check: { name: "Fees", ok: bal.sol >= inAmount + 0.004, funding: true, detail: `${bal.sol.toFixed(4)} SOL covers the swap and its fee` } as Check, needUsd: 0, needSol: 0 }
     : await gasCheck(acct, bal, gasNeedSol, spendStable);
@@ -480,7 +523,7 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
     outMint: tout.mint, outSymbol: tout.symbol, outName: tout.name, outAmount, minOut, outIcon: tout.icon,
     inUsd, outUsd, priceImpactPct: impact, slippagePct: slippageBps / 100,
     rate: `1 ${tin.symbol} = ${(outAmount / inAmount).toPrecision(6)} ${tout.symbol}`, stakeBy: lst?.by,
-    raw: { inAmount: q.inAmount, outAmount: q.outAmount, slippageBps }, asOf: new Date().toISOString(), gasNeedSol,
+    raw: { inAmount: q.inAmount, outAmount: q.outAmount, slippageBps, otherAmountThreshold: q.otherAmountThreshold }, asOf: new Date().toISOString(), gasNeedSol,
     autoConvert, gasNote: g.check.detail,
     source: "Jupiter route, CoinGecko reference",
   };
@@ -489,6 +532,8 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
 
 export type LaunchParams = {
   name: string; symbol: string; description?: string; imageUrl?: string; twitter?: string; telegram?: string; website?: string; devBuySol: number;
+  /** pump.fun custom pair: price the coin in this asset instead of SOL (e.g. NVDAx) */
+  pairedWith?: string;
 };
 
 /** A new coin on pump.fun, with an optional first buy by the creator. */
@@ -498,9 +543,13 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   if (bad) throw new Error(bad);
   const image = p.imageUrl?.trim() || `${env.publicUrl}/icon.png`;
   const imgErr = p.imageUrl ? await checkImage(image) : null;
+  const pair = p.pairedWith?.trim() ? await findQuoteAsset(p.pairedWith) : null;
+  if (p.pairedWith?.trim() && !["sol", "wsol"].includes(p.pairedWith.trim().toLowerCase()) && !pair) throw new Error(`pump.fun can't pair a coin with ${p.pairedWith}. Try a stock like NVDA, TSLA, SPY, AAPL, or USDC.`);
+  if (pair && p.devBuySol > 0) throw new Error(`A coin paired with ${pair.symbol} launches without a dev buy. Launch it, then buy it with a swap.`);
   const solPrice = await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0);
   const usd = p.devBuySol * solPrice;
   const checks = await baseChecks(acct, usd, "pump");
+  if (pair) checks.splice(1, 0, { name: "Pair", ok: true, detail: `Priced in ${pair.symbol} (${pair.name}) instead of SOL` });
   checks.splice(1, 0, { name: "Coin", ok: !imgErr, detail: imgErr ?? `${p.name.trim()} ($${p.symbol.trim().toUpperCase()})${p.imageUrl ? "" : ", Warhol banana as the image"}` });
   const bal = await getBalances(acct.wallet);
   // the dev buy, creation rent and fee are paid in SOL; Warhol turns USDC/USDT into the SOL that is missing
@@ -508,7 +557,7 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   const g = await gasCheck(acct, bal, need, 0);
   checks.push({ ...g.check, name: "Balance", detail: bal.sol >= need ? `${bal.sol.toFixed(4)} SOL covers the ${p.devBuySol} SOL dev buy and creation (${need.toFixed(3)} SOL)` : g.check.ok ? `Warhol turns USDC into the ${(need - bal.sol).toFixed(3)} SOL needed (${p.devBuySol} dev buy + creation)` : g.check.detail });
   const quote = {
-    venue: "pump.fun", name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), description: p.description?.trim() ?? "",
+    venue: "pump.fun", pairedWith: pair ? { symbol: pair.symbol, name: pair.name, mint: pair.mint } : null, name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), description: p.description?.trim() ?? "",
     image, devBuySol: p.devBuySol, devBuyUsd: usd, costSol: need, gasNeedSol: need, gasNote: g.check.ok && bal.sol < need ? g.check.detail : null, twitter: p.twitter ?? null, telegram: p.telegram ?? null, website: p.website ?? null,
     asOf: new Date().toISOString(), source: "pump.fun program (official SDK)",
   };
@@ -562,6 +611,56 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
 }
 
 /** "I sent it": run the same request again. Still short = the same intent is refreshed in place; funded = it is replaced by a confirmable one. */
+export type BetParams = { marketId: string; side: "yes" | "no"; usd: number };
+
+/** Buy YES or NO on a prediction market (Jupiter Prediction: Polymarket and Kalshi markets) with USDC. */
+export async function prepareBet(userId: string, p: BetParams, agent: string | null) {
+  const acct = (await getAccount(userId))!;
+  const [m, open, bal] = await Promise.all([predictionMarket(p.marketId), tradingActive(), getBalances(acct.wallet)]);
+  const price = p.side === "yes" ? m.yesPrice : m.noPrice;
+  const checks = await baseChecks(acct, p.usd, "predict");
+  checks.splice(1, 0,
+    { name: "Market", ok: m.status === "open" && open && price != null, detail: m.status !== "open" ? `This market is ${m.status}` : !open ? "Prediction trading is paused right now" : `${m.title || m.eventTitle || p.marketId} is open` },
+    { name: "Minimum", ok: p.usd >= MIN_BET_USD, detail: `${fmtUsd(p.usd)} of the ${fmtUsd(MIN_BET_USD)} minimum` },
+  );
+  checks.push({ name: "Balance", ok: bal.usdc >= p.usd, funding: true, detail: `${fmtUsd(bal.usdc)} USDC available, ${fmtUsd(p.usd)} needed` });
+  const g = await gasCheck(acct, bal, GAS.feeSol * 2 + GAS.ataRentSol, p.usd);
+  checks.push(g.check);
+  const needUsd = Math.max(g.needUsd, Math.ceil((p.usd - bal.usdc + 0.05) * 100) / 100, 0);
+  const contracts = price ? p.usd / price : null;
+  const quote = {
+    venue: "Jupiter Prediction", provider: m.provider, marketId: m.marketId, title: m.title, eventTitle: m.eventTitle, side: p.side, image: marketImage(m.image, m.eventTitle, m.title),
+    price, impliedPct: price != null ? price * 100 : null, contracts, payoutIfWinUsd: contracts, profitIfWinUsd: contracts != null ? contracts - p.usd : null,
+    closeTime: m.closeTime, rules: m.rules?.slice(0, 400) ?? null, gasNeedSol: g.check.ok && bal.sol < GAS.feeSol * 2 + GAS.ataRentSol ? GAS.feeSol * 2 + GAS.ataRentSol : 0,
+    gasNote: g.check.detail, source: PREDICT_SOURCE, asOf: new Date().toISOString(),
+  };
+  return insert(acct, "bet", p, quote, p.usd, checks, agent, () => fundingFor(acct, needUsd, g.needSol));
+}
+
+/** Sell every contract of one prediction position back to the market. */
+export async function prepareBetSell(userId: string, p: { marketId?: string; positionPubkey?: string }, agent: string | null) {
+  const acct = (await getAccount(userId))!;
+  const all = await betPositions(acct.wallet);
+  const pos = all.find((x) => x.pubkey === p.positionPubkey) ?? all.find((x) => x.marketId === p.marketId && !x.claimed);
+  if (!pos) throw new Error("No open prediction position matches. Call positions to see them.");
+  const m = await predictionMarket(pos.marketId).catch(() => null);
+  const sellPrice = pos.side === "yes" ? m?.yesSell : m?.noSell;
+  const value = sellPrice != null ? sellPrice * pos.contracts : pos.valueUsd;
+  const checks: Check[] = [
+    { name: "Agent active", ok: !acct.limits.paused, detail: acct.limits.paused ? "You paused agent trading on Warhol" : "Not paused" },
+    { name: "Market", ok: !m || m.status === "open", detail: m && m.status !== "open" ? `Market is ${m.status}${pos.claimable ? "; the position can be claimed instead" : ""}` : "Open for selling" },
+  ];
+  const bal = await getBalances(acct.wallet);
+  const g = await gasCheck(acct, bal, GAS.feeSol * 2, 0);
+  checks.push(g.check);
+  const quote = {
+    venue: "Jupiter Prediction", marketId: pos.marketId, positionPubkey: pos.pubkey, title: pos.title ?? m?.title, eventTitle: pos.eventTitle ?? m?.eventTitle ?? null,
+    side: pos.side, contracts: pos.contracts, sellPrice, valueUsd: value, costUsd: pos.costUsd, pnlUsd: value != null && pos.costUsd != null ? value - pos.costUsd : pos.pnlUsd,
+    gasNeedSol: g.check.ok && bal.sol < GAS.feeSol * 2 ? GAS.feeSol * 2 : 0, source: PREDICT_SOURCE, asOf: new Date().toISOString(),
+  };
+  return insert(acct, "bet_sell", { positionPubkey: pos.pubkey, marketId: pos.marketId }, quote, 0, checks, agent, () => fundingFor(acct, g.needUsd, g.needSol));
+}
+
 export async function recheckIntent(userId: string, intentId: string) {
   const it = await getIntent(userId, intentId);
   if (!it) throw new Error("Unknown intent");

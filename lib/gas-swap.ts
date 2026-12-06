@@ -1,7 +1,7 @@
 import "server-only";
 import type { KeyPairSigner } from "@solana/kit";
 import { GAS, USDT_MINT, gasTank, gasTotals, noteGasSwap, noteRepaid, noteSpend } from "./gas";
-import { executeSwap, SOL_MINT, type Quote } from "./jupiter";
+import { executeSwap, SOL_MINT, JUP, jupHeaders, type Quote } from "./jupiter";
 import { getBalances, sendInstructions, solTransferIx, solscanTx, tokenBalance, USDC_MINT } from "./solana";
 import { sql } from "./db";
 import { id } from "./crypto";
@@ -9,7 +9,7 @@ import { id } from "./crypto";
 const RENT_EXEMPT_SOL = 0.00089088;
 
 async function exactOutQuote(inputMint: string, lamports: bigint): Promise<Quote | null> {
-  const r = await fetch(`https://lite-api.jup.ag/swap/v1/quote?inputMint=${inputMint}&outputMint=${SOL_MINT}&amount=${lamports}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store" });
+  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${inputMint}&outputMint=${SOL_MINT}&amount=${lamports}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store", headers: jupHeaders() });
   return r.ok ? ((await r.json()) as Quote) : null;
 }
 
@@ -82,7 +82,7 @@ export async function ensureUsdc(userId: string, signer: KeyPairSigner, needUsd:
   const bal = await getBalances(signer.address);
   if (bal.usdc >= needUsd) return;
   const atoms = BigInt(Math.ceil((needUsd - bal.usdc) * 1.005 * 1e6));
-  const r = await fetch(`https://lite-api.jup.ag/swap/v1/quote?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=${atoms}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store" });
+  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=${atoms}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store", headers: jupHeaders() });
   if (!r.ok) throw new Error("Could not turn SOL into USDC right now. Try again in a moment.");
   const q = (await r.json()) as Quote;
   const maxSol = Number(q.otherAmountThreshold ?? q.inAmount) / 1e9;
