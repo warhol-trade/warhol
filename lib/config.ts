@@ -34,7 +34,7 @@ export const features = {
 /** The protocol wall on the site. "via" says how Warhol reaches it; soon = not wired yet. */
 export const protocols = [
   { name: "Phoenix", what: "Perps and charts", via: "direct", logo: "/protocols/phoenix.png", href: "https://phoenix.trade", live: true },
-  { name: "Jupiter", what: "Swaps, any token", via: "direct", logo: "/protocols/jupiter.png", href: "https://jup.ag", live: true },
+  { name: "Jupiter", what: "Swaps, limit orders, DCA", via: "direct", logo: "/protocols/jupiter.png", href: "https://jup.ag", live: true },
   { name: "Raydium", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/raydium.png", href: "https://raydium.io", live: true },
   { name: "Orca", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/orca.png", href: "https://orca.so", live: true },
   { name: "Meteora", what: "DEX liquidity", via: "Jupiter", logo: "/protocols/meteora.png", href: "https://meteora.ag", live: true },

@@ -43,7 +43,7 @@ export default async function Home() {
           <div className="sol-badge" role="note" aria-label="One MCP for all of crypto, built on Solana">
             <span className="sb-logo" aria-hidden="true">
               <span className="sb-banana" />
-              <img className="sb-sol" src="/chains/solana.png" alt="" />
+              
             </span>
             <span className="sb-text">1 MCP for all of crypto</span>
             <svg className="sb-crown" viewBox="0 0 64 48" aria-hidden="true">
@@ -198,7 +198,7 @@ export default async function Home() {
           items={[
             { q: "How do I add money?", a: "Send USDC or SOL to your Warhol wallet on Solana. Or send ETH, USDC or USDT on Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain to your personal Relay address and it arrives as USDC. If a trade needs more, the card in the chat tells you exactly how much." },
             { q: "Who holds the keys?", a: "Warhol does, encrypted on our server, so a trade you confirm in the chat can be signed without opening another app. That makes it custodial in practice. Keep small amounts and withdraw what you are not using." },
-            { q: "What can it do on Solana?", a: `Buy and sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and the rest. Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Trade ${count ?? "100+"} Phoenix perps, from SOL and BTC to kBONK, FARTCOIN, stocks and gold. Bet on Polymarket and Kalshi prediction markets through Jupiter. See what is trending on pump.fun and buy it, or launch your own coin, paired with SOL or a stock like NVDAx.` },
+            { q: "What can it do on Solana?", a: `Buy and sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and the rest. Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Trade ${count ?? "100+"} Phoenix perps, from SOL and BTC to kBONK, FARTCOIN, stocks and gold. Bet on Polymarket and Kalshi prediction markets through Jupiter. See what is trending on pump.fun and buy it, or launch your own coin, paired with SOL or a stock like NVDAx. Set limit orders, stop losses and DCA that run on their own.` },
             { q: "Can the AI trade without me?", a: "No. It prepares a trade, Warhol checks it, and a card appears. Only you holding Confirm on that card sends it. The AI cannot see or press that button." },
             { q: "Where do the numbers come from?", a: "Prices, trends and token data from CoinGecko. Markets, funding and positions from Phoenix. Prediction odds from Jupiter. Balances from Solana. Every answer carries its source and time." },
             { q: "What does it cost?", a: "Nothing to Warhol during the beta. Phoenix charges its taker fee, shown on every card. You never need to buy SOL for gas: when a move needs some, Warhol turns a few cents of your USDC into SOL first." },

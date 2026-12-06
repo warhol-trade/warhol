@@ -11,7 +11,7 @@ const ITEMS = [
   { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun. Pair it with SOL, USDC or a stock like NVDAx or TSLAx.", img: "build", live: true },
   { key: "defi", title: "Earn", line: "Lend and stake in one line.", body: "Lend USDC or SOL on Kamino at live rates, or stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Withdraw any time.", img: "defi", live: true },
   { key: "dash", title: "Your dashboard", line: "Every move, one place.", body: "Balance, allocation, open positions, today's budget and every move your AI made, live at warhol.trade/app. Shown with sample data.", img: "dashboard", live: true },
-  { key: "dca", title: "Limit orders and DCA", line: "Buy the dip, or a little every day.", body: "Standing orders your AI sets up and you approve once, inside your limits.", img: null, live: false },
+  { key: "dca", title: "Limit orders and DCA", line: "Buy the dip, or a little every day.", body: "Buy when a coin drops to your price, take profit, set a stop loss, or buy a little every hour, day or week. You approve once and it runs on its own. Cancel any time and the rest comes back.", img: "dca", live: true },
 ];
 
 /** The right shot for the site's theme: light and dark versions, swapped by CSS. */

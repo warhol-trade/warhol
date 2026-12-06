@@ -14,6 +14,7 @@ Checked against live APIs on 6 Dec 2026. "Live test" means a real mainnet transa
 | Charts, research, trending | CoinGecko Pro | REST + on-chain (GeckoTerminal) OHLCV, incl. pump.fun curves from creation | read only |
 | Deposits from 6 EVM chains | Relay | deposit address, delivered as USDC | |
 | Card / Apple Pay | MoonPay via Privy | onramp | |
+| Limit orders, stop loss, DCA | Jupiter order API | trigger/v2, per-wallet vault run by Jupiter | live 6 Dec: limit placed+listed+cancelled, DCA round filled+cancelled |
 | Gas without SOL | Warhol gas tank + Jupiter | swaps just enough USDC to SOL per move | see TESTS.md |
 
 ## Next, ranked by how much they help win and help users
@@ -21,7 +22,7 @@ Checked against live APIs on 6 Dec 2026. "Live test" means a real mainnet transa
 | # | What the user says | Protocol | Status of the API | Notes |
 |---|---|---|---|---|
 | 1 | "Bet $5 that BTC hits $150k" | Jupiter Prediction (Polymarket + Kalshi markets) | Live, beta. `api.jup.ag/prediction/v1`. Reads keyless (0.5 rps); orders need an `x-api-key`. Min order $5. | The prediction half of the Perps & Prediction Markets track. Buy orders are refused from US, South Korea and Australia IPs; our server runs in iad1 (US), so this needs a compliance decision before shipping. |
-| 2 | "Buy SOL if it drops to $50" / "DCA $10 a day into JUP" | Jupiter Trigger V2 (limit + DCA in one API) | Live. `api.jup.ag/trigger/v2`, `x-api-key`, JWT from a wallet signature. DCA rounds at least $10. | Lights up the DCA tile that is disabled on the landing page. Recurring V1 is deprecated; do not build on it. |
+| 2 | "Buy SOL if it drops to $50" / "DCA $10 a day into JUP" | Jupiter order API (limit + DCA) | Built 6 Dec, see Live today. | Phoenix next: a ladder of limit orders for "DCA into a perp". |
 | 3 | "Show me the chart of the coin I just launched" | CoinGecko on-chain OHLCV | Live, Pro key. 1-minute candles from creation. | Built; ships with the next approved deploy. Pool endpoint also gives bonding-curve graduation %. |
 | 4 | "Launch it on Bags so fees go to @friend" | Bags (Meteora DBC) | API with fee-share in basis points | Fee sharing to an X handle is a great demo. |
 | 5 | "Launch on Jupiter Studio / LetsBonk / Meteora" | Meteora DBC, Raydium LaunchLab | SDK / on-chain | Same Launch card, choice of launchpad. |

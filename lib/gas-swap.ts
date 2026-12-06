@@ -1,6 +1,6 @@
 import "server-only";
 import type { KeyPairSigner } from "@solana/kit";
-import { GAS, USDT_MINT, gasTank, gasTotals, noteGasSwap, noteRepaid, noteSpend } from "./gas";
+import { GAS, USDT_MINT, gasTank, gasTotals, noteGasSwap, noteRepaid, noteSpend, safeSol } from "./gas";
 import { executeSwap, SOL_MINT, JUP, jupHeaders, type Quote } from "./jupiter";
 import { getBalances, sendInstructions, solTransferIx, solscanTx, tokenBalance, USDC_MINT } from "./solana";
 import { sql } from "./db";
@@ -35,8 +35,9 @@ export async function recordConversion(userId: string, c: { from: string; to: st
  * (or USDT) into SOL, plus a small buffer for the next few fees. The tank pays that swap's fee
  * and is paid back in SOL straight after. Throws when there is nothing to convert.
  */
-export async function ensureSol(userId: string, signer: KeyPairSigner, needSol: number, parent?: Parent): Promise<void> {
-  if (needSol <= 0) return;
+export async function ensureSol(userId: string, signer: KeyPairSigner, rawNeedSol: number, parent?: Parent): Promise<void> {
+  if (rawNeedSol <= 0) return;
+  const needSol = safeSol(rawNeedSol);
   let bal = await getBalances(signer.address);
   const tank = await gasTank();
 

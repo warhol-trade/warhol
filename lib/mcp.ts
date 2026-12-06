@@ -11,7 +11,7 @@ import { getBalances, solscanAccount } from "./solana";
 import { perpMarkets, findMarket, phoenixAccount } from "./phoenix";
 import { prices, searchCoin, tokenResearch, trendingCoins, trendingPools } from "./coingecko";
 import {
-  confirmIntent, getIntent, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell } from "./intents";
+  confirmIntent, getIntent, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareStake, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell, prepareLimitOrder, prepareDca, prepareCancelOrder, listOrders } from "./intents";
 import { holdings, LSTS } from "./jupiter";
 import { evmDepositAddress } from "./relay";
 import { buildChart, INTERVALS, type Interval } from "./charts";
@@ -25,11 +25,14 @@ type Result = { content: { type: "text"; text: string }[]; structuredContent?: R
 export const SERVER_INSTRUCTIONS = `Warhol is the user's own Solana wallet, connected to this chat.
 Research: any coin on any chain with CoinGecko data (trending coins, trending DEX pools, token stats, prices), and candlestick charts with technical indicators (SMA, EMA, Bollinger, VWAP, RSI, MACD) from Phoenix and CoinGecko data, drawn in the chat.
 Act on Solana: buy or sell any Solana token through Jupiter (routes across Raydium, Orca, Meteora, Pump and more),
-stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), launch new coins on pump.fun, lend on Kamino for yield, and trade perpetual futures on Phoenix
+stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), lend on Kamino for yield, and trade perpetual futures on Phoenix
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
+pump.fun: see trending, new and top coins and buy one by its address; launch a new coin, paired with SOL, USDC or a tokenized stock like NVDAx.
+Prediction markets: Polymarket and Kalshi events through Jupiter; bet YES or NO from $5 and sell before the market resolves.
+Orders that run on their own: limit and stop orders (buy at a lower price, take profit, stop loss) and DCA (buy a token every hour, day or week), from $10; list and cancel them any time.
 Money in: Solana USDC/SOL directly, or from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain through a Relay deposit address.
 For a question about an open position or its PnL, call positions (with the symbol) and talk only about that position.
-Every action is two steps: a prepare_* tool checks the user's limits and shows a card; the user presses Confirm on that card.
+Every action is two steps: a prepare_* tool checks the user's limits and shows a card; the user holds Confirm on that card.
 If the wallet is short, the card shows exactly what to send and where, and turns into a Confirm card once the money lands. Do not tell the
 user the trade was blocked for a low balance; tell them how much to send and that the card updates by itself.
 You cannot confirm or sign anything. Every number comes with its source and time; cite them.
@@ -66,6 +69,9 @@ function intentText(it: IntentView): string {
     : it.kind === "launch" ? `Launch ${q.name} ($${q.symbol}) on pump.fun${Number(q.devBuySol) > 0 ? ` with a ${q.devBuySol} SOL first buy` : ""}`
     : it.kind === "bet" ? `Bet $${it.usd} on ${String(q.side).toUpperCase()} for "${q.title || q.eventTitle}"${q.eventTitle && q.title ? ` (${q.eventTitle})` : ""} at ${q.price != null ? (Number(q.price) * 100).toFixed(1) + "¢" : "market"} (${q.impliedPct != null ? Number(q.impliedPct).toFixed(0) + "% implied" : ""}); pays about $${Number(q.payoutIfWinUsd ?? 0).toFixed(2)} if it wins. Source ${q.source}, ${q.asOf}`
     : it.kind === "bet_sell" ? `Sell ${String(q.side).toUpperCase()} on "${q.title || q.eventTitle}": ${Number(q.contracts).toFixed(2)} contracts for about $${Number(q.valueUsd ?? 0).toFixed(2)}`
+    : it.kind === "limit" ? `${q.stop ? "Stop" : "Limit"} order: ${q.side === "buy" ? "buy" : "sell"} ${q.side === "buy" ? "$" + Number(q.inAmount).toFixed(2) + " of " + q.symbol : Number(q.inAmount).toPrecision(6) + " " + q.symbol} when ${q.symbol} goes ${q.condition} $${q.priceUsd} (now ${q.nowUsd != null ? "$" + Number(q.nowUsd).toPrecision(6) : "unknown"}), valid until ${String(q.expiresAt).slice(0, 10)}. The money waits in Jupiter's order vault until it fills or is cancelled`
+    : it.kind === "dca" ? `DCA: $${Number(q.perRoundUsd).toFixed(2)} of ${q.symbol} every ${q.every}, ${q.rounds} rounds ($${Number(q.totalUsd).toFixed(2)} total, deposited up front into Jupiter's order vault), first buy now, last around ${String(q.endsAt).slice(0, 10)}`
+    : it.kind === "order_cancel" ? `Cancel ${q.family === "dca" ? "DCA" : "limit order"} ${q.inSymbol} → ${q.outSymbol}; unfilled money returns to the wallet`
     : `Withdraw ${q.amount} ${q.asset}`;
   if (it.kind === "launch" && it.status === "done" && q.coinUrl) return `${head}. Live: ${q.coinUrl} (mint ${q.mint}). Tx: ${it.explorer}. Its live chart: call chart with coin "${q.mint}" and interval "1m".`;
   if (it.status === "needs_funding") {
@@ -381,6 +387,70 @@ export function registerWarhol(server: Server) {
     } catch (e) { return fail(e); }
   });
 
+  server.registerTool("prepare_limit_order", {
+    title: "Prepare a limit or stop order",
+    description: `Prepare an order that waits for a price: buy a Solana token when it drops to a price, sell when it rises to one (take profit), or sell if it falls below one (stop loss). Use for "buy SOL if it hits $50", "sell my BONK at $0.00003", "stop loss on JUP at $0.40". Minimum $${10}. side buy spends usd of USDC; side sell sells amount of the token (or usd worth). when defaults to below for buy, above for sell; set when "below" with side sell for a stop loss. The order runs on its own once confirmed, up to days (default 30). Checks limits; the user holds Confirm.`,
+    inputSchema: z.object({
+      side: z.enum(["buy", "sell"]), token: z.string().describe("Symbol, name or mint, e.g. SOL, BONK"),
+      price_usd: z.number().positive().describe("Trigger price in USD"),
+      usd: z.number().positive().optional().describe("Dollars to spend (buy) or sell"),
+      amount: z.number().positive().optional().describe("Token amount to sell"),
+      when: z.enum(["above", "below"]).optional(), days: z.number().int().min(1).max(90).optional(),
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { side: "buy" | "sell"; token: string; price_usd: number; usd?: number; amount?: number; when?: "above" | "below"; days?: number }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareLimitOrder(userId, { side: a.side, token: a.token, priceUsd: a.price_usd, usd: a.usd, amount: a.amount, when: a.when, days: a.days }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_dca", {
+    title: "Prepare a DCA (recurring buy)",
+    description: "Prepare buying a Solana token with USDC in equal rounds on a schedule: \"buy $10 of SOL every day for a week\", \"DCA $50 into JUP weekly\". usd is the total, split into rounds (at least 2, at least $10 each), every hour, day or week; the first buy is now. The whole amount is deposited up front and runs on its own. Checks limits; the user holds Confirm.",
+    inputSchema: z.object({ token: z.string(), usd: z.number().positive().describe("Total USDC"), rounds: z.number().int().min(2).max(100), every: z.enum(["hour", "day", "week"]) }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { token: string; usd: number; rounds: number; every: "hour" | "day" | "week" }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareDca(userId, a, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("orders", {
+    title: "Open limit orders and DCAs",
+    description: "List the user's open limit and stop orders and active DCAs, with ids for cancelling. Read only.",
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async (_a: Record<string, never>, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const os = await listOrders(userId);
+      const line = (o: (typeof os)[number]) => o.family === "dca"
+        ? `DCA ${o.inSymbol} → ${o.outSymbol}: ${o.roundsFilled ?? 0}/${o.rounds ?? "?"} rounds done, every ${o.intervalSeconds ? Math.round(o.intervalSeconds / 3600) + "h" : "?"}, ${o.remaining ?? "?"} ${o.inSymbol} left [${o.id}]`
+        : `${o.inSymbol} → ${o.outSymbol} when ${o.family === "price" ? (o.inSymbol === "USDC" ? o.outSymbol : o.inSymbol) : ""} goes ${o.condition} $${o.priceUsd}: ${o.remaining ?? o.inAmount ?? "?"} ${o.inSymbol}, ${o.state}${o.expiresAt ? ", until " + new Date(o.expiresAt).toISOString().slice(0, 10) : ""} [${o.id}]`;
+      return text(os.length ? `Open orders:\n${os.map(line).join("\n")}\nSource: Jupiter order API, ${new Date().toISOString()}.` : `No open limit orders or DCAs. Source: Jupiter order API, ${new Date().toISOString()}.`, { view: "orders", orders: os });
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_cancel_order", {
+    title: "Prepare cancelling an order",
+    description: "Prepare cancelling one open limit/stop order or DCA by its id from orders. Unfilled money returns to the wallet; filled rounds stay. The user holds Confirm.",
+    inputSchema: z.object({ order_id: z.string() }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ order_id }: { order_id: string }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareCancelOrder(userId, order_id, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
   server.registerTool("prepare_sell_bet", {
     title: "Prepare selling a prediction position",
     description: "Prepare selling all contracts of one open prediction-market position before it resolves (by market_id, or position from positions). Shows a confirm card; the user presses Confirm.",
@@ -443,7 +513,7 @@ export function registerWarhol(server: Server) {
   }, async (a: { sol_amount: number; lst?: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareSwap(userId, { from: "SOL", to: a.lst ?? "JITOSOL", amount: a.sol_amount, amountIn: "token", purpose: "stake" }, agent);
+      const { intent, confirmToken } = await prepareStake(userId, a.sol_amount, a.lst ?? "JITOSOL", agent);
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });

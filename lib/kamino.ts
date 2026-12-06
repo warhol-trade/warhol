@@ -73,8 +73,14 @@ async function action(kind: "deposit" | "withdraw", signer: KeyPairSigner, reser
   const reserve = m.getReserveByAddress(reserveAddress as never);
   if (!reserve) throw new Error("Kamino reserve not found");
   // a finalized slot: its block time exists; the newest "confirmed" slot often has no block yet ("Block not available")
+  // RPC nodes sometimes have no block for a slot ("Block not available"): step back a few slots until one answers
   const slot = await rpc().getSlot({ commitment: "finalized" }).send();
-  const currentLedgerInstant = await k.resolveLedgerInstantForSlot(rpc(), slot, "warhol");
+  let currentLedgerInstant: Awaited<ReturnType<typeof k.resolveLedgerInstantForSlot>> | undefined;
+  let lastErr: unknown;
+  for (const back of [0n, 2n, 5n, 10n, 20n, 40n]) {
+    try { currentLedgerInstant = await k.resolveLedgerInstantForSlot(rpc(), slot - back, "warhol"); break; } catch (e) { lastErr = e; }
+  }
+  if (!currentLedgerInstant) throw lastErr;
   const decimals = reserve.state.liquidity.mintDecimals;
   const amount = amountUi === "all" ? "18446744073709551615" : BigInt(Math.floor(amountUi * 10 ** Number(decimals))).toString();
   const props = {
@@ -86,9 +92,25 @@ async function action(kind: "deposit" | "withdraw", signer: KeyPairSigner, reser
   return [...a.setupIxs, ...a.lendingIxs, ...a.cleanupIxs] as unknown as Instruction[];
 }
 
+/**
+ * Kamino's first move for a wallet (account set-up in the same transaction) sometimes fails the
+ * pre-send simulation once and passes when rebuilt (seen live 6 Dec 2026). A failed simulation means
+ * nothing was sent, so rebuilding and retrying cannot move money twice. Other errors are not retried.
+ */
+async function sendWithRebuild(kind: "deposit" | "withdraw", signer: KeyPairSigner, reserve: string, amountUi: number | "all") {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await sendInstructions(signer, await action(kind, signer, reserve, amountUi), { computeUnits: 1_000_000 });
+    } catch (e) {
+      const preflight = /-32002|-32004|-32007|simulation failed|Simulation failed|Blockhash not found|not a recent slot|Block not available/i.test(String((e as Error)?.message ?? e));
+      if (!preflight || attempt >= 4) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
+  }
+}
 export async function kaminoDeposit(signer: KeyPairSigner, reserve: string, amountUi: number) {
-  return sendInstructions(signer, await action("deposit", signer, reserve, amountUi), { computeUnits: 1_000_000 });
+  return sendWithRebuild("deposit", signer, reserve, amountUi);
 }
 export async function kaminoWithdraw(signer: KeyPairSigner, reserve: string, amountUi: number | "all") {
-  return sendInstructions(signer, await action("withdraw", signer, reserve, amountUi), { computeUnits: 1_000_000 });
+  return sendWithRebuild("withdraw", signer, reserve, amountUi);
 }

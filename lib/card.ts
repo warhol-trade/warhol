@@ -239,6 +239,19 @@ function spec(it,q){const k=it.kind;
   rows:[["Amount",num(q.amount)+" "+esc(q.symbol)],q.supplyApyPct!=null&&q.usd!=null&&k==="lend"&&["Earns, about",usd(q.usd*q.supplyApyPct/100)+" a year"],["Deposited now",q.deposited!=null?num(q.deposited)+" "+esc(q.symbol):"none"],["Withdraw","any time"],conv,gasr,lim]}}
  if(k==="launch"){const pf=PROTO("pump");return {top:av(q.image,q.symbol,pf),t1:"$"+esc(q.symbol),t2:[null,esc(q.name)+", new coin"],amt:num(q.costSol,3)+" SOL",amt2:q.devBuySol?"with your first buy":"to launch, about",app:[pf,"pump.fun"],
   rows:[q.pairedWith&&["Paired with",esc(q.pairedWith.symbol)],["Dev buy",q.devBuySol?num(q.devBuySol,3)+" SOL":"none"],["Bonding curve","pump.fun"],q.coinUrl&&["Coin",'<a class="lnk" data-href="'+esc(q.coinUrl)+'">Open on pump.fun</a>'],conv,gasr,lim]}}
+ if(k==="limit"){const jp=PROTO("jupiter");const buy=q.side==="buy";const dt=d=>new Date(d).toLocaleDateString([],{month:"short",day:"numeric"});
+  return {top:pair(tokIcon(buy?"USDC":q.symbol,buy?null:q.icon),buy?"USDC":q.symbol,tokIcon(buy?q.symbol:"USDC",buy?q.icon:null),buy?q.symbol:"USDC"),
+   t1:(q.stop?"Stop loss on ":buy?"Buy ":"Sell ")+esc(q.symbol)+" at "+usd(q.priceUsd),t2:[jp,(q.stop?"Stop order":"Limit order")+", runs on its own"],
+   amt:buy?usd(q.inAmount):num(q.inAmount)+" "+esc(q.symbol),amt2:"when "+esc(q.symbol)+" goes "+esc(q.condition)+" "+usd(q.priceUsd),app:[jp,"Jupiter"],
+   rows:[q.nowUsd!=null&&[esc(q.symbol)+" now",usd(q.nowUsd)],["Trigger",esc(q.condition)+" "+usd(q.priceUsd)],!buy&&["Worth now, about",usd(q.usd)],["Valid until",dt(q.expiresAt)],["Held by","Jupiter's order vault until it fills"],["Cancel","any time, money comes back"],conv,gasr,lim]}}
+ if(k==="dca"){const jp=PROTO("jupiter");const ev={hour:"hour",day:"day",week:"week"}[q.every]||q.every;
+  return {top:pair(tokIcon("USDC",null),"USDC",tokIcon(q.symbol,q.icon),q.symbol),t1:"DCA into "+esc(q.symbol),t2:[jp,usd(q.perRoundUsd)+" every "+esc(ev)],
+   amt:usd(q.totalUsd),amt2:q.rounds+" buys, first one now",app:[jp,"Jupiter"],
+   rows:[["Each buy",usd(q.perRoundUsd)],["How often","every "+esc(ev)],["Last buy, about",new Date(q.endsAt).toLocaleDateString([],{month:"short",day:"numeric"})],q.nowUsd!=null&&[esc(q.symbol)+" now",usd(q.nowUsd)],["Held by","Jupiter's order vault, paid out each round"],["Cancel","any time, the rest comes back"],conv,gasr,lim]}}
+ if(k==="order_cancel"){const jp=PROTO("jupiter");
+  return {top:pair(tokIcon(q.inSymbol,null),q.inSymbol,tokIcon(q.outSymbol,null),q.outSymbol),t1:"Cancel "+(q.family==="dca"?"DCA":"order"),t2:[jp,esc(q.inSymbol)+" to "+esc(q.outSymbol)],
+   amt:"",amt2:"",app:[jp,"Jupiter"],
+   rows:[q.priceUsd!=null&&["Trigger",esc(q.condition||"")+" "+usd(q.priceUsd)],q.rounds!=null&&["Rounds done",(q.roundsFilled||0)+" of "+q.rounds],["Unfilled money","back to your wallet"],gasr]}}
  if(k==="bet"||k==="bet_sell"){const jp=PROTO("jupiter");const yes=q.side==="yes";const side=yes?"Yes":"No";
   const top='<div class="av">'+(q.image?coin(q.image,side):'<span class="coin '+(yes?"yes":"no")+'">'+(yes?"YES":"NO")+'</span>')+'<img class="app" src="'+jp+'" alt=""></div>';
   const venue=q.provider==="kalshi"?"Kalshi":q.provider==="polymarket"?"Polymarket":"Jupiter";
@@ -289,6 +302,9 @@ function headline(it,q){const k=it.kind;
  if(k==="bet")return ["You bet "+usd(it.usd)+" on "+(q.side==="yes"?"YES":"NO"),esc(q.title||q.eventTitle||"")+(q.payoutIfWinUsd!=null?", pays "+usd(q.payoutIfWinUsd)+" if it wins":"")];
  if(k==="bet_sell")return ["Sold your "+esc(String(q.side||"").toUpperCase())+" position",q.valueUsd!=null?"About "+usd(q.valueUsd)+" back in USDC":""];
  if(k==="withdraw")return ["Sent "+num(q.amount)+" "+esc(q.asset),q.to?"to "+esc(q.to.label):""];
+ if(k==="limit")return [(q.stop?"Stop":"Limit")+" order is live","Runs on its own: "+(q.side==="buy"?"buys":"sells")+" "+esc(q.symbol)+" when it goes "+esc(q.condition)+" "+usd(q.priceUsd)];
+ if(k==="dca")return ["DCA into "+esc(q.symbol)+" is running",usd(q.perRoundUsd)+" every "+esc(q.every)+", "+q.rounds+" buys. The first one goes now"];
+ if(k==="order_cancel")return ["Order cancelled","Unfilled money is back in your wallet"];
  return ["Done",""]}
 function outcome(it,q){
  if(it.status==="done"){const h=headline(it,q);return '<div class="hero ok"><span class="hico">'+CHECK+'</span><div><b>'+h[0]+'</b><small>'+h[1]+'</small></div></div>'}
@@ -305,6 +321,8 @@ function compact(it,q){const k=it.kind,p=q.position||{};
  if(k==="bet")return rows([["Market",esc(q.title||"")],["Side",q.side==="yes"?"YES":"NO"],["Price",q.price!=null?num(q.price*100,1)+"¢":"n/a"],["Contracts, about",num(q.contracts,2)]],true);
  if(k==="bet_sell")return rows([["Market",esc(q.title||"")],["Contracts",num(q.contracts,2)],q.valueUsd!=null&&["Got back, about",usd(q.valueUsd)]],true);
  if(k==="withdraw")return rows([["Amount",num(q.amount)+" "+esc(q.asset)],["To",'<span class="mono">'+esc(q.to?q.to.label+" "+short(q.to.address):"")+'</span>']],true);
+ if(k==="limit")return rows([["Order",(q.side==="buy"?"Buy ":"Sell ")+esc(q.symbol)],["Trigger",esc(q.condition)+" "+usd(q.priceUsd)],["Amount",q.side==="buy"?usd(q.inAmount):num(q.inAmount)+" "+esc(q.symbol)],["Valid until",new Date(q.expiresAt).toLocaleDateString([],{month:"short",day:"numeric"})]],true);
+ if(k==="dca")return rows([["Each buy",usd(q.perRoundUsd)],["How often","every "+esc(q.every)],["Buys",String(q.rounds)],["Total",usd(q.totalUsd)]],true);
  return ""}
 function doneFoot(it,q){const b=[];
  if(it.explorer)b.push('<button class="ghost" data-href="'+esc(it.explorer)+'">View on Solscan</button>');

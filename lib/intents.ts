@@ -1,3 +1,5 @@
+import type { KeyPairSigner } from "@solana/kit";
+import { cancelOrder, createDcaOrder, createLimitOrder, MIN_ORDER_USD, openOrders, ORDERS_SOURCE } from "./orders";
 import { predictionMarket, tradingActive, betPositions, placeBet, sellBet, MIN_BET_USD, PREDICT_SOURCE, marketImage } from "./predict";
 import "server-only";
 import { sql } from "./db";
@@ -8,11 +10,11 @@ import { env } from "./env";
 import { getBalances, sendInstructions, solscanTx, solTransferIx, usdcTransferIxs, SOL_FEE_RESERVE } from "./solana";
 import { closePosition, depositCollateral, findMarket, openIsolated, phoenixAccount, registerTrader, sweepIdle, withdrawCollateral, type PerpMarket } from "./phoenix";
 import { prices, tokenPriceByContract } from "./coingecko";
-import { executeSwap, quote as jupQuote, resolveToken, routeLabels, SOL_MINT, LSTS, type Quote } from "./jupiter";
+import { executeSwap, quote as jupQuote, resolveToken, routeLabels, SOL_MINT, LSTS, tokensByMint, type Quote } from "./jupiter";
 import { evmDepositAddress } from "./relay";
 import { findKaminoReserve, kaminoDeposit, kaminoPositions, kaminoWithdraw } from "./kamino";
 import QRCode from "qrcode";
-import { GAS, USDT_MINT, gasTank } from "./gas";
+import { GAS, USDT_MINT, gasTank, safeSol } from "./gas";
 import { ensureSol, ensureUsdc, SOL_FLOOR, type Parent } from "./gas-swap";
 import { USDC_MINT, tokenBalance } from "./solana";
 
@@ -23,7 +25,7 @@ export const PRICE_GUARD_PCT = 1.5;
 /** Phoenix needs a little SOL for fees and one-time account rent. */
 export const MIN_SOL_FOR_TRADING = 0.02;
 
-export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert" | "bet" | "bet_sell";
+export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert" | "bet" | "bet_sell" | "limit" | "dca" | "order_cancel";
 export type IntentStatus = "needs_confirmation" | "needs_funding" | "blocked" | "signed" | "filling" | "done" | "failed" | "rejected" | "expired";
 /** Swaps: block when Jupiter's route moves the price more than this. */
 export const MAX_PRICE_IMPACT_PCT = 3;
@@ -151,7 +153,8 @@ async function insert(acct: Account, kind: IntentKind, params: object, quote: ob
  * Network fees without SOL: when the wallet is short of `needSol`, Warhol will turn some USDC/USDT
  * into SOL at confirm time (lib/gas-swap.ts). `spendStableUsd` is stablecoin the move itself uses.
  */
-async function gasCheck(acct: Account, bal: { sol: number; usdc: number }, needSol: number, spendStableUsd: number): Promise<{ check: Check; needUsd: number; needSol: number }> {
+async function gasCheck(acct: Account, bal: { sol: number; usdc: number }, rawNeedSol: number, spendStableUsd: number): Promise<{ check: Check; needUsd: number; needSol: number }> {
+  const needSol = safeSol(rawNeedSol);
   if (bal.sol >= needSol) return { check: { name: "Fees", ok: true, detail: `${bal.sol.toFixed(4)} SOL covers network fees` }, needUsd: 0, needSol: 0 };
   const [tank, solPrice, usdt] = await Promise.all([
     gasTank().catch(() => null),
@@ -183,6 +186,9 @@ function intentTitle(it: IntentView): string {
   if (it.kind === "launch") return `Launch $${q.symbol}`;
   if (it.kind === "bet") return `Bet ${String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
   if (it.kind === "bet_sell") return `Sell ${String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
+  if (it.kind === "limit") return `${q.side === "buy" ? "Buy" : "Sell"} ${q.symbol} at $${q.priceUsd}`;
+  if (it.kind === "dca") return `DCA into ${q.symbol}`;
+  if (it.kind === "order_cancel") return `Cancel order`;
   return `Send ${q.asset ?? ""}`;
 }
 
@@ -264,6 +270,9 @@ export async function prepareWithdraw(userId: string, p: WithdrawParams, agent: 
     detail: dest ? `${dest.label} (${dest.address.slice(0, 4)}...${dest.address.slice(-4)}), saved by you on Warhol` : "Withdrawals only go to addresses you saved yourself on Warhol",
   });
   const have = p.asset === "USDC" ? bal.usdc : bal.sol - SOL_FEE_RESERVE;
+  // the wallet shows rounded balances (6.99 for 6.9897): asking for the shown amount means "all of it"
+  const dust = p.asset === "USDC" ? 0.01 : 0.0001;
+  if (have > 0 && p.amount > have && p.amount - have <= dust) p = { ...p, amount: Math.floor(have * (p.asset === "USDC" ? 1e6 : 1e9)) / (p.asset === "USDC" ? 1e6 : 1e9) };
   checks.push({ name: "Balance", ok: have >= p.amount, detail: `${have.toFixed(p.asset === "SOL" ? 4 : 2)} ${p.asset} available` });
   // USDC out: fee plus possibly the recipient's token account; it comes out of the USDC that stays behind
   const gasNeedSol = p.asset === "USDC" ? GAS.feeSol + GAS.ataRentSol : 0;
@@ -405,8 +414,36 @@ export async function confirmIntent(
     if (it.kind === "bet_sell") {
       const p = it.params as unknown as { positionPubkey: string };
       await setStatus(intentId, "filling");
+      const before = await tokenBalance(signer.address, JUPUSD_MINT).catch(() => 0);
       const r = await sellBet(signer, p.positionPubkey);
+      // Jupiter pays sales out in JupUSD; turn it back into USDC so the wallet keeps one cash balance
+      await jupusdToUsdc(signer, before).catch(() => null);
       return setStatus(intentId, "done", { signature: r.signature });
+    }
+    if (it.kind === "limit") {
+      const q = it.quote as unknown as LimitQuote;
+      await setStatus(intentId, "filling");
+      if (q.inMint === USDC_MINT) await ensureUsdc(userId, signer, q.inAmount, parent);
+      const r = await createLimitOrder(signer, {
+        inputMint: q.inMint, outputMint: q.outMint, atoms: BigInt(q.inAtoms), triggerMint: q.mint,
+        condition: q.condition, priceUsd: q.priceUsd, expiresAt: Date.parse(q.expiresAt),
+      });
+      await sql()`update intents set quote = quote || ${JSON.stringify({ orderId: r.id })}::jsonb where id = ${intentId}`;
+      return setStatus(intentId, "done", { signature: r.signature });
+    }
+    if (it.kind === "dca") {
+      const q = it.quote as unknown as DcaQuote;
+      await setStatus(intentId, "filling");
+      await ensureUsdc(userId, signer, q.totalUsd, parent);
+      const r = await createDcaOrder(signer, { inputMint: USDC_MINT, outputMint: q.mint, atoms: BigInt(Math.floor(q.totalUsd * 1e6)), rounds: q.rounds, intervalSeconds: q.intervalSeconds });
+      await sql()`update intents set quote = quote || ${JSON.stringify({ orderId: r.id })}::jsonb where id = ${intentId}`;
+      return setStatus(intentId, "done", { signature: r.signature });
+    }
+    if (it.kind === "order_cancel") {
+      const p = it.params as unknown as { orderId: string; family: "price" | "dca" };
+      await setStatus(intentId, "filling");
+      const sig = await cancelOrder(signer, p.family, p.orderId);
+      return setStatus(intentId, "done", { signature: sig || undefined });
     }
     if (it.kind === "swap") {
       const q0 = it.quote as unknown as SwapQuote;
@@ -437,6 +474,29 @@ export type SwapQuote = {
 };
 
 /** Any token to any token on Solana through Jupiter (Raydium, Orca, Meteora, Pump...). Staking = swapping SOL into an LST. */
+/** Stake SOL into an LST. A wallet without the SOL but with enough USDC stakes straight from USDC in one Jupiter swap. */
+const JUPUSD_MINT = "JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD";
+/** Wait for a prediction sale to fill (up to ~40 s), then swap the JupUSD it paid into USDC. */
+async function jupusdToUsdc(signer: KeyPairSigner, before: number) {
+  let bal = before;
+  for (let i = 0; i < 20 && bal <= before + 0.01; i++) { await new Promise((r) => setTimeout(r, 2000)); bal = await tokenBalance(signer.address, JUPUSD_MINT).catch(() => bal); }
+  if (bal < 0.05) return null;
+  const q = await jupQuote(JUPUSD_MINT, USDC_MINT, BigInt(Math.floor(bal * 1e6)), 30);
+  return executeSwap(signer, q);
+}
+
+export async function prepareStake(userId: string, solAmount: number, lst: string, agent: string | null) {
+  const acct = (await getAccount(userId))!;
+  const bal = await getBalances(acct.wallet);
+  if (Math.max(0, bal.sol - SOL_KEEP) < solAmount) {
+    const solPx = await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0);
+    const usdc = solPx ? await tokenBalance(acct.wallet, USDC_MINT) : 0;
+    const usd = Math.ceil(solAmount * solPx * 100) / 100;
+    if (solPx && usdc >= usd) return prepareSwap(userId, { from: "USDC", to: lst, amount: usd, amountIn: "usd", purpose: "stake" }, agent);
+  }
+  return prepareSwap(userId, { from: "SOL", to: lst, amount: solAmount, amountIn: "token", purpose: "stake" }, agent);
+}
+
 export async function prepareSwap(userId: string, p: SwapParams, agent: string | null) {
   const acct = (await getAccount(userId))!;
   const [tin, tout] = await Promise.all([resolveToken(p.from), resolveToken(p.to)]);
@@ -574,7 +634,9 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
   const r = await findKaminoReserve(p.symbol);
   if (!r) throw new Error(`Kamino's main market has no ${p.symbol} reserve. Call lending_rates to see what is offered.`);
   const tokenUsd = r.symbol.toUpperCase().includes("USD") ? 1 : await tokenPriceByContract(r.mint).catch(() => null) ?? 0;
-  const positions = await kaminoPositions(acct.wallet).catch(() => []);
+  let positions = await kaminoPositions(acct.wallet).catch(() => []);
+  // right after a deposit the RPC can lag a few seconds; read once more before saying nothing is supplied
+  if (p.withdraw && positions.length === 0) { await new Promise((r) => setTimeout(r, 2500)); positions = await kaminoPositions(acct.wallet).catch(() => []); }
   const deposited = positions.find((x) => x.reserve === r.reserve)?.amount ?? 0;
   const amt = p.amount === "all" ? deposited : p.amount;
   const usd = amt * tokenUsd;
@@ -631,7 +693,7 @@ export async function prepareBet(userId: string, p: BetParams, agent: string | n
   const quote = {
     venue: "Jupiter Prediction", provider: m.provider, marketId: m.marketId, title: m.title, eventTitle: m.eventTitle, side: p.side, image: marketImage(m.image, m.eventTitle, m.title),
     price, impliedPct: price != null ? price * 100 : null, contracts, payoutIfWinUsd: contracts, profitIfWinUsd: contracts != null ? contracts - p.usd : null,
-    closeTime: m.closeTime, rules: m.rules?.slice(0, 400) ?? null, gasNeedSol: g.check.ok && bal.sol < GAS.feeSol * 2 + GAS.ataRentSol ? GAS.feeSol * 2 + GAS.ataRentSol : 0,
+    closeTime: m.closeTime, rules: m.rules?.slice(0, 400) ?? null, gasNeedSol: GAS.feeSol * 2 + GAS.ataRentSol,
     gasNote: g.check.detail, source: PREDICT_SOURCE, asOf: new Date().toISOString(),
   };
   return insert(acct, "bet", p, quote, p.usd, checks, agent, () => fundingFor(acct, needUsd, g.needSol));
@@ -656,7 +718,7 @@ export async function prepareBetSell(userId: string, p: { marketId?: string; pos
   const quote = {
     venue: "Jupiter Prediction", marketId: pos.marketId, positionPubkey: pos.pubkey, title: pos.title ?? m?.title, eventTitle: pos.eventTitle ?? m?.eventTitle ?? null,
     side: pos.side, contracts: pos.contracts, sellPrice, valueUsd: value, costUsd: pos.costUsd, pnlUsd: value != null && pos.costUsd != null ? value - pos.costUsd : pos.pnlUsd,
-    gasNeedSol: g.check.ok && bal.sol < GAS.feeSol * 2 ? GAS.feeSol * 2 : 0, source: PREDICT_SOURCE, asOf: new Date().toISOString(),
+    gasNeedSol: GAS.feeSol * 2, source: PREDICT_SOURCE, asOf: new Date().toISOString(),
   };
   return insert(acct, "bet_sell", { positionPubkey: pos.pubkey, marketId: pos.marketId }, quote, 0, checks, agent, () => fundingFor(acct, g.needUsd, g.needSol));
 }
@@ -672,6 +734,9 @@ export async function recheckIntent(userId: string, intentId: string) {
     : it.kind === "launch" ? await prepareLaunch(userId, it.params as unknown as LaunchParams, agent)
     : it.kind === "lend" || it.kind === "lend_withdraw" ? await prepareLend(userId, it.params as unknown as LendParams, agent)
     : it.kind === "perp_close" ? await preparePerpClose(userId, it.params as unknown as PerpCloseParams, agent)
+    : it.kind === "bet" ? await prepareBet(userId, it.params as unknown as BetParams, agent)
+    : it.kind === "limit" ? await prepareLimitOrder(userId, it.params as unknown as LimitOrderParams, agent)
+    : it.kind === "dca" ? await prepareDca(userId, it.params as unknown as DcaOrderParams, agent)
     : await prepareWithdraw(userId, it.params as unknown as WithdrawParams, agent);
   if (next.intent.status === "needs_funding") {
     // still short: keep one row, with fresh numbers, and drop the duplicate
@@ -683,4 +748,122 @@ export async function recheckIntent(userId: string, intentId: string) {
   // funded (or newly blocked): the new intent takes over and the old one leaves the activity list
   await sql()`delete from intents where id = ${intentId} and status in ('needs_funding', 'blocked', 'expired')`;
   return next;
+}
+
+
+// ---------- limit orders and DCA (Jupiter's order API) ----------
+
+export type LimitOrderParams = { side: "buy" | "sell"; token: string; priceUsd: number; usd?: number; amount?: number; when?: "above" | "below"; days?: number };
+export type LimitQuote = {
+  venue: "Jupiter"; side: "buy" | "sell"; mint: string; symbol: string; name: string; icon: string | null;
+  priceUsd: number; nowUsd: number | null; condition: "above" | "below"; stop: boolean;
+  inMint: string; inSymbol: string; inAmount: number; inAtoms: string; outMint: string; usd: number;
+  expiresAt: string; source: string; asOf: string; gasNeedSol: number;
+};
+
+/** A limit order (buy below, sell above) or a stop (sell below, buy above), held by Jupiter until it fills. */
+export async function prepareLimitOrder(userId: string, p: LimitOrderParams, agent: string | null) {
+  const acct = (await getAccount(userId))!;
+  const t = await resolveToken(p.token);
+  if (!t) throw new Error(`No Solana token matches "${p.token}".`);
+  if (t.mint === USDC_MINT) throw new Error("Pick the token to buy or sell; orders are priced in USD against USDC.");
+  if (!(p.priceUsd > 0)) throw new Error("Give the trigger price in USD.");
+  const now = t.priceUsd ?? null;
+  const condition = p.when ?? (p.side === "buy" ? "below" : "above");
+  const stop = (p.side === "sell" && condition === "below") || (p.side === "buy" && condition === "above");
+  const buy = p.side === "buy";
+  // what goes in: USDC for a buy, the token for a sell
+  const inAmount = buy ? (p.usd ?? (p.amount != null && now ? p.amount * p.priceUsd : NaN)) : (p.amount ?? (p.usd != null ? p.usd / p.priceUsd : NaN));
+  if (!Number.isFinite(inAmount) || inAmount <= 0) throw new Error(buy ? "Say how many dollars to spend." : `Say how much ${t.symbol} to sell, or its dollar value.`);
+  const usd = buy ? inAmount : inAmount * (now ?? p.priceUsd);
+  const days = Math.min(90, Math.max(1, p.days ?? 30));
+  const checks = await baseChecks(acct, usd, "jupiter");
+  checks.push({ name: "Minimum", ok: usd >= MIN_ORDER_USD - 0.2, detail: `${fmtUsd(usd)} order (Jupiter's minimum is ${fmtUsd(MIN_ORDER_USD)})` });
+  if (now != null) {
+    // a "buy below" already under the price would fill at once: say so rather than surprise the user
+    const already = condition === "below" ? now <= p.priceUsd : now >= p.priceUsd;
+    checks.push({ name: "Trigger", ok: true, detail: already ? `${t.symbol} is already ${condition} ${fmtUsd(p.priceUsd)} (now ${fmtUsd(now)}), so this fills right away` : `${t.symbol} is ${fmtUsd(now)} now; fills when it goes ${condition} ${fmtUsd(p.priceUsd)}` });
+  }
+  const bal = await getBalances(acct.wallet);
+  const have = buy ? bal.usdc : await tokenBalance(acct.wallet, t.mint);
+  checks.push({ name: "Balance", ok: have >= inAmount, funding: buy, detail: `${buy ? have.toFixed(2) + " USDC" : have.toPrecision(6) + " " + t.symbol} available, ${buy ? inAmount.toFixed(2) + " USDC" : inAmount.toPrecision(6) + " " + t.symbol} needed` });
+  const gasNeedSol = GAS.feeSol * 2 + GAS.ataRentSol * 2;
+  const g = await gasCheck(acct, bal, gasNeedSol, buy ? inAmount : 0);
+  checks.push(g.check);
+  const decimals = buy ? 6 : t.decimals;
+  const quote: LimitQuote = {
+    venue: "Jupiter", side: p.side, mint: t.mint, symbol: t.symbol, name: t.name, icon: t.icon,
+    priceUsd: p.priceUsd, nowUsd: now, condition, stop,
+    inMint: buy ? USDC_MINT : t.mint, inSymbol: buy ? "USDC" : t.symbol, inAmount, inAtoms: BigInt(Math.floor(inAmount * 10 ** decimals)).toString(),
+    outMint: buy ? t.mint : USDC_MINT, usd,
+    expiresAt: new Date(Date.now() + days * 86400_000).toISOString(), source: ORDERS_SOURCE, asOf: new Date().toISOString(), gasNeedSol,
+  };
+  const short = buy ? Math.max(0, inAmount - have) : 0;
+  return insert(acct, "limit", p, quote, usd, checks, agent, () => fundingFor(acct, Math.max(g.needUsd, short > 0 ? Math.ceil(short * 102) / 100 : 0), g.needSol));
+}
+
+export type DcaOrderParams = { token: string; usd: number; rounds: number; every: "hour" | "day" | "week" };
+export type DcaQuote = {
+  venue: "Jupiter"; mint: string; symbol: string; name: string; icon: string | null; nowUsd: number | null;
+  totalUsd: number; rounds: number; perRoundUsd: number; every: string; intervalSeconds: number; endsAt: string;
+  source: string; asOf: string; gasNeedSol: number;
+};
+const EVERY = { hour: 3600, day: 86400, week: 604800 } as const;
+
+/** Buy a token with USDC in equal rounds on a schedule. Jupiter runs it; cancel returns what is left. */
+export async function prepareDca(userId: string, p: DcaOrderParams, agent: string | null) {
+  const acct = (await getAccount(userId))!;
+  const t = await resolveToken(p.token);
+  if (!t) throw new Error(`No Solana token matches "${p.token}".`);
+  if (t.mint === USDC_MINT) throw new Error("DCA buys a token with USDC; pick the token to buy.");
+  const rounds = Math.round(p.rounds);
+  if (rounds < 2) throw new Error("A DCA needs at least 2 rounds.");
+  const per = p.usd / rounds;
+  const interval = EVERY[p.every];
+  const checks = await baseChecks(acct, p.usd, "jupiter");
+  checks.push({ name: "Minimum", ok: per >= MIN_ORDER_USD - 0.2, detail: `${fmtUsd(per)} a round (Jupiter's minimum is ${fmtUsd(MIN_ORDER_USD)} a round)` });
+  checks.push({ name: "Token", ok: t.verified || (t.liquidityUsd ?? 0) >= 50_000, detail: t.verified ? `${t.symbol} is verified on Jupiter` : `${t.symbol} is unverified with ${fmtUsd(t.liquidityUsd ?? 0)} liquidity` });
+  const bal = await getBalances(acct.wallet);
+  checks.push({ name: "Balance", ok: bal.usdc >= p.usd, funding: true, detail: `${bal.usdc.toFixed(2)} USDC available, ${p.usd.toFixed(2)} needed up front` });
+  const gasNeedSol = GAS.feeSol * 2 + GAS.ataRentSol * 2;
+  const g = await gasCheck(acct, bal, gasNeedSol, p.usd);
+  checks.push(g.check);
+  const quote: DcaQuote = {
+    venue: "Jupiter", mint: t.mint, symbol: t.symbol, name: t.name, icon: t.icon, nowUsd: t.priceUsd ?? null,
+    totalUsd: p.usd, rounds, perRoundUsd: per, every: p.every, intervalSeconds: interval,
+    endsAt: new Date(Date.now() + (rounds - 1) * interval * 1000).toISOString(), source: ORDERS_SOURCE, asOf: new Date().toISOString(), gasNeedSol,
+  };
+  const short = Math.max(0, p.usd - bal.usdc);
+  return insert(acct, "dca", p, quote, p.usd, checks, agent, () => fundingFor(acct, Math.max(g.needUsd, short > 0 ? Math.ceil(short * 102) / 100 : 0), g.needSol));
+}
+
+/** Cancel one open limit order or DCA by id; unfilled money returns to the wallet. */
+export async function prepareCancelOrder(userId: string, orderId: string, agent: string | null) {
+  const acct = (await getAccount(userId))!;
+  const signer = await loadSigner(userId);
+  const all = await openOrders(signer);
+  const o = all.find((x) => x.id === orderId);
+  if (!o) throw new Error("No open order with that id. Call orders to list them.");
+  const toks = await tokensByMint([o.inputMint, o.outputMint]).catch(() => ({} as Record<string, { symbol: string }>));
+  const bal = await getBalances(acct.wallet);
+  const g = await gasCheck(acct, bal, GAS.feeSol * 2, 0);
+  const checks: Check[] = [{ name: "Agent active", ok: !acct.limits.paused, detail: acct.limits.paused ? "You paused agent trading on Warhol" : "Not paused" }, g.check];
+  const quote = {
+    venue: "Jupiter", family: o.family, orderId: o.id, state: o.state, inSymbol: toks[o.inputMint]?.symbol ?? "?", outSymbol: toks[o.outputMint]?.symbol ?? "?",
+    priceUsd: o.priceUsd ?? null, condition: o.condition ?? null, rounds: o.rounds ?? null, roundsFilled: o.roundsFilled ?? null,
+    gasNeedSol: GAS.feeSol * 2, source: ORDERS_SOURCE, asOf: new Date().toISOString(),
+  };
+  return insert(acct, "order_cancel", { orderId: o.id, family: o.family }, quote, 0, checks, agent, () => fundingFor(acct, g.needUsd, g.needSol));
+}
+
+/** Open orders with token symbols, for the orders tool and the dashboard. */
+export async function listOrders(userId: string) {
+  const signer = await loadSigner(userId);
+  const all = await openOrders(signer);
+  const toks = await tokensByMint([...new Set(all.flatMap((o) => [o.inputMint, o.outputMint]))]).catch(() => ({} as Record<string, { symbol: string; decimals: number; icon: string | null }>));
+  return all.map((o) => {
+    const ti = toks[o.inputMint];
+    const amt = (a: string | null) => (a && ti ? Number(a) / 10 ** ti.decimals : null);
+    return { ...o, inSymbol: ti?.symbol ?? "?", outSymbol: toks[o.outputMint]?.symbol ?? "?", outIcon: toks[o.outputMint]?.icon ?? null, inAmount: amt(o.inputAtoms), remaining: amt(o.remainingAtoms) };
+  });
 }

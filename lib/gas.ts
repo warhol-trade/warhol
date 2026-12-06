@@ -10,15 +10,18 @@ import { sql } from "./db";
  * has no SOL yet; the user pays the tank back in SOL from the swap right after. Every other
  * transaction is paid by the user's own SOL, as usual.
  */
+/** Every SOL estimate gets this margin: rent and fees change under us (Phoenix sign-up rent rose past our number on 6 Dec 2026). */
+export const safeSol = (needSol: number) => (needSol > 0 ? needSol * 1.25 + 0.003 : 0);
+
 export const GAS = {
   /** Extra SOL bought on top of what the move needs, so the next few moves need no swap. */
-  bufferSol: 0.004,
+  bufferSol: 0.006,
   /** Below this the tank cannot pay for a gas swap; users then need a little SOL. */
   tankMinSol: 0.005,
   /** SOL a plain move needs for its fee (priority fee included). */
   feeSol: 0.002,
   /** First Phoenix trade: trader account set-up. */
-  phoenixSetupSol: 0.02,
+  phoenixSetupSol: 0.032, // trader account rent was 0.0279 SOL on 6 Dec 2026, plus fees
   /** New token account a swap or a USDC withdrawal may open. */
   ataRentSol: 0.0021,
   /** pump.fun / PumpSwap buy: the per-user volume account pump opens on a first buy. */

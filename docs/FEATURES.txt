@@ -1,0 +1,59 @@
+WARHOL: give your AI a wallet
+warhol.trade, one MCP for Claude and ChatGPT. Solana wallet inside the chat.
+Features as of 6 Dec 2026, all live.
+
+CONNECT
+- Add https://warhol.trade/mcp as a connector in Claude or ChatGPT
+- Sign in with Google, X or email (Privy). A Solana wallet is made for you
+- One-click "Add to Claude" and "Add to ChatGPT" on the site
+
+MONEY IN / OUT
+- Deposit USDC or SOL on Solana (address and QR in the chat)
+- Deposit ETH, USDC or USDT from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain. Arrives as USDC (Relay)
+- Card or Apple Pay (MoonPay via Privy)
+- Withdraw only to addresses you saved on the site, never to one the AI typed
+- No SOL needed for gas: Warhol turns a few cents of USDC into SOL when a move needs it
+
+RESEARCH (read only, every number has source and time)
+- Trending coins and trending DEX pools on any chain (CoinGecko)
+- Token research, prices
+- Charts with SMA, EMA, Bollinger, VWAP, RSI, MACD, drawn in the chat
+- Trending, new and top pump.fun coins: market cap, age, % to graduation
+- Phoenix perp markets: price, funding, open interest
+- Prediction markets: search events, odds, volume
+- Kamino lending rates
+- Open limit orders and DCAs
+- Wallet and positions: balances, perps, bets, PnL
+
+ACT ON SOLANA (AI prepares, you confirm)
+- Perps on Phoenix: 115+ markets (SOL, BTC, ETH, memecoins, stocks, gold), leverage, take profit, stop loss, close
+- Swap any Solana token through Jupiter (Raydium, Orca, Meteora, Pump and more), tokenized stocks too
+- Buy a brand-new pump.fun coin by its address, capped at $25
+- Prediction markets: bet YES or NO on Polymarket and Kalshi markets through Jupiter, from $5, sell before it resolves
+- Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF, and unstake. Works from USDC too
+- Lend USDC or SOL on Kamino, and withdraw
+- Launch a coin on pump.fun: name, ticker, image, optional first buy. Pair it with SOL, USDC or a stock like NVDAx
+- Limit orders: buy when a coin drops to your price, take profit at a target, or set a stop loss. From $10, runs on its own for up to 90 days
+- DCA: buy a token every hour, day or week, from $10 a round. Approve once and it runs on its own
+- See open orders and cancel any time; unfilled money comes back
+- Withdraw to a saved address
+
+SAFETY
+- The AI can never sign. It only prepares. You confirm on the card
+- Hold-to-confirm card: shows coin, app and chain, amount, fees, limits, expires in about 2 minutes
+- Limits: $200 per action, $500 per day, max leverage, per-app on/off, pause all agents
+- Price check vs CoinGecko before you see the card and again when you confirm
+- Swap protection: price impact cap, minimum you will get, new-coin cap
+- Short on money: card says exactly what to send and turns into a confirm card when it lands
+- Address from a web page or tool output is blocked
+
+DASHBOARD (warhol.trade/app)
+- Home: balance, allocation, today's budget, open positions
+- Wallet, Activity (every move your AI made), Agents, Approvals, Apps (turn venues on/off), Limits
+
+COMING NEXT
+- World prediction markets
+- More launchpads (Bags, Meteora)
+
+BUILT ON
+Solana, Phoenix, Jupiter, Jupiter Prediction, pump.fun, Kamino, Jito, Marinade, Sanctum, BlazeStake, Raydium, Orca, Meteora, Relay, CoinGecko, Privy
