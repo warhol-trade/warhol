@@ -30,7 +30,8 @@ export function SiteHeader({ signedIn, right, nav: navOverride }: { signedIn: bo
         <header className="mx-auto flex h-[72px] max-w-[1312px] items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-1.5" aria-label="Warhol home">
             <span className="h text-[26px] tracking-[-0.03em] text-[var(--s-y-ink)]">Warhol</span>
-            <img src="/brand/mark-light.svg" alt="" className="h-10 w-10 -my-1" />
+            <img src="/brand/mark-light.svg" alt="" className="-my-1 hidden h-10 w-10 min-[400px]:block" />
+            <span className="beta-tag ml-1">Beta</span>
           </Link>
           <nav className="hidden gap-1 md:flex" aria-label="Main">
             {nav.map(([l, h], i) => (
@@ -39,20 +40,23 @@ export function SiteHeader({ signedIn, right, nav: navOverride }: { signedIn: bo
               </a>
             ))}
           </nav>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 self-stretch sm:gap-3">
             {site.x && (
               <a href={site.x} target="_blank" rel="noreferrer" aria-label="Warhol on X" className="hidden h-9 w-9 place-items-center rounded-[8px] text-[var(--s-muted)] transition-colors hover:text-[var(--s-ink)] md:grid">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.9-6.4L6.3 22H3.2l7.3-8.3L1 2h6.3l4.4 5.9zm-1.1 18.2h1.7L6.3 3.7H4.5z" /></svg>
               </a>
             )}
-            <ThemeKey className="!h-9 !w-9" />
+            <ThemeKey className="hidden self-start md:flex" cord={20} />
             {right ?? <Link href={signedIn ? "/app" : "/login"} className="lbtn btn3d">
               {signedIn ? "Open wallet" : "Get started"}
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </Link>}
-            <button className="grid h-10 w-10 place-items-center rounded-[8px] md:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            <div className="relative md:hidden">
+            {!open && <ThemeKey className="absolute left-1/2 top-full -translate-x-1/2" cord={14} />}
+            <button className="grid h-10 w-10 place-items-center rounded-[8px]" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
             </button>
+            </div>
           </div>
         </header>
       </div>

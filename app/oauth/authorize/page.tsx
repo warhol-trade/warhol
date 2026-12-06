@@ -72,7 +72,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   return (
     <div className="ap-root az">
       <main className="az-main">
-        <Link href="/" className="az-brand"><span className="ap-brand-m"><img src="/brand/mark-light.svg" alt="" /></span><b>Warhol</b></Link>
+        <Link href="/" className="az-brand"><span className="ap-brand-m"><img src="/brand/mark-light.svg" alt="" /></span><b>Warhol</b><span className="beta-tag">Beta</span></Link>
         <div className="az-card">
           <div className="az-pair" aria-hidden>
             <span className="az-logo">{logo ? <img src={logo} alt="" /> : <b>{label.slice(0, 1)}</b>}</span>

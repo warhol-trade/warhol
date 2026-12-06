@@ -3,7 +3,7 @@ export const metadata = { title: "Terms" };
 export default function Terms() {
   return (
     <main className="site mx-auto max-w-[68ch] px-5 py-16 text-[15.5px] leading-relaxed text-muted [&_h2]:mt-8 [&_h2]:text-[18px] [&_h2]:font-bold [&_h2]:text-ink">
-      <Link href="/" className="h text-[24px] text-[var(--s-y-ink)]">Warhol</Link>
+      <Link href="/" className="h inline-flex items-center gap-2 text-[24px] text-[var(--s-y-ink)]">Warhol<span className="beta-tag">Beta</span></Link>
       <h1 className="h mt-6 text-[56px] text-ink">Terms</h1>
       <p className="mt-4">Warhol is an early beta. Use small amounts you can afford to lose.</p>
       <h2>Your wallet</h2>

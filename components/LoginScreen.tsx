@@ -131,6 +131,7 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
     body = (
       <>
         <img src="/brand/mark-light.svg" alt="" className="lg-logo" />
+        <span className="beta-tag" style={{ margin: "0 auto 10px" }}>Beta</span>
         <h1 className="lg-h">{title ?? "Sign in to Warhol"}</h1>
         <p className="lg-mute">Your wallet is created the moment you sign in.</p>
         <div className="lg-stack">

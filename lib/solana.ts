@@ -141,6 +141,44 @@ export async function usdcTransferIxs(from: KeyPairSigner, to: string, amountUsd
   ];
 }
 
+const TOKEN_2022 = address("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+const SYSTEM = "11111111111111111111111111111111";
+
+/** What an address is on chain, so a send never goes to a mint, a token account or a program by mistake. */
+export async function addressKind(a: string): Promise<"wallet" | "new" | "token_account" | "mint" | "program" | "other"> {
+  const { value: v } = await rpc().getAccountInfo(address(a), { encoding: "jsonParsed", commitment: "confirmed" }).send();
+  if (!v) return "new";
+  if (v.executable) return "program";
+  const owner = String(v.owner);
+  if (owner === SYSTEM) return "wallet";
+  if (owner === TOKEN_PROGRAM_ADDRESS || owner === TOKEN_2022) {
+    return (v.data as { parsed?: { type?: string } })?.parsed?.type === "mint" ? "mint" : "token_account";
+  }
+  return "other";
+}
+
+/** UI amount to integer atoms without float drift (0.1 + 0.2 style errors). */
+export function toAtoms(ui: number, decimals: number): bigint {
+  const [w, f = ""] = ui.toFixed(Math.min(decimals, 20)).split(".");
+  return BigInt(w + f.padEnd(decimals, "0").slice(0, decimals));
+}
+
+/** Any SPL token (classic or Token-2022): create the recipient's token account if needed, then transfer. */
+export async function tokenTransferIxs(from: KeyPairSigner, to: string, mint: string, amountUi: number): Promise<Instruction[]> {
+  const m = address(mint);
+  const { value: info } = await rpc().getAccountInfo(m, { encoding: "jsonParsed", commitment: "confirmed" }).send();
+  if (!info) throw new Error("Token mint not found");
+  const program = String(info.owner) === TOKEN_2022 ? TOKEN_2022 : TOKEN_PROGRAM_ADDRESS;
+  const decimals = (info.data as { parsed: { info: { decimals: number } } }).parsed.info.decimals;
+  const toAddr = address(to);
+  const [fromAta] = await findAssociatedTokenPda({ owner: from.address, mint: m, tokenProgram: program });
+  const [toAta] = await findAssociatedTokenPda({ owner: toAddr, mint: m, tokenProgram: program });
+  return [
+    getCreateAssociatedTokenIdempotentInstruction({ payer: from, ata: toAta, owner: toAddr, mint: m, tokenProgram: program }),
+    getTransferCheckedInstruction({ source: fromAta, mint: m, destination: toAta, authority: from, amount: toAtoms(amountUi, decimals), decimals }, { programAddress: program }),
+  ];
+}
+
 export function solTransferIx(from: KeyPairSigner, to: string, sol: number): Instruction {
   return getTransferSolInstruction({ source: from, destination: address(to) as Address, amount: BigInt(Math.round(sol * 1e9)) });
 }

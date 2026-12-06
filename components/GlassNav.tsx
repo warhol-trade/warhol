@@ -35,6 +35,7 @@ export function GlassNav({ signedIn }: { signedIn: boolean }) {
         <Link href="/" className="press mr-auto flex items-center gap-2" aria-label="Warhol home">
           <img src="/brand/mark-light.svg" alt="" width={28} height={28} className="h-7 w-7" />
           <span className="display text-[24px] leading-none">Warhol</span>
+          <span className="beta-tag">Beta</span>
         </Link>
         <div className="hidden items-center md:flex">
           {items.map(([label, href]) => (

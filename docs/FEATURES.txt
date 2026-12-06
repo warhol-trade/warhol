@@ -36,6 +36,8 @@ ACT ON SOLANA (AI prepares, you confirm)
 - Limit orders: buy when a coin drops to your price, take profit at a target, or set a stop loss. From $10, runs on its own for up to 90 days
 - DCA: buy a token every hour, day or week, from $10 a round. Approve once and it runs on its own
 - See open orders and cancel any time; unfilled money comes back
+- Send SOL, USDC or any token to any Solana address from the chat (a friend, an exchange); the card shows the full address and flags a first-time address
+- Blocks sends to a mint, a token account, a program or the wallet itself; a new empty address needs at least 0.00089 SOL
 - Withdraw to a saved address
 
 SAFETY

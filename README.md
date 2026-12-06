@@ -63,7 +63,7 @@ you      *taps Confirm*  → lands on Solana, Solscan link in the card
 | Perps | `perp_markets`, `prepare_perp_order`, `prepare_close_position` | Phoenix (115+ markets: crypto, memes, stocks, gold) |
 | Lending | `lending_rates`, `prepare_lend` | Kamino main market |
 | Launches | `prepare_launch` | pump.fun official SDK |
-| Money out | `prepare_withdraw` | saved addresses only |
+| Money out | `prepare_withdraw` | SOL, USDC or any token to any Solana address the user types; full address on the card, blocks mints, token accounts, programs and its own address |
 | Status | `intent_status`, `get_limits` | |
 
 Card-only tools (hidden from the model): `confirm_intent`, `cancel_intent`, `recheck_intent`.

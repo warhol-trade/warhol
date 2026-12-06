@@ -7,10 +7,10 @@ import { id, sha256, token } from "./crypto";
 import { getAccount, loadSecret, loadSigner, savedAddresses, spentToday, type Account } from "./users";
 import { checkImage, launchCoin, pumpCoinUrl, validateLaunch, findQuoteAsset } from "./pump";
 import { env } from "./env";
-import { getBalances, sendInstructions, solscanTx, solTransferIx, usdcTransferIxs, SOL_FEE_RESERVE } from "./solana";
+import { addressKind, getBalances, isAddress, sendInstructions, solscanTx, solTransferIx, tokenTransferIxs, usdcTransferIxs, SOL_FEE_RESERVE } from "./solana";
 import { closePosition, depositCollateral, findMarket, openIsolated, phoenixAccount, registerTrader, sweepIdle, withdrawCollateral, type PerpMarket } from "./phoenix";
 import { prices, tokenPriceByContract } from "./coingecko";
-import { executeSwap, quote as jupQuote, resolveToken, routeLabels, SOL_MINT, LSTS, tokensByMint, type Quote } from "./jupiter";
+import { executeSwap, holdings, quote as jupQuote, resolveToken, routeLabels, SOL_MINT, LSTS, tokensByMint, type Quote } from "./jupiter";
 import { evmDepositAddress } from "./relay";
 import { findKaminoReserve, kaminoDeposit, kaminoPositions, kaminoWithdraw } from "./kamino";
 import QRCode from "qrcode";
@@ -40,7 +40,8 @@ export type SwapParams = { from: string; to: string; amount: number; amountIn: "
 
 export type PerpOpenParams = { symbol: string; side: "long" | "short"; marginUsd: number; leverage: number; takeProfit?: number | null; stopLoss?: number | null };
 export type PerpCloseParams = { symbol: string };
-export type WithdrawParams = { asset: "USDC" | "SOL"; amount: number; addressId: string };
+/** Send out: to a saved address (addressId) or to any Solana address typed in chat (to). asset is USDC, SOL or any token the wallet holds. */
+export type WithdrawParams = { asset: string; amount: number; addressId?: string; to?: string; mint?: string };
 
 /** Funding checks: when only these fail, the user is asked to send money, not blocked. */
 export type Check = { name: string; ok: boolean; detail: string; funding?: boolean };
@@ -68,6 +69,21 @@ function view(r: Record<string, unknown>): IntentView {
 export async function getIntent(userId: string, intentId: string): Promise<IntentView | null> {
   const rows = await sql()`select * from intents where id = ${intentId} and user_id = ${userId}`;
   return rows[0] ? view(rows[0]) : null;
+}
+
+/** Save the recipient of a finished send under a name. The address comes from the confirmed send, never from the caller. */
+export async function saveSendAddress(userId: string, intentId: string, label: string): Promise<IntentView> {
+  const name = label.trim().slice(0, 40);
+  if (!name) throw new Error("Give it a name you'll recognise.");
+  const it = await getIntent(userId, intentId);
+  const to = (it?.quote as { to?: { address?: string } } | null)?.to?.address;
+  if (!it || it.kind !== "withdraw" || it.status !== "done" || !to || !isAddress(to)) throw new Error("Only the address of a finished send can be saved.");
+  const adr = id("adr");
+  const row = await sql()`insert into saved_addresses (id, user_id, label, address) values (${adr}, ${userId}, ${name}, ${to})
+    on conflict (user_id, address) do update set label = excluded.label returning id`;
+  const rows = await sql()`update intents set quote = jsonb_set(quote, '{to}', (quote->'to') || ${JSON.stringify({ id: row[0].id, label: name, saved: true })}::jsonb)
+    where id = ${intentId} and user_id = ${userId} returning *`;
+  return view(rows[0]);
 }
 
 export async function listIntents(userId: string, limit = 25): Promise<IntentView[]> {
@@ -253,32 +269,74 @@ export async function preparePerpClose(userId: string, p: PerpCloseParams, agent
   return insert(acct, "perp_close", { symbol: sym }, quote, 0, checks, agent);
 }
 
+/** A brand-new Solana address can't hold less than this much SOL (rent-exempt minimum for 0 bytes). */
+const MIN_NEW_ACCOUNT_SOL = 0.00089088;
+
 export async function prepareWithdraw(userId: string, p: WithdrawParams, agent: string | null) {
   const acct = (await getAccount(userId))!;
   const book = await savedAddresses(userId);
-  const dest = book.find((a) => a.id === p.addressId);
-  const bal = await getBalances(acct.wallet);
-  let usd = p.amount;
-  if (p.asset === "SOL") {
-    const px = await prices(["solana"]).catch(() => null);
-    usd = p.amount * (px?.prices.solana?.usd ?? 0);
+  // where it goes: a saved address by id, or any address typed in chat (matched to the book when it's already saved)
+  let dest: { id: string | null; label: string; address: string; saved: boolean } | null = null;
+  if (p.to) {
+    const raw = p.to.trim();
+    if (!isAddress(raw)) throw new Error(`"${raw}" isn't a Solana address. Solana addresses are 32 to 44 letters and numbers, like ${acct.wallet}.`);
+    const s = book.find((a) => a.address === raw);
+    dest = s ? { ...s, saved: true } : { id: null, label: `${raw.slice(0, 4)}...${raw.slice(-4)}`, address: raw, saved: false };
+  } else if (p.addressId) {
+    const s = book.find((a) => a.id === p.addressId);
+    dest = s ? { ...s, saved: true } : null;
+  } else throw new Error("Give the Solana address to send to.");
+
+  // what goes: USDC, SOL or any token in the wallet
+  const sym = p.asset.trim().toUpperCase();
+  let asset = sym, mint: string | null = null, icon: string | null = null, px: number | null = null;
+  if (sym === "USDC") px = 1;
+  else if (sym === "SOL") px = await prices(["solana"]).then((r) => r.prices.solana?.usd ?? null).catch(() => null);
+  else {
+    // a ticker means the token the wallet already holds under that ticker, not whatever search ranks first
+    const held = p.mint ? null : (await holdings(acct.wallet).catch(() => [])).find((h) => h.symbol.toUpperCase() === sym);
+    const t = held ? { mint: held.mint, symbol: held.symbol, icon: held.icon, priceUsd: held.priceUsd } : await resolveToken(p.mint ?? p.asset);
+    if (!t) throw new Error(`No Solana token matches "${p.asset}".`);
+    if (String(t.mint) === USDC_MINT || t.mint === SOL_MINT) return prepareWithdraw(userId, { ...p, asset: String(t.mint) === USDC_MINT ? "USDC" : "SOL", mint: undefined }, agent);
+    asset = t.symbol; mint = t.mint; icon = t.icon; px = t.priceUsd ?? null;
   }
-  const checks = await baseChecks(acct, usd);
-  checks.splice(1, 0, {
-    name: "Saved address",
-    ok: Boolean(dest),
-    detail: dest ? `${dest.label} (${dest.address.slice(0, 4)}...${dest.address.slice(-4)}), saved by you on Warhol` : "Withdrawals only go to addresses you saved yourself on Warhol",
-  });
-  const have = p.asset === "USDC" ? bal.usdc : bal.sol - SOL_FEE_RESERVE;
+  const bal = await getBalances(acct.wallet);
+  const have = sym === "USDC" ? bal.usdc : sym === "SOL" ? bal.sol - SOL_FEE_RESERVE : await tokenBalance(acct.wallet, mint!);
   // the wallet shows rounded balances (6.99 for 6.9897): asking for the shown amount means "all of it"
-  const dust = p.asset === "USDC" ? 0.01 : 0.0001;
-  if (have > 0 && p.amount > have && p.amount - have <= dust) p = { ...p, amount: Math.floor(have * (p.asset === "USDC" ? 1e6 : 1e9)) / (p.asset === "USDC" ? 1e6 : 1e9) };
-  checks.push({ name: "Balance", ok: have >= p.amount, detail: `${have.toFixed(p.asset === "SOL" ? 4 : 2)} ${p.asset} available` });
-  // USDC out: fee plus possibly the recipient's token account; it comes out of the USDC that stays behind
-  const gasNeedSol = p.asset === "USDC" ? GAS.feeSol + GAS.ataRentSol : 0;
-  if (gasNeedSol) checks.push((await gasCheck(acct, bal, gasNeedSol, p.amount)).check);
-  const quote = { asset: p.asset, amount: p.amount, usd, to: dest ?? null, asOf: new Date().toISOString(), gasNeedSol };
-  return insert(acct, "withdraw", p, quote, usd, checks, agent);
+  const dust = sym === "USDC" ? 0.01 : sym === "SOL" ? 0.0001 : have * 0.001;
+  if (have > 0 && p.amount > have && p.amount - have <= dust) p = { ...p, amount: have };
+  const usd = px != null ? p.amount * px : 0;
+
+  const checks = await baseChecks(acct, usd);
+  if (!dest) {
+    checks.splice(1, 0, { name: "Recipient", ok: false, detail: "No saved address with that id. Give the Solana address instead." });
+  } else {
+    const kind = dest.address === acct.wallet ? "self" : await addressKind(dest.address).catch(() => "wallet" as const);
+    const bad: Record<string, string> = {
+      self: "That's this Warhol wallet's own address",
+      mint: "That's a token's mint address, not a wallet. Anything sent there is lost",
+      token_account: "That's a token account, not a wallet address. Ask the person for their main Solana address",
+      program: "That's a program, not a wallet. Anything sent there is lost",
+    };
+    const prior = dest.saved ? 1 : Number((await sql()`select count(*) as n from intents where user_id = ${userId} and kind = 'withdraw'
+      and status = 'done' and quote->'to'->>'address' = ${dest.address}`)[0].n);
+    checks.splice(1, 0, bad[kind]
+      ? { name: "Recipient", ok: false, detail: bad[kind] }
+      : {
+          name: "Recipient", ok: true,
+          detail: dest.saved ? `${dest.label}, saved by you on Warhol`
+            : prior > 0 ? `Sent here ${prior} time${prior > 1 ? "s" : ""} before`
+            : kind === "new" ? "New address with no history on Solana. Check every character: a send can't be undone"
+            : "First send to this address. Check every character: a send can't be undone",
+        });
+    if (sym === "SOL" && kind === "new") checks.push({ name: "New account", ok: p.amount >= MIN_NEW_ACCOUNT_SOL, detail: `An empty Solana address needs at least ${MIN_NEW_ACCOUNT_SOL} SOL to open` });
+  }
+  checks.push({ name: "Balance", ok: have >= p.amount, detail: `${have.toFixed(sym === "USDC" ? 2 : 4)} ${asset} available` });
+  // a token send pays the fee and maybe the recipient's token account; it comes out of SOL, bought from USDC if short
+  const gasNeedSol = sym === "SOL" ? 0 : GAS.feeSol + GAS.ataRentSol;
+  if (gasNeedSol) checks.push((await gasCheck(acct, bal, gasNeedSol, sym === "USDC" ? p.amount : 0)).check);
+  const quote = { asset, mint, icon, amount: p.amount, usd, to: dest, asOf: new Date().toISOString(), gasNeedSol };
+  return insert(acct, "withdraw", { ...p, asset: sym === "USDC" || sym === "SOL" ? sym : asset, mint: mint ?? undefined, to: dest?.address }, quote, usd, checks, agent);
 }
 
 export async function rejectIntent(userId: string, intentId: string) {
@@ -366,10 +424,13 @@ export async function confirmIntent(
     }
     if (it.kind === "withdraw") {
       const p = it.params as unknown as WithdrawParams;
-      const dest = (await savedAddresses(userId)).find((a) => a.id === p.addressId);
-      if (!dest) throw new Error("Saved address was removed");
+      // the address the card showed is the address used: never re-resolved from anything else
+      const to = (it.quote as { to?: { address?: string } } | null)?.to?.address;
+      if (!to || !isAddress(to) || (p.to && p.to !== to)) throw new Error("Recipient address is missing");
       await setStatus(intentId, "filling");
-      const ixs = p.asset === "USDC" ? await usdcTransferIxs(signer, dest.address, p.amount) : [solTransferIx(signer, dest.address, p.amount)];
+      const ixs = p.asset === "USDC" ? await usdcTransferIxs(signer, to, p.amount)
+        : p.asset === "SOL" ? [solTransferIx(signer, to, p.amount)]
+        : await tokenTransferIxs(signer, to, p.mint!, p.amount);
       const sig = await sendInstructions(signer, ixs, { computeUnits: 60_000 });
       return setStatus(intentId, "done", { signature: sig });
     }

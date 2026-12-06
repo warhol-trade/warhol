@@ -26,6 +26,13 @@ html,body{overflow:hidden;scrollbar-width:none;background:var(--bg);color:var(--
 .hd{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--rule);font-size:13.5px}
 .hd .mark{width:16px;height:16px;flex:none;display:block}
 .hd b{font-weight:600}
+.addr{word-break:break-all;font-size:12px;line-height:1.45;display:block;background:none!important;padding:0!important;text-align:right}
+.save{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft)}.save span{display:block;font-size:12px;color:var(--mute);margin-bottom:6px}.save div{display:flex;gap:8px}.save input{flex:1;min-width:0;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;font-size:13.5px}.save button{height:36px;padding:0 14px;flex:none}
+.tobox{margin:12px 0 2px;padding:10px 12px;border-radius:10px;background:var(--soft)}
+.tobox span{display:block;font-size:11.5px;color:var(--mute);margin-bottom:3px}
+.tobox code{display:block;word-break:break-all;font:500 13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+.tobox small{display:block;margin-top:6px;font-size:11.5px;color:var(--yel)}
+.beta{font-size:9.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:var(--yelbg);color:var(--yel)}
 .hd .act{color:var(--mute)}
 .hd .r{margin-left:auto;color:var(--mute);font-size:13px;white-space:nowrap}
 .pill{margin-left:auto;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
@@ -43,6 +50,7 @@ html,body{overflow:hidden;scrollbar-width:none;background:var(--bg);color:var(--
 .rw{display:flex;justify-content:space-between;gap:16px;padding:6px 0;font-size:14px}
 .rw span{color:var(--mute)}.rw b{font-weight:500;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rows.lines .rw{border-top:1px solid var(--rule);padding:9px 0}.rows.lines .rw:first-child{border-top:0}
+.rw b:has(.addr){white-space:normal;word-break:break-all;max-width:75%}
 .mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px}
 .ok{color:var(--up)}.bad{color:var(--down)}
 .note{font-size:13.5px;color:var(--mute);margin-top:10px}
@@ -118,11 +126,11 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 .hint{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--mute);margin-top:8px;padding:0 4px}
 .hint button{height:auto;padding:2px 0;border:0;background:none;color:var(--mute);font:500 12px Inter,sans-serif;text-decoration:underline;text-underline-offset:2px}
 .via{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--rule);font-size:11.5px;color:var(--mute)}
-.via span{display:flex;align-items:center;gap:5px}.via img{width:12px;height:12px;border-radius:3px}.via .mark{width:12px;height:12px}
+.via span{display:flex;align-items:center;gap:5px}.via .vr{gap:12px}.via img{width:12px;height:12px;border-radius:3px}.via .mark{width:12px;height:12px}
 .sheet .hero{margin:14px 0 0}.sheet .steps{margin:14px 0 0}.sheet .btns{margin-top:12px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<div id="root"><div class="card"><div class="hd">${MARK}<b>Warhol</b><span class="act">Loading</span></div></div></div>
+<div id="root"><div class="card"><div class="hd">${MARK}<b>Warhol</b><span class="beta">Beta</span><span class="act">Loading</span></div></div></div>
 <script>
 const PUBLIC_URL=${JSON.stringify(publicUrl)};
 let nextId=1;const pending=new Map();let state=null,meta={},timer=null,tab="solana";
@@ -143,7 +151,7 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const usd=n=>{if(n==null||isNaN(n))return "n/a";const a=Math.abs(n);const v=a>=1000?a.toLocaleString("en-US",{maximumFractionDigits:2}):a>=1?a.toFixed(2):a===0?"0.00":a.toPrecision(3);return (n<0?"-$":"$")+v};
 const num=(n,d=4)=>{if(n==null)return "n/a";const v=Number(n);if(Math.abs(v)>0&&Math.abs(v)<0.0001)return v.toPrecision(3);return v.toLocaleString("en-US",{maximumFractionDigits:Math.abs(v)>=1000?2:d})};
 const short=a=>a&&a.length>12?a.slice(0,6)+"..."+a.slice(-4):a;
-function head(act,right){return '<div class="hd">${MARK}<b>Warhol</b><span class="act">'+esc(act)+'</span>'+(right||"")+'</div>'}
+function head(act,right){return '<div class="hd">${MARK}<b>Warhol</b><span class="beta">Beta</span><span class="act">'+esc(act)+'</span>'+(right||"")+'</div>'}
 const pill=(t,c)=>'<span class="pill '+c+'">'+esc(t)+'</span>';
 function rows(list,lines){return '<div class="rows'+(lines?" lines":"")+'">'+list.filter(Boolean).map(([k,v,cls])=>'<div class="rw"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+v+'</b></div>').join("")+'</div>'}
 function tiles(a,b){return '<div class="tiles"><div class="tile"><span>'+a[0]+'</span><b>'+a[1]+'</b><small>'+(a[2]||"&nbsp;")+'</small></div><span class="arrow">&rarr;</span><div class="tile"><span>'+b[0]+'</span><b>'+b[1]+'</b><small>'+(b[2]||"&nbsp;")+'</small></div></div>'}
@@ -261,13 +269,15 @@ function spec(it,q){const k=it.kind;
    rows:[["Price",q.price!=null?num(q.price*100,1)+"¢, "+num(q.impliedPct,0)+"% chance":"n/a"],["Contracts, about",num(q.contracts,2)],["Market",venue],q.closeTime&&["Closes",new Date(q.closeTime).toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"})],conv,gasr,lim]};
   return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in USDC",app:[jp,"Jupiter Prediction"],
    rows:[["Contracts",num(q.contracts,2)],q.sellPrice!=null&&["Sell price",num(q.sellPrice*100,1)+"¢"],q.pnlUsd!=null&&["PnL, about",pnl(q.pnlUsd),q.pnlUsd>=0?"ok":"bad"],gasr]}}
- if(k==="withdraw")return {top:av(tokIcon(q.asset),q.asset,null),t1:"Send "+esc(q.asset),t2:[null,"to "+esc(q.to?q.to.label:"a saved address")],amt:num(q.amount)+" "+esc(q.asset),amt2:"",app:null,
-  rows:[["To",'<span class="mono">'+esc(q.to?short(q.to.address):"")+'</span>'],["Network fee","about $0.001"],conv,lim]};
+ if(k==="withdraw"){const to=q.to||{};const fresh=!to.saved;
+  return {top:av(tokIcon(q.asset,q.icon),q.asset,null),t1:"Send "+esc(q.asset),t2:[null,"to "+esc(to.saved?to.label:to.address?short(to.address):"a saved address")],amt:num(q.amount)+" "+esc(q.asset),amt2:q.usd?usd(q.usd):"",app:null,
+  pre:'<div class="tobox"><span>To'+(to.saved?" "+esc(to.label)+", saved":"")+'</span><code>'+esc(to.address||"")+'</code>'+(fresh?"<small>New address. Check every character: sends can't be undone.</small>":"")+'</div>',
+  rows:[["Network fee","about $0.001"],conv,lim]}}
  return {top:av("",""),t1:"",t2:[null,""],amt:"",amt2:"",app:null,rows:[]}}
 function intent(it){const q=it.quote||{};const S=spec(it,q);const st=it.status;
  const pillFor=st==="needs_funding"?pill("Needs money","y"):st==="blocked"?pill("Blocked","r"):st==="failed"?pill("Failed","r"):st==="expired"?pill("Expired","m"):st==="rejected"?pill("Cancelled","m"):"";
  const top='<div class="top">'+S.top+'<div class="tt"><div class="t1">'+S.t1+'</div><div class="t2">'+(S.t2[0]?'<img src="'+esc(S.t2[0])+'" alt="">':'')+'<span>'+S.t2[1]+'</span></div></div><div class="amt"><b class="'+(S.amtCls||"")+'">'+S.amt+'</b><small class="'+(S.amt2Cls||"")+'">'+S.amt2+'</small></div></div>';
- let mid=kv(S.rows),foot="";
+ let mid=(st==="needs_confirmation"||st==="needs_funding"||st==="blocked"?(S.pre||""):"")+kv(S.rows),foot="";
  if(st==="needs_confirmation")foot='<button class="hold" id="hold" aria-label="Press and hold to confirm">'+ring+'<span>'+(it.kind==="launch"?"Hold to launch":"Hold to confirm")+'</span></button><div class="hint"><span id="left">Checked against your limits</span><button data-act="cancel">Cancel</button></div>';
  else if(st==="signed"||st==="filling"){mid=outcome(it,q);foot=""}
  else if(st==="done"){mid=outcome(it,q)+compact(it,q);foot=doneFoot(it,q)}
@@ -276,7 +286,7 @@ function intent(it){const q=it.quote||{};const S=spec(it,q);const st=it.status;
  else if(st==="expired")foot='<div class="note">This quote expired. Ask again for a fresh one.</div>';
  else if(st==="rejected")foot='<div class="note">Cancelled. Nothing was sent.</div>';
  else if(st==="needs_funding")foot=funding(q.funding||{});
- const via='<div class="via"><span>'+(S.app?'<img src="'+esc(S.app[0])+'" alt="">'+esc(S.app[1]):'${MARK}Warhol')+'</span><span><img src="'+SOLC+'" alt="">Solana</span></div>';
+ const via='<div class="via"><span>${MARK}Warhol<span class="beta">Beta</span></span><span class="vr">'+(S.app?'<span><img src="'+esc(S.app[0])+'" alt="">'+esc(S.app[1])+'</span>':'')+'<span><img src="'+SOLC+'" alt="">Solana</span></span></div>';
  return '<div class="sheet">'+(pillFor?'<div class="sth">'+pillFor+'</div>':'')+top+mid+foot+via+'</div>'}
 /** press and hold: the ring fills over HOLD_MS, letting go early cancels. Enter or Space held works too. */
 const HOLD_MS=650;
@@ -301,7 +311,7 @@ function headline(it,q){const k=it.kind;
  if(k==="launch")return ["$"+esc(q.symbol)+" is live on pump.fun",esc(q.name)+(q.pairedWith?", paired with "+esc(q.pairedWith.symbol):"")+(q.devBuySol?", you bought "+num(q.devBuySol,3)+" SOL of it":"")];
  if(k==="bet")return ["You bet "+usd(it.usd)+" on "+(q.side==="yes"?"YES":"NO"),esc(q.title||q.eventTitle||"")+(q.payoutIfWinUsd!=null?", pays "+usd(q.payoutIfWinUsd)+" if it wins":"")];
  if(k==="bet_sell")return ["Sold your "+esc(String(q.side||"").toUpperCase())+" position",q.valueUsd!=null?"About "+usd(q.valueUsd)+" back in USDC":""];
- if(k==="withdraw")return ["Sent "+num(q.amount)+" "+esc(q.asset),q.to?"to "+esc(q.to.label):""];
+ if(k==="withdraw")return ["Sent "+num(q.amount)+" "+esc(q.asset),q.to?"to "+esc(q.to.saved?q.to.label:short(q.to.address)):""];
  if(k==="limit")return [(q.stop?"Stop":"Limit")+" order is live","Runs on its own: "+(q.side==="buy"?"buys":"sells")+" "+esc(q.symbol)+" when it goes "+esc(q.condition)+" "+usd(q.priceUsd)];
  if(k==="dca")return ["DCA into "+esc(q.symbol)+" is running",usd(q.perRoundUsd)+" every "+esc(q.every)+", "+q.rounds+" buys. The first one goes now"];
  if(k==="order_cancel")return ["Order cancelled","Unfilled money is back in your wallet"];
@@ -320,7 +330,7 @@ function compact(it,q){const k=it.kind,p=q.position||{};
  if(k==="launch")return rows([["Coin","$"+esc(q.symbol)],["Name",esc(q.name)],q.pairedWith&&["Paired with",esc(q.pairedWith.symbol)],["Dev buy",num(q.devBuySol,3)+" SOL"],["Total cost","about "+num(q.costSol,3)+" SOL"]],true);
  if(k==="bet")return rows([["Market",esc(q.title||"")],["Side",q.side==="yes"?"YES":"NO"],["Price",q.price!=null?num(q.price*100,1)+"¢":"n/a"],["Contracts, about",num(q.contracts,2)]],true);
  if(k==="bet_sell")return rows([["Market",esc(q.title||"")],["Contracts",num(q.contracts,2)],q.valueUsd!=null&&["Got back, about",usd(q.valueUsd)]],true);
- if(k==="withdraw")return rows([["Amount",num(q.amount)+" "+esc(q.asset)],["To",'<span class="mono">'+esc(q.to?q.to.label+" "+short(q.to.address):"")+'</span>']],true);
+ if(k==="withdraw")return rows([["Amount",num(q.amount)+" "+esc(q.asset)],["To",'<span class="mono addr">'+esc(q.to?q.to.address:"")+'</span>']],true);
  if(k==="limit")return rows([["Order",(q.side==="buy"?"Buy ":"Sell ")+esc(q.symbol)],["Trigger",esc(q.condition)+" "+usd(q.priceUsd)],["Amount",q.side==="buy"?usd(q.inAmount):num(q.inAmount)+" "+esc(q.symbol)],["Valid until",new Date(q.expiresAt).toLocaleDateString([],{month:"short",day:"numeric"})]],true);
  if(k==="dca")return rows([["Each buy",usd(q.perRoundUsd)],["How often","every "+esc(q.every)],["Buys",String(q.rounds)],["Total",usd(q.totalUsd)]],true);
  return ""}
@@ -329,7 +339,9 @@ function doneFoot(it,q){const b=[];
  if(it.kind==="perp_open")b.push('<button class="key" data-act="positions" data-sym="'+esc(q.market)+'">View position</button>');
  else if(it.kind==="launch"&&q.coinUrl)b.push('<button class="key" data-href="'+esc(q.coinUrl)+'">Open on pump.fun</button>');
  else b.push('<button class="key" data-act="wallet">Wallet</button>');
- return '<div class="btns">'+b.join("")+'</div>'}
+ const save=it.kind==="withdraw"&&q.to&&!q.to.saved?'<div class="save"><span>Save this address for next time</span><div><input id="svname" maxlength="40" placeholder="Name, like Ryan" autocomplete="off"><button class="key" data-act="save">Save</button></div></div>':"";
+ const saved=it.kind==="withdraw"&&q.to&&q.to.saved&&q.to.justSaved?'<div class="note">Saved as '+esc(q.to.label)+'. Next time just say "send to '+esc(q.to.label)+'".</div>':"";
+ return save+saved+'<div class="btns">'+b.join("")+'</div>'}
 function why(r){return r?String(r).replace(/^[^:]+:\\s*/,""):"Blocked by your limits."}
 function limitOf(it){const c=(it.checks||[]).find(c=>c.name==="Per action");const m=c&&/of \\$([\\d,.]+)/.exec(c.detail);return m?Number(m[1].replace(/,/g,"")):200}
 function funding(f){const sol=f.solana||{},any=f.anyChain;const cur=tab==="any"&&any?any:sol;
@@ -367,7 +379,7 @@ function chart(s){const c=s.candles||[];if(!c.length)return '<div class="card">'
  const legend=(s.overlays||[]).map((o,i)=>'<span><i style="background:'+COLORS[i%COLORS.length]+'"></i>'+esc(o.name)+'</span>').concat((s.panes||[]).flatMap(p=>p.series.filter(se=>!se.bars).map((se,i)=>'<span><i style="background:'+PCOL[i%PCOL.length]+'"></i>'+esc(se.name)+'</span>'))).join("");
  return '<div class="card">'+head("Chart",'<span class="r">'+esc(s.interval)+'</span>')+'<div class="bd"><div class="lab">'+esc(s.coin)+'</div><div class="big">'+usd(last.c)+' <span class="'+(chg>=0?"ok":"bad")+'" style="font-size:15px;font-weight:600">'+(chg>=0?"+":"")+chg.toFixed(2)+'%</span></div>'+
  '<svg class="chart" viewBox="0 0 '+W+' '+TH+'" role="img" aria-label="'+esc(s.coin)+' price chart">'+g+body+ov+pn+'</svg>'+(legend?'<div class="legend">'+legend+'</div>':'')+'<div class="src">'+esc(s.source||"")+', '+n+' candles</div></div></div>'}
-function bind(){document.querySelectorAll("[data-href]").forEach(a=>a.onclick=e=>{e.preventDefault();openLink(a.dataset.href)});document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b))}
+function bind(){document.querySelectorAll("[data-href]").forEach(a=>a.onclick=e=>{e.preventDefault();openLink(a.dataset.href)});document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b));const sv=document.getElementById("svname");if(sv)sv.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();act("save",document.querySelector("[data-act=save]"))}}}
 async function act(a,b,quiet){
  if(a==="copy"){const v=(b&&b.dataset.copy)||state.address;try{await navigator.clipboard.writeText(v);b.textContent="Copied"}catch{b.textContent="Select it above"}return}
  if(a==="tab-solana"||a==="tab-any"){tab=a==="tab-any"?"any":"solana";render();return}
@@ -378,6 +390,8 @@ async function act(a,b,quiet){
  if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
  const it=state.intent;if(!it)return;
  if(a==="recheck"){if(b&&!quiet){b.disabled=true;b.textContent="Checking"}try{const r=await request("tools/call",{name:"recheck_intent",arguments:{intent_id:it.id}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&(n.status!=="needs_funding"||!quiet))onResult(r)}catch(e){if(!quiet)fail(e)}return}
+ if(a==="save"){const inp=document.getElementById("svname");const name=(inp&&inp.value||"").trim();if(!name){inp&&inp.focus();return}
+  b.disabled=true;b.textContent="Saving";try{const r=await request("tools/call",{name:"save_address",arguments:{intent_id:it.id,label:name}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&n.quote&&n.quote.to)n.quote.to.justSaved=true;if(r&&r.isError)throw new Error((r.content&&r.content[0]&&r.content[0].text)||"Could not save");onResult(r)}catch(e){b.disabled=false;b.textContent="Save";const s=document.querySelector(".save span");if(s)s.textContent=e.message}return}
  if(a==="cancel"){b.disabled=true;try{onResult(await request("tools/call",{name:"cancel_intent",arguments:{intent_id:it.id}}))}catch(e){fail(e)}return}
  if(a==="confirm"){it.status="signed";render();
   try{const r=await request("tools/call",{name:"confirm_intent",arguments:{intent_id:it.id,confirm_token:meta.confirmToken||""}});onResult(r);

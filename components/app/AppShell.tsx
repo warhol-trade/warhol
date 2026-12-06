@@ -92,6 +92,7 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
         <Link href="/" className="ap-brand" aria-label="Warhol home">
           <span className="ap-brand-m"><img src="/brand/mark-light.svg" alt="" /></span>
           <b>Warhol</b>
+          <span className="beta-tag">Beta</span>
         </Link>
         <nav className="ap-nav" aria-label="Wallet">
           {(["money", "ai"] as const).map((g) => (
