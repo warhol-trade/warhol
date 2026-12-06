@@ -1,4 +1,5 @@
 import "server-only";
+import { cg } from "./coingecko";
 import { findMarket } from "./phoenix";
 import { searchCoin } from "./coingecko";
 
@@ -44,9 +45,8 @@ async function perpCandles(coin: string, interval: Interval, bars: number): Prom
 async function coingeckoCandles(id: string, interval: Interval, bars: number): Promise<Candle[]> {
   const span = (MS[interval] * bars) / 86_400_000;
   const days = [1, 7, 14, 30, 90, 180, 365].find((d) => d >= span) ?? 365;
-  const r = await fetch(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/ohlc?vs_currency=usd&days=${days}`, { cache: "no-store" });
-  if (!r.ok) throw new Error(`CoinGecko OHLC ${r.status}`);
-  const d = (await r.json()) as [number, number, number, number, number][];
+  // through the shared CoinGecko client: uses the paid key and a 30 s cache
+  const d = await cg<[number, number, number, number, number][]>(`/coins/${encodeURIComponent(id)}/ohlc?vs_currency=usd&days=${days}`);
   return d.map(([t, o, h, l, c]) => ({ t, o, h, l, c, v: 0 })).slice(-bars);
 }
 

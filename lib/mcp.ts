@@ -31,7 +31,8 @@ For a question about an open position or its PnL, call positions (with the symbo
 Every action is two steps: a prepare_* tool checks the user's limits and shows a card; the user presses Confirm on that card.
 If the wallet is short, the card shows exactly what to send and where, and turns into a Confirm card once the money lands. Do not tell the
 user the trade was blocked for a low balance; tell them how much to send and that the card updates by itself.
-You cannot confirm or sign anything. Every number comes with its source and time; cite them.`;
+You cannot confirm or sign anything. Every number comes with its source and time; cite them.
+After an action finishes, offer the one most useful next step: after a coin launch, its chart and pump.fun link; after a perp opens, the position with its liquidation price; after a swap, the new balance. You may show read-only info (chart, positions, wallet) straight away; anything that moves money still needs a new card the user confirms.`;
 
 const uiMeta = { ui: { resourceUri: CARD_URI }, "ui/resourceUri": CARD_URI, "openai/outputTemplate": CARD_URI };
 const appOnly = { ui: { resourceUri: CARD_URI, visibility: ["app"] }, "ui/resourceUri": CARD_URI };

@@ -1294,3 +1294,19 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .lg-wstack i:first-child { margin-left: 0; }
 .lg-wstack img { width: 100%; height: 100%; object-fit: cover; }
 .lg-wstack i:nth-child(3) img { width: 70%; height: 70%; object-fit: contain; }
+/* hero: solid "Powered by Solana" badge with a live dot */
+.sol-badge { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 14px; border-radius: 12px; background: #0b0b0d; color: #fff; text-decoration: none; box-shadow: 0 6px 18px -8px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .08); animation: pillOpen .9s cubic-bezier(.2,.8,.2,1) .15s both; transition: transform .15s ease; }
+.sol-badge:hover { transform: translateY(-1px); }
+.sol-badge:active { transform: scale(.98); }
+.sol-badge .sb-live { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #4ade80; }
+.sol-badge .sb-live i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / .25); animation: livePulse 2.2s ease-in-out 1.2s infinite; }
+.sol-badge .sb-div { width: 1px; height: 20px; background: rgb(255 255 255 / .16); }
+.sol-badge img { width: 20px; height: 20px; border-radius: 5px; }
+.sol-badge .sb-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; }
+.sol-badge .sb-txt small { font-size: 9.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: rgb(255 255 255 / .55); }
+.sol-badge .sb-txt b { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.dark .sol-badge, [data-theme="dark"] .sol-badge { background: #fff; color: #0b0b0d; box-shadow: 0 6px 18px -8px rgb(0 0 0 / .6); }
+.dark .sol-badge .sb-div, [data-theme="dark"] .sol-badge .sb-div { background: rgb(0 0 0 / .14); }
+.dark .sol-badge .sb-txt small, [data-theme="dark"] .sol-badge .sb-txt small { color: rgb(0 0 0 / .5); }
+.dark .sol-badge .sb-live, [data-theme="dark"] .sol-badge .sb-live { color: #16a34a; }
+@media (max-width: 760px) { .sol-badge { height: 38px; gap: 8px; padding: 0 12px 0 11px; } .sol-badge .sb-txt b { font-size: 13.5px; } }

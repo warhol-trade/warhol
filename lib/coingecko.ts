@@ -21,7 +21,7 @@ async function gt<T>(path: string, ttlMs = 60_000): Promise<T> {
   return v;
 }
 
-async function cg<T>(path: string, ttlMs = 30_000): Promise<T> {
+export async function cg<T>(path: string, ttlMs = 30_000): Promise<T> {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < ttlMs) return hit.v as T;
   const pro = env.coingeckoPlan === "pro" && env.coingeckoKey;

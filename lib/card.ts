@@ -1,6 +1,6 @@
 /**
  * The in-chat card (MCP Apps, ui://warhol/card.html), in the design of Ryan's demo:
- * a white card, a "Warhol · <action>" header with a status on the right, grey pay/get
+ * a white card, a "Warhol <action>" header with a status on the right, grey pay/get
  * tiles, plain label/value rows, an outlined Cancel and a black Confirm.
  * It speaks the MCP Apps postMessage protocol directly, so it carries no library.
  * The Confirm button calls the app-only `confirm_intent` tool with a one-time token that
@@ -24,7 +24,7 @@ export function cardHtml(publicUrl: string): string {
 html,body{overflow:hidden;scrollbar-width:none;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .card{background:var(--bg);border:0;border-radius:0;overflow:hidden}
 .hd{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--rule);font-size:13.5px}
-.hd .mark{width:20px;height:20px;flex:none}
+.hd .mark{width:16px;height:16px;flex:none;display:block}
 .hd b{font-weight:600}
 .hd .act{color:var(--mute)}
 .hd .r{margin-left:auto;color:var(--mute);font-size:13px;white-space:nowrap}
@@ -140,7 +140,7 @@ function positions(s){const list=s.positions||[];
   const move=p.entryPrice&&p.markPrice?((p.markPrice-p.entryPrice)/p.entryPrice)*100:null;
   return '<div class="bd pos"><div class="pos-h">'+(p.logo?'<img src="'+esc(p.logo)+'" alt="">':'')+'<b>'+(p.side==="long"?"Long ":"Short ")+esc(p.symbol)+'</b>'+(p.leverage?'<span class="pill">'+p.leverage.toFixed(1)+'x</span>':'')+'<span class="arw '+(p.side==="long"?"up":"dn")+'" title="'+(p.side==="long"?"Long":"Short")+'"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">'+(p.side==="long"?'<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>':'<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>')+'</svg></span></div>'+
   '<div class="lab" style="margin-top:12px">Unrealized PnL</div><div class="big '+(up?"ok":"bad")+'">'+pnl(p.unrealizedPnlUsd)+(p.pnlPct!=null?' <small>'+(p.pnlPct>=0?"+":"")+p.pnlPct.toFixed(2)+'%</small>':'')+'</div>'+
-  rows([["Size",num(p.size,6)+" "+esc(p.symbol)+(p.notionalUsd!=null?" · "+usd(p.notionalUsd):"")],
+  rows([["Size",num(p.size,6)+" "+esc(p.symbol)+(p.notionalUsd!=null?' <small class="mute">'+usd(p.notionalUsd)+'</small>':"")],
    ["Entry",usd(p.entryPrice)],
    ["Mark",usd(p.markPrice)+(move!=null?' <small class="'+(move>=0?"ok":"bad")+'">'+(move>=0?"+":"")+move.toFixed(2)+'%</small>':'')],
    ["Liquidation",p.liquidationPrice?usd(p.liquidationPrice)+(away!=null?' <small class="mute">'+away.toFixed(1)+'% away</small>':''):"n/a"],
@@ -148,32 +148,32 @@ function positions(s){const list=s.positions||[];
    p.fundingOwedUsd?["Funding owed",pnl(p.fundingOwedUsd)]:null,
    p.hasTpSl?["Take-profit / stop-loss","Set"]:null],true)+
   '<div class="btns"><button class="ghost" data-href="'+PUBLIC_URL+'/app/wallet">Open Warhol</button><button class="key" data-act="close" data-sym="'+esc(p.symbol)+'">Close position</button></div></div>'}).join("")+
-  '<div class="src">'+esc(s.source||"Phoenix")+' · '+new Date(s.asOf||Date.now()).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+'</div></div>'}
+  '<div class="src">'+esc(s.source||"Phoenix")+', '+new Date(s.asOf||Date.now()).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+'</div></div>'}
 const cmp=n=>{if(n==null||isNaN(n))return "n/a";n=Number(n);const a=Math.abs(n);return "$"+(a>=1e12?(a/1e12).toFixed(2)+"T":a>=1e9?(a/1e9).toFixed(2)+"B":a>=1e6?(a/1e6).toFixed(1)+"M":a>=1e3?(a/1e3).toFixed(1)+"K":a.toFixed(2))};
 const chg=n=>n==null||isNaN(n)?'<span class="mute">n/a</span>':'<span class="'+(n>=0?"ok":"bad")+'">'+(n>=0?"+":"")+Number(n).toFixed(2)+'%</span>';
 const px=n=>{if(n==null||isNaN(n))return "n/a";n=Number(n);return n>=1?usd(n):n>0?"$"+n.toPrecision(4):"$0"};
 const ico=(src,sym)=>src?'<img class="ti" src="'+esc(src)+'" alt="">':'<span class="ti tl">'+esc(String(sym||"?").slice(0,2))+'</span>';
 const LOCAL={USDC:"/tokens/usdc.png",USDT:"/tokens/usdt.png",SOL:"/protocols/solana.png",JITOSOL:"/protocols/jito.png",MSOL:"/protocols/marinade.png",BSOL:"/protocols/blazestake.png",INF:"/protocols/sanctum.png"};
 const loc=sym=>{const k=String(sym||"").toUpperCase();return LOCAL[k]?PUBLIC_URL+LOCAL[k]:null};
-function srcLine(s){return '<div class="src">'+esc(s.source||"")+(s.asOf?' · '+new Date(s.asOf).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"")+'</div>'}
+function srcLine(s){return '<div class="src">'+esc(s.source||"")+(s.asOf?', '+new Date(s.asOf).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"")+'</div>'}
 function token(s){const c=s.priceUsd!=null;
  return '<div class="card">'+head("Coin",'<span class="r">CoinGecko</span>')+'<div class="bd">'+
- '<div class="tok-h">'+ico(s.image,s.symbol)+'<div><b>'+esc(s.name)+'</b><small>'+esc(s.symbol)+(s.rank?' · #'+s.rank:'')+'</small></div>'+(s.phoenixPerp?'<span class="pill">Perp on Phoenix</span>':'')+'</div>'+
+ '<div class="tok-h">'+ico(s.image,s.symbol)+'<div><b>'+esc(s.name)+'</b><small>'+esc(s.symbol)+(s.rank?'&nbsp;&nbsp;#'+s.rank:'')+'</small></div>'+(s.phoenixPerp?'<span class="pill">Perp on Phoenix</span>':'')+'</div>'+
  '<div class="big" style="margin-top:12px">'+px(s.priceUsd)+' <small class="bigs">'+chg(s.change24hPct)+'</small></div>'+
  '<div class="chips">'+[["1h",s.change1hPct],["24h",s.change24hPct],["7d",s.change7dPct],["30d",s.change30dPct]].map(([k,v])=>'<span class="chip '+(v==null?"":v>=0?"up":"dn")+'"><em>'+k+'</em>'+(v==null?"n/a":(v>=0?"+":"")+Number(v).toFixed(1)+"%")+'</span>').join("")+'</div>'+
  rows([["Market cap",cmp(s.marketCapUsd)],["Volume, 24h",cmp(s.volume24hUsd)],s.fdvUsd?["Fully diluted",cmp(s.fdvUsd)]:null,s.athUsd?["All-time high",px(s.athUsd)+(s.athChangePct!=null?' <small class="mute">'+Number(s.athChangePct).toFixed(0)+'%</small>':'')]:null,
   Object.keys(s.chains||{}).length?["Chains",esc(Object.keys(s.chains).slice(0,3).join(", "))+(Object.keys(s.chains).length>3?" +"+(Object.keys(s.chains).length-3):"")]:null,
-  s.phoenixPerp?["Phoenix perp",esc(s.phoenixPerp.symbol)+" · up to "+s.phoenixPerp.maxLeverage+"x"]:null],true)+
+  s.phoenixPerp?["Phoenix perp",esc(s.phoenixPerp.symbol)+", up to "+s.phoenixPerp.maxLeverage+"x"]:null],true)+
  '<div class="btns"><button class="ghost" data-href="'+esc(s.url||"https://www.coingecko.com")+'">CoinGecko</button><button class="key" data-act="chart" data-sym="'+esc(s.symbol)+'">Chart</button></div></div>'+srcLine(s)+'</div>'}
 function trending(s){const coins=(s.coins||[]).slice(0,8),pools=(s.pools||[]).slice(0,5);
  return '<div class="card">'+head("Trending",'<span class="r">CoinGecko</span>')+'<div class="bd tight">'+
- '<div class="lab sec">Most searched</div><div class="lst">'+coins.map((c,i)=>'<div class="li"><span class="rk">'+(i+1)+'</span>'+ico(c.image,c.symbol)+'<span class="nm"><b>'+esc(c.name)+'</b><small>'+esc(String(c.symbol||"").toUpperCase())+(c.phoenixPerp?' · <em class="perp">Perp</em>':'')+'</small></span><span class="vr"><b>'+px(c.priceUsd)+'</b><small>'+chg(c.change24hPct)+'</small></span></div>').join("")+'</div>'+
+ '<div class="lab sec">Most searched</div><div class="lst">'+coins.map((c,i)=>'<div class="li"><span class="rk">'+(i+1)+'</span>'+ico(c.image,c.symbol)+'<span class="nm"><b>'+esc(c.name)+'</b><small>'+esc(String(c.symbol||"").toUpperCase())+(c.phoenixPerp?' <em class="perp">Perp</em>':'')+'</small></span><span class="vr"><b>'+px(c.priceUsd)+'</b><small>'+chg(c.change24hPct)+'</small></span></div>').join("")+'</div>'+
  (pools.length?'<div class="lab sec">Hot pools</div><div class="lst">'+pools.map(p=>'<div class="li"><span class="nm"><b>'+esc(p.name)+'</b><small>'+esc(p.network||p.dex||"")+'</small></span><span class="vr"><b>'+(p.volume24hUsd!=null?cmp(p.volume24hUsd):"")+'</b><small>'+chg(p.change24hPct!=null?p.change24hPct:p.priceChange24hPct)+'</small></span></div>').join("")+'</div>':'')+
  '</div>'+srcLine(s)+'</div>'}
 function pricesView(s){const e=Object.entries(s.prices||{});
  return '<div class="card">'+head("Prices",'<span class="r">CoinGecko</span>')+'<div class="bd tight"><div class="lst">'+e.map(([k,v])=>'<div class="li">'+ico(loc(k),k)+'<span class="nm"><b>'+esc(String(k).toUpperCase())+'</b><small>'+esc(v.coingeckoId||"")+'</small></span><span class="vr"><b>'+px(v.usd)+'</b><small>'+chg(v.change24hPct)+'</small></span></div>').join("")+'</div></div>'+srcLine(s)+'</div>'}
 function markets(s){const m=(s.markets||[]).slice(0,10);
- return '<div class="card">'+head("Perp markets",'<span class="r">Phoenix</span>')+'<div class="bd tight"><div class="lst">'+m.map(x=>'<div class="li">'+ico(x.logo,x.symbol)+'<span class="nm"><b>'+esc(x.symbol)+'</b><small>up to '+x.maxLeverage+'x'+(x.fundingAnnualPct!=null?' · funding '+Number(x.fundingAnnualPct).toFixed(1)+'%/yr':'')+'</small></span><span class="vr"><b>'+px(x.markPrice)+'</b><small>'+chg(x.change24hPct)+'</small></span></div>').join("")+'</div>'+
+ return '<div class="card">'+head("Perp markets",'<span class="r">Phoenix</span>')+'<div class="bd tight"><div class="lst">'+m.map(x=>'<div class="li">'+ico(x.logo,x.symbol)+'<span class="nm"><b>'+esc(x.symbol)+'</b><small>up to '+x.maxLeverage+'x'+(x.fundingAnnualPct!=null?', funding '+Number(x.fundingAnnualPct).toFixed(1)+'%/yr':'')+'</small></span><span class="vr"><b>'+px(x.markPrice)+'</b><small>'+chg(x.change24hPct)+'</small></span></div>').join("")+'</div>'+
  (s.count>m.length?'<div class="note">'+s.count+' markets in all. Ask for any by name.</div>':'')+'</div>'+srcLine(s)+'</div>'}
 function rates(s){const r=(s.reserves||[]).filter(x=>(x.supplyApyPct||0)>=0.01).slice(0,8);const top=Math.max(1,...r.map(x=>x.supplyApyPct||0));const sup=s.supplied||[];
  return '<div class="card">'+head("Lending rates",'<span class="r">Kamino</span>')+'<div class="bd tight">'+
@@ -194,12 +194,12 @@ function intent(it){const q=it.quote||{};let act=ACT[it.kind]||"";if(it.kind==="
  if(it.kind==="perp_open"){body=tiles(["You put in",usd(q.marginUsd),"USDC"],["You get",(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x",usd(q.notionalUsd)+" position"])+
   rows([["Mark price",usd(q.markPrice)],["Est. liquidation",usd(q.estLiquidationPrice)],q.takeProfit&&["Take profit",usd(q.takeProfit)],q.stopLoss&&["Stop loss",usd(q.stopLoss)],["Phoenix fee",usd(q.feeUsd)],conv,gasr,lim])}
  else if(it.kind==="swap"){body=tiles(["You pay",num(q.inAmount)+" "+esc(q.inSymbol),q.inUsd!=null?usd(q.inUsd):""],["You get",num(q.outAmount)+" "+esc(q.outSymbol),q.stakeBy?"staked with "+esc(q.stakeBy):"about"])+
-  rows([["Route","Jupiter"+(q.route&&q.route.length?" · "+esc(q.route.slice(0,2).join(", ")):"")],["Price impact",num(q.priceImpactPct,2)+"%"],["At least",num(q.minOut)+" "+esc(q.outSymbol)],conv,gasr,lim])}
+  rows([["Route","Jupiter"+(q.route&&q.route.length?" via "+esc(q.route.slice(0,2).join(", ")):"")],["Price impact",num(q.priceImpactPct,2)+"%"],["At least",num(q.minOut)+" "+esc(q.outSymbol)],conv,gasr,lim])}
  else if(it.kind==="lend"||it.kind==="lend_withdraw"){body=tiles([it.kind==="lend"?"You lend":"You withdraw",num(q.amount)+" "+esc(q.symbol),q.usd!=null?usd(q.usd):""],["Earning",q.supplyApyPct!=null?num(q.supplyApyPct,2)+"% APY":"variable","on Kamino"])+
   rows([["Market",esc(q.market||"Kamino Main")],["Deposited now",q.deposited!=null?num(q.deposited)+" "+esc(q.symbol):"none"],conv,gasr,lim])}
  else if(it.kind==="launch"){body='<div class="lab">New coin on pump.fun</div><div class="big">$'+esc(q.symbol)+'</div>'+rows([["Name",esc(q.name)],["Dev buy",num(q.devBuySol,3)+" SOL"],["Total cost","about "+num(q.costSol,3)+" SOL"],q.coinUrl&&["Coin",'<a class="lnk" data-href="'+esc(q.coinUrl)+'">Open on pump.fun</a>'],conv,gasr,lim])}
  else if(it.kind==="perp_close"){const p=q.position;body='<div class="lab">Phoenix</div><div class="big">Close '+esc(q.market)+'</div>'+(p?rows([["Position",esc(p.side)+" "+num(p.size)],["Entry",usd(p.entryPrice)],["Mark",usd(q.markPrice)],["Unrealized PnL",usd(p.unrealizedPnlUsd),p.unrealizedPnlUsd>=0?"ok":"bad"]]):'')}
- else if(it.kind==="withdraw"){body='<div class="big">'+num(q.amount)+' '+esc(q.asset)+'</div>'+rows([["To",'<span class="mono">'+esc(q.to?q.to.label+" · "+short(q.to.address):"")+'</span>'],["Network fee","about $0.001"],conv,gasr,lim])}
+ else if(it.kind==="withdraw"){body='<div class="big">'+num(q.amount)+' '+esc(q.asset)+'</div>'+rows([["To",'<span class="mono">'+esc(q.to?q.to.label+" "+short(q.to.address):"")+'</span>'],["Network fee","about $0.001"],conv,gasr,lim])}
  let foot="";
  if(it.status==="needs_confirmation")foot='<div class="btns"><button class="ghost" data-act="cancel">Cancel</button><button class="key" data-act="confirm">Confirm</button></div>';
  else if(it.status==="signed"||it.status==="filling")foot='<div class="btns"><button class="key" disabled><span class="spin"></span>Sending to Solana</button></div>';
@@ -217,14 +217,14 @@ function intent(it){const q=it.quote||{};let act=ACT[it.kind]||"";if(it.kind==="
 const CHECK='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17 19 7"/></svg>';
 const CROSS='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 function headline(it,q){const k=it.kind;
- if(k==="perp_open")return [(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x opened",usd(q.marginUsd)+" margin · "+usd(q.notionalUsd)+" position · entry about "+usd(q.markPrice)];
- if(k==="perp_close")return [esc(q.market)+" position closed",(q.position&&q.position.unrealizedPnlUsd!=null?"PnL about "+pnl(q.position.unrealizedPnlUsd)+" · ":"")+"USDC is back in your wallet"];
+ if(k==="perp_open")return [(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x opened",usd(q.notionalUsd)+" position on "+usd(q.marginUsd)+" margin, entry about "+usd(q.markPrice)];
+ if(k==="perp_close")return [esc(q.market)+" position closed",(q.position&&q.position.unrealizedPnlUsd!=null?"PnL about "+pnl(q.position.unrealizedPnlUsd)+". ":"")+"USDC is back in your wallet"];
  if(k==="swap"&&q.purpose==="stake")return ["Staked "+num(q.inAmount)+" "+esc(q.inSymbol),"Now holding about "+num(q.outAmount)+" "+esc(q.outSymbol)+(q.stakeBy?" with "+esc(q.stakeBy):"")];
  if(k==="swap"&&q.purpose==="unstake")return ["Unstaked "+num(q.inAmount)+" "+esc(q.inSymbol),"Got about "+num(q.outAmount)+" "+esc(q.outSymbol)];
  if(k==="swap")return ["Bought "+num(q.outAmount)+" "+esc(q.outSymbol),"for "+num(q.inAmount)+" "+esc(q.inSymbol)+" through Jupiter"];
  if(k==="lend")return ["Lending "+num(q.amount)+" "+esc(q.symbol)+" on Kamino",q.supplyApyPct!=null?"Earning about "+num(q.supplyApyPct,2)+"% a year":"Earning interest"];
  if(k==="lend_withdraw")return ["Withdrew "+num(q.amount)+" "+esc(q.symbol)+" from Kamino","Back in your wallet"];
- if(k==="launch")return ["$"+esc(q.symbol)+" is live on pump.fun",esc(q.name)+(q.devBuySol?" · you bought "+num(q.devBuySol,3)+" SOL of it":"")];
+ if(k==="launch")return ["$"+esc(q.symbol)+" is live on pump.fun",esc(q.name)+(q.devBuySol?", you bought "+num(q.devBuySol,3)+" SOL of it":"")];
  if(k==="withdraw")return ["Sent "+num(q.amount)+" "+esc(q.asset),q.to?"to "+esc(q.to.label):""];
  return ["Done",""]}
 function outcome(it,q){
@@ -236,10 +236,10 @@ function outcome(it,q){
 function compact(it,q){const k=it.kind,p=q.position||{};
  if(k==="perp_open")return rows([["Margin",usd(q.marginUsd)],["Position",usd(q.notionalUsd)],["Entry, about",usd(q.markPrice)],["Liquidation, about",usd(q.estLiquidationPrice)]],true);
  if(k==="perp_close")return rows([["Exit, about",usd(q.markPrice)],p.entryPrice!=null?["Entry",usd(p.entryPrice)]:null,p.unrealizedPnlUsd!=null?["PnL, about",pnl(p.unrealizedPnlUsd),p.unrealizedPnlUsd>=0?"ok":"bad"]:null],true);
- if(k==="swap")return rows([["Paid",num(q.inAmount)+" "+esc(q.inSymbol)+(q.inUsd!=null?' <small class="mute">'+usd(q.inUsd)+'</small>':'')],["Received, about",num(q.outAmount)+" "+esc(q.outSymbol)],["Route","Jupiter"+(q.route&&q.route.length?" · "+esc(q.route[0]):"")]],true);
+ if(k==="swap")return rows([["Paid",num(q.inAmount)+" "+esc(q.inSymbol)+(q.inUsd!=null?' <small class="mute">'+usd(q.inUsd)+'</small>':'')],["Received, about",num(q.outAmount)+" "+esc(q.outSymbol)],["Route","Jupiter"+(q.route&&q.route.length?" via "+esc(q.route[0]):"")]],true);
  if(k==="lend"||k==="lend_withdraw")return rows([["Amount",num(q.amount)+" "+esc(q.symbol)],q.supplyApyPct!=null?["Rate",num(q.supplyApyPct,2)+"% a year"]:null,["Market",esc(q.market||"Kamino Main")]],true);
- if(k==="launch")return rows([["Coin","$"+esc(q.symbol)+" · "+esc(q.name)],["Dev buy",num(q.devBuySol,3)+" SOL"],["Total cost","about "+num(q.costSol,3)+" SOL"]],true);
- if(k==="withdraw")return rows([["Amount",num(q.amount)+" "+esc(q.asset)],["To",'<span class="mono">'+esc(q.to?q.to.label+" · "+short(q.to.address):"")+'</span>']],true);
+ if(k==="launch")return rows([["Coin","$"+esc(q.symbol)],["Name",esc(q.name)],["Dev buy",num(q.devBuySol,3)+" SOL"],["Total cost","about "+num(q.costSol,3)+" SOL"]],true);
+ if(k==="withdraw")return rows([["Amount",num(q.amount)+" "+esc(q.asset)],["To",'<span class="mono">'+esc(q.to?q.to.label+" "+short(q.to.address):"")+'</span>']],true);
  return ""}
 function doneFoot(it,q){const b=[];
  if(it.explorer)b.push('<button class="ghost" data-href="'+esc(it.explorer)+'">View on Solscan</button>');
@@ -283,7 +283,7 @@ function chart(s){const c=s.candles||[];if(!c.length)return '<div class="card">'
  const last=c[c.length-1],chg=(last.c-c[0].o)/c[0].o*100;
  const legend=(s.overlays||[]).map((o,i)=>'<span><i style="background:'+COLORS[i%COLORS.length]+'"></i>'+esc(o.name)+'</span>').concat((s.panes||[]).flatMap(p=>p.series.filter(se=>!se.bars).map((se,i)=>'<span><i style="background:'+PCOL[i%PCOL.length]+'"></i>'+esc(se.name)+'</span>'))).join("");
  return '<div class="card">'+head("Chart",'<span class="r">'+esc(s.interval)+'</span>')+'<div class="bd"><div class="lab">'+esc(s.coin)+'</div><div class="big">'+usd(last.c)+' <span class="'+(chg>=0?"ok":"bad")+'" style="font-size:15px;font-weight:600">'+(chg>=0?"+":"")+chg.toFixed(2)+'%</span></div>'+
- '<svg class="chart" viewBox="0 0 '+W+' '+TH+'" role="img" aria-label="'+esc(s.coin)+' price chart">'+g+body+ov+pn+'</svg>'+(legend?'<div class="legend">'+legend+'</div>':'')+'<div class="src">'+esc(s.source||"")+' · '+n+' candles</div></div></div>'}
+ '<svg class="chart" viewBox="0 0 '+W+' '+TH+'" role="img" aria-label="'+esc(s.coin)+' price chart">'+g+body+ov+pn+'</svg>'+(legend?'<div class="legend">'+legend+'</div>':'')+'<div class="src">'+esc(s.source||"")+', '+n+' candles</div></div></div>'}
 function bind(){document.querySelectorAll("[data-href]").forEach(a=>a.onclick=e=>{e.preventDefault();openLink(a.dataset.href)});document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b))}
 async function act(a,b,quiet){
  if(a==="copy"){const v=(b&&b.dataset.copy)||state.address;try{await navigator.clipboard.writeText(v);b.textContent="Copied"}catch{b.textContent="Select it above"}return}

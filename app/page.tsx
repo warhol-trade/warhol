@@ -40,10 +40,12 @@ export default async function Home() {
           <BinaryBanana side="right" />
         </div>
         <div className="relative mx-auto max-w-[1100px]">
-          <span className="live-pill" aria-label="Live: 19 tools on Solana">
-            <i />
-            <span className="mono">LIVE · 19 TOOLS · SOLANA</span>
-          </span>
+          <a className="sol-badge" href="https://solana.com" target="_blank" rel="noreferrer" aria-label="Live, powered by Solana">
+            <span className="sb-live"><i />Live</span>
+            <span className="sb-div" />
+            <img src="/chains/solana.png" alt="" />
+            <span className="sb-txt"><small>Powered by</small><b>Solana</b></span>
+          </a>
           <h1 className="h mx-auto mt-6 text-[clamp(34px,6.5vw,90px)]">
             Give your AI <span className="text-[var(--s-y-ink)]">a wallet</span>
             <br />
@@ -243,12 +245,11 @@ function Fan() {
   );
 }
 
-function HowCard({ n, icon, title, pill, line }: { n: string; icon: React.ReactNode; title: string; pill: string; line: string }) {
+function HowCard({ icon, title, pill, line }: { n?: string; icon: React.ReactNode; title: string; pill: string; line: string }) {
   return (
     <div className="how-c">
       <div className="how-ct">
         <span className="how-ic">{icon}</span>
-        <span className="mono how-n">{n}</span>
       </div>
       <h3 className="h how-t">{title}</h3>
       <span className="mono how-p">{pill}</span>

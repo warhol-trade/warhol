@@ -197,6 +197,9 @@ export type OpenOrder = {
   takeProfit?: number | null; stopLoss?: number | null;
 };
 
+/** Take-profit / stop-loss fill at most this far past their trigger price. */
+const TRIGGER_SLIPPAGE = 0.01;
+
 /** Isolated market order: Phoenix builds the instructions, we sign and send them. */
 export async function openIsolated(signer: KeyPairSigner, o: OpenOrder): Promise<string> {
   const quantity = (o.marginUsd * o.leverage) / o.markPrice;
@@ -205,8 +208,10 @@ export async function openIsolated(signer: KeyPairSigner, o: OpenOrder): Promise
   if (o.takeProfit || o.stopLoss) {
     const hi = o.side === "long" ? o.takeProfit : o.stopLoss;
     const lo = o.side === "long" ? o.stopLoss : o.takeProfit;
-    if (hi) triggers.greaterTrigger = { side: closeSide, triggerPrice: hi };
-    if (lo) triggers.lessTrigger = { side: closeSide, triggerPrice: lo };
+    // Phoenix needs a worst fill price on each trigger: 1% past the trigger, in the closing direction
+    const exec = (t: number) => Number((closeSide === "sell" ? t * (1 - TRIGGER_SLIPPAGE) : t * (1 + TRIGGER_SLIPPAGE)).toPrecision(6));
+    if (hi) triggers.greaterTrigger = { side: closeSide, triggerPrice: hi, executionPrice: exec(hi) };
+    if (lo) triggers.lessTrigger = { side: closeSide, triggerPrice: lo, executionPrice: exec(lo) };
     triggers.sizePercent = 100;
   }
   const ixs = await phoenix().api.orders().placeIsolatedMarketOrder({
