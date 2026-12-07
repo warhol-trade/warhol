@@ -491,8 +491,12 @@ export async function confirmIntent(
       if (!q0.outcomeMint) throw new Error("This card has no World outcome token; ask again.");
       const inMint = (it.quote as { payWith?: string }).payWith === "CASH" ? CASH_MINT : USDC_MINT;
       if (inMint === CASH_MINT && (await tokenBalance(signer.address, CASH_MINT).catch(() => 0)) < p.usd) return setStatus(intentId, "blocked", { reason: "The CASH this card was paying with is no longer in the wallet. Ask again." });
+      const leftNow = minutesLeft((it.quote as { closeTime?: string | null }).closeTime);
+      if (leftNow < WORLD_MIN_MINUTES_LEFT) return setStatus(intentId, "blocked", { reason: `Time left: the market closes in ${Math.max(0, Math.round(leftNow * 60))}s, too close to settle a bet. Ask for the next window.` });
       const fresh = await worldQuoteBuy(q0.outcomeMint, p.usd, inMint).catch((e: Error) => e);
       if (fresh instanceof Error) return setStatus(intentId, "blocked", { reason: fresh.message });
+      const pxNow = fresh.contracts ? p.usd / fresh.contracts : 1;
+      if (pxNow > WORLD_PRICE_RANGE[1] || pxNow < WORLD_PRICE_RANGE[0]) return setStatus(intentId, "blocked", { reason: `Price range: ${p.side.toUpperCase()} now costs ${(pxNow * 100).toFixed(1)}¢, outside ${WORLD_PRICE_RANGE[0] * 100}–${WORLD_PRICE_RANGE[1] * 100}¢. Ask again.` });
       // the card promised about N contracts; block when today's price gives 3% fewer
       if (q0.contracts && fresh.contracts < q0.contracts * 0.97) return setStatus(intentId, "blocked", { reason: `The ${p.side.toUpperCase()} price moved: $${p.usd} now buys ${fresh.contracts.toFixed(2)} contracts, not ${q0.contracts.toFixed(2)}. Ask again.` });
       await setStatus(intentId, "filling");
@@ -780,6 +784,11 @@ export async function prepareBet(userId: string, p: BetParams, agent: string | n
 export const MIN_WORLD_BET_USD = 1;
 /** World: block a buy or sale whose own size moves the price more than this. */
 export const WORLD_MAX_IMPACT_PCT = 5;
+/** World: no bets on a market that closes within this many minutes; it settles almost as you buy. */
+export const WORLD_MIN_MINUTES_LEFT = 2;
+/** World: no bets on a side priced above or below these: 99¢ risks $1 to win 1¢, 1¢ is a near-certain loss. */
+export const WORLD_PRICE_RANGE = [0.03, 0.97] as const;
+const minutesLeft = (closeTime: string | null | undefined) => (closeTime ? (Date.parse(closeTime) - Date.now()) / 60_000 : Infinity);
 
 /**
  * Buy YES or NO on a World market (world.xyz) in one World-routed transaction.
@@ -802,6 +811,10 @@ async function prepareWorldBet(userId: string, p: BetParams, agent: string | nul
     { name: "Minimum", ok: p.usd >= MIN_WORLD_BET_USD, detail: `${fmtUsd(p.usd)} of the ${fmtUsd(MIN_WORLD_BET_USD)} minimum` },
   );
   if (good) checks.push({ name: "Price impact", ok: good.impactPct <= WORLD_MAX_IMPACT_PCT, detail: `${good.impactPct.toFixed(2)}% on World (max ${WORLD_MAX_IMPACT_PCT}%)` });
+  const left = minutesLeft(m.closeTime);
+  checks.splice(2, 0, { name: "Time left", ok: left >= WORLD_MIN_MINUTES_LEFT, detail: left >= WORLD_MIN_MINUTES_LEFT ? (left < 120 ? `Closes in ${Math.floor(left)} min` : "Open well past now") : `Closes in ${Math.max(0, Math.round(left * 60))}s: too close to settle a bet. Ask for the next window.` });
+  const avgPx = good && good.contracts ? p.usd / good.contracts : price;
+  if (avgPx != null) checks.splice(3, 0, { name: "Price range", ok: avgPx >= WORLD_PRICE_RANGE[0] && avgPx <= WORLD_PRICE_RANGE[1], detail: avgPx > WORLD_PRICE_RANGE[1] ? `${p.side.toUpperCase()} costs ${(avgPx * 100).toFixed(1)}¢: almost decided, risking $1 to win ${((1 - avgPx) * 100).toFixed(1)}¢. Warhol stops at ${WORLD_PRICE_RANGE[1] * 100}¢.` : avgPx < WORLD_PRICE_RANGE[0] ? `${p.side.toUpperCase()} costs ${(avgPx * 100).toFixed(1)}¢: almost certainly lost. Warhol stops below ${WORLD_PRICE_RANGE[0] * 100}¢.` : `${(avgPx * 100).toFixed(1)}¢, inside ${WORLD_PRICE_RANGE[0] * 100}–${WORLD_PRICE_RANGE[1] * 100}¢` });
   const gasNeedSol = GAS.feeSol * 2 + GAS.ataRentSol;
   if (payWith === "CASH") {
     checks.push({ name: "Balance", ok: true, detail: `${fmtUsd(cash)} CASH (World winnings) pays for it` });

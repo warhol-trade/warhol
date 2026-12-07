@@ -72,12 +72,13 @@ export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60): Prom
     wm.noPrice != null ? { side: "no" as const, price: wm.noPrice, fair: 1 - pPhx, edgePts: (1 - pPhx - wm.noPrice) * 100 } : null,
   ].filter(Boolean) as NonNullable<Gap["pick"]>[];
   const best = edges.sort((a, b) => b.edgePts - a.edgePts)[0] ?? null;
-  const pick = best && best.edgePts >= 3 && left >= 1 ? best : null;
+  // same rules as a bet: not within 2 minutes of the close, not priced above 97¢ or below 3¢
+  const pick = best && best.edgePts >= 3 && left >= 2 && best.price >= 0.03 && best.price <= 0.97 ? best : null;
   const gapPts = mid != null ? (pPhx - mid) * 100 : null;
   const pct = (p: number) => `${Math.round(p * 100)}%`;
   const dir = `${coin} ${x >= 0 ? "is up" : "is down"} ${Math.abs((mark / openPrice - 1) * 100).toFixed(2)}% since this window opened`;
   const verdict = mid == null ? `World has no price for this window yet; ${dir}.`
-    : left < 1 ? `The window is closing; ${dir}.`
+    : left < 2 ? `The window closes in under 2 minutes, too late to bet; ${dir}. Ask again for the next window.`
     : pick ? `They disagree: World prices UP at ${pct(mid)}, Phoenix's tape implies ${pct(pPhx)}. ${dir}, so ${pick.side.toUpperCase()} at ${(pick.price * 100).toFixed(0)}¢ looks cheap by about ${pick.edgePts.toFixed(0)} points.`
     : Math.abs(pPhx - mid) >= 0.05
       ? `They disagree by ${Math.abs((pPhx - mid) * 100).toFixed(0)} points: World prices UP at ${pct(mid)}, Phoenix's tape implies ${pct(pPhx)}; ${dir}. World's spread (YES ${((wm.yesPrice ?? 0) * 100).toFixed(0)}¢, NO ${((wm.noPrice ?? 0) * 100).toFixed(0)}¢) eats the edge, so neither side is cheap to buy.`
