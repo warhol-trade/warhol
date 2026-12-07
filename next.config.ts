@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   allowedDevOrigins: ["84.32.176.16", "localhost"],
   images: { remotePatterns: [{ hostname: "phoenixcdn.trade" }, { hostname: "coin-images.coingecko.com" }] },
+  // fonts for SVG coin logos (lib/images.ts), wherever prepare_launch / set_launch_image run
+  outputFileTracingIncludes: { "/mcp": ["./fonts/**"], "/api/**": ["./fonts/**"] },
   serverExternalPackages: ["@ellipsis-labs/rise", "@kamino-finance/klend-sdk", "@kamino-finance/kliquidity-sdk", "@kamino-finance/farms-sdk", "@kamino-finance/scope-sdk"],
   async rewrites() {
     return [

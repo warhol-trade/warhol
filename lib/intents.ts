@@ -5,7 +5,8 @@ import "server-only";
 import { sql } from "./db";
 import { id, sha256, token } from "./crypto";
 import { getAccount, loadSecret, loadSigner, savedAddresses, spentToday, type Account } from "./users";
-import { checkImage, launchCoin, pumpCoinUrl, validateLaunch, findQuoteAsset } from "./pump";
+import { saveCoinImage } from "./images";
+import { launchCoin, pumpCoinUrl, validateLaunch, findQuoteAsset } from "./pump";
 import { env } from "./env";
 import { addressKind, getBalances, isAddress, sendInstructions, solscanTx, solTransferIx, tokenTransferIxs, usdcTransferIxs, SOL_FEE_RESERVE } from "./solana";
 import { closePosition, depositCollateral, findMarket, openIsolated, phoenixAccount, registerTrader, sweepIdle, withdrawCollateral, type PerpMarket } from "./phoenix";
@@ -25,7 +26,7 @@ export const PRICE_GUARD_PCT = 1.5;
 /** Phoenix needs a little SOL for fees and one-time account rent. */
 export const MIN_SOL_FOR_TRADING = 0.02;
 
-export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert" | "bet" | "bet_sell" | "limit" | "dca" | "order_cancel";
+export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert" | "bet" | "bet_sell" | "limit" | "dca" | "order_cancel" | "automate";
 export type IntentStatus = "needs_confirmation" | "needs_funding" | "blocked" | "signed" | "filling" | "done" | "failed" | "rejected" | "expired";
 /** Swaps: block when Jupiter's route moves the price more than this. */
 export const MAX_PRICE_IMPACT_PCT = 3;
@@ -84,6 +85,18 @@ export async function saveSendAddress(userId: string, intentId: string, label: s
   const rows = await sql()`update intents set quote = jsonb_set(quote, '{to}', (quote->'to') || ${JSON.stringify({ id: row[0].id, label: name, saved: true })}::jsonb)
     where id = ${intentId} and user_id = ${userId} returning *`;
   return view(rows[0]);
+}
+
+/** The card's "Add image" button: keep the picked picture and remake the launch card with it (fresh quote and token). */
+export async function setLaunchImage(userId: string, intentId: string, dataUrl: string) {
+  const it = await getIntent(userId, intentId);
+  if (!it || it.kind !== "launch" || !["needs_confirmation", "needs_funding", "blocked"].includes(it.status)) throw new Error("The image can only be changed before the coin launches.");
+  const url = await saveCoinImage(userId, { dataUrl });
+  const row = await sql()`update intents set status = 'rejected', reason = 'Replaced by a new image', updated_at = now()
+    where id = ${intentId} and user_id = ${userId} and status in ('needs_confirmation', 'needs_funding', 'blocked') returning params, agent`;
+  if (!row[0]) throw new Error("This card changed meanwhile; ask again.");
+  const p = row[0].params as LaunchParams;
+  return prepareLaunch(userId, { ...p, imageUrl: url, imageSvg: undefined }, (row[0].agent as string | null) ?? null);
 }
 
 export async function listIntents(userId: string, limit = 25): Promise<IntentView[]> {
@@ -148,6 +161,7 @@ async function fundingFor(acct: Account, needUsd: number, needSol: number): Prom
   };
 }
 
+export { insert as insertIntent };
 async function insert(acct: Account, kind: IntentKind, params: object, quote: object, usd: number, checks: Check[], agent: string | null, funding?: () => Promise<Funding>) {
   const failed = checks.filter((c) => !c.ok);
   const onlyFunding = failed.length > 0 && failed.every((c) => c.funding);
@@ -205,6 +219,7 @@ function intentTitle(it: IntentView): string {
   if (it.kind === "limit") return `${q.side === "buy" ? "Buy" : "Sell"} ${q.symbol} at $${q.priceUsd}`;
   if (it.kind === "dca") return `DCA into ${q.symbol}`;
   if (it.kind === "order_cancel") return `Cancel order`;
+  if (it.kind === "automate") return `Automate: ${q.label}`;
   return `Send ${q.asset ?? ""}`;
 }
 
@@ -359,7 +374,7 @@ async function setStatus(intentId: string, status: IntentStatus, extra: { signat
 export async function confirmIntent(
   userId: string,
   intentId: string,
-  proof: { token: string } | { signedInOnWarhol: true },
+  proof: { token: string } | { signedInOnWarhol: true } | { automation: string },
 ): Promise<IntentView> {
   const hash = "token" in proof ? sha256(proof.token) : null;
   const claimed = await sql()`update intents set status = 'signed', updated_at = now()
@@ -491,6 +506,12 @@ export async function confirmIntent(
       });
       await sql()`update intents set quote = quote || ${JSON.stringify({ orderId: r.id })}::jsonb where id = ${intentId}`;
       return setStatus(intentId, "done", { signature: r.signature });
+    }
+    if (it.kind === "automate") {
+      const { startAutomation } = await import("./automations");
+      const r = await startAutomation(userId, it);
+      await sql()`update intents set quote = quote || ${JSON.stringify(r)}::jsonb where id = ${intentId}`;
+      return setStatus(intentId, "done", { signature: r.firstRound?.signature ?? undefined });
     }
     if (it.kind === "dca") {
       const q = it.quote as unknown as DcaQuote;
@@ -652,7 +673,10 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
 }
 
 export type LaunchParams = {
-  name: string; symbol: string; description?: string; imageUrl?: string; twitter?: string; telegram?: string; website?: string; devBuySol: number;
+  name: string; symbol: string; description?: string; imageUrl?: string;
+  /** a logo Claude drew; Warhol turns it into a PNG */
+  imageSvg?: string;
+  twitter?: string; telegram?: string; website?: string; devBuySol: number;
   /** pump.fun custom pair: price the coin in this asset instead of SOL (e.g. NVDAx) */
   pairedWith?: string;
 };
@@ -662,8 +686,12 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   const acct = (await getAccount(userId))!;
   const bad = validateLaunch(p.name, p.symbol);
   if (bad) throw new Error(bad);
-  const image = p.imageUrl?.trim() || `${env.publicUrl}/icon.png`;
-  const imgErr = p.imageUrl ? await checkImage(image) : null;
+  // Warhol keeps its own 512x512 copy of the image; a link that fails falls back to the banana, said plainly on the card
+  let image = `${env.publicUrl}/icon.png`;
+  let imgErr: string | null = null;
+  if (p.imageSvg || p.imageUrl?.trim()) {
+    try { image = await saveCoinImage(acct.userId, { url: p.imageUrl?.trim(), svg: p.imageSvg }); } catch (e) { imgErr = (e as Error).message; }
+  }
   const pair = p.pairedWith?.trim() ? await findQuoteAsset(p.pairedWith) : null;
   if (p.pairedWith?.trim() && !["sol", "wsol"].includes(p.pairedWith.trim().toLowerCase()) && !pair) throw new Error(`pump.fun can't pair a coin with ${p.pairedWith}. Try a stock like NVDA, TSLA, SPY, AAPL, or USDC.`);
   if (pair && p.devBuySol > 0) throw new Error(`A coin paired with ${pair.symbol} launches without a dev buy. Launch it, then buy it with a swap.`);
@@ -671,7 +699,8 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   const usd = p.devBuySol * solPrice;
   const checks = await baseChecks(acct, usd, "pump");
   if (pair) checks.splice(1, 0, { name: "Pair", ok: true, detail: `Priced in ${pair.symbol} (${pair.name}) instead of SOL` });
-  checks.splice(1, 0, { name: "Coin", ok: !imgErr, detail: imgErr ?? `${p.name.trim()} ($${p.symbol.trim().toUpperCase()})${p.imageUrl ? "" : ", Warhol banana as the image"}` });
+  const custom = !imgErr && !!(p.imageSvg || p.imageUrl?.trim());
+  checks.splice(1, 0, { name: "Coin", ok: true, detail: `${p.name.trim()} ($${p.symbol.trim().toUpperCase()})${custom ? ", image saved by Warhol" : imgErr ? `, Warhol banana for now (${imgErr})` : ", Warhol banana as the image"}` });
   const bal = await getBalances(acct.wallet);
   // the dev buy, creation rent and fee are paid in SOL; Warhol turns USDC/USDT into the SOL that is missing
   const need = Math.round((p.devBuySol + GAS.launchRentSol + GAS.feeSol) * 1e4) / 1e4;
@@ -679,12 +708,12 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   checks.push({ ...g.check, name: "Balance", detail: bal.sol >= need ? `${bal.sol.toFixed(4)} SOL covers the ${p.devBuySol} SOL dev buy and creation (${need.toFixed(3)} SOL)` : g.check.ok ? `Warhol turns USDC into the ${(need - bal.sol).toFixed(3)} SOL needed (${p.devBuySol} dev buy + creation)` : g.check.detail });
   const quote = {
     venue: "pump.fun", pairedWith: pair ? { symbol: pair.symbol, name: pair.name, mint: pair.mint } : null, name: p.name.trim(), symbol: p.symbol.trim().toUpperCase(), description: p.description?.trim() ?? "",
-    image, devBuySol: p.devBuySol, devBuyUsd: usd, costSol: need, gasNeedSol: need, gasNote: g.check.ok && bal.sol < need ? g.check.detail : null, twitter: p.twitter ?? null, telegram: p.telegram ?? null, website: p.website ?? null,
+    image, imageNote: imgErr, customImage: custom, devBuySol: p.devBuySol, devBuyUsd: usd, costSol: need, gasNeedSol: need, gasNote: g.check.ok && bal.sol < need ? g.check.detail : null, twitter: p.twitter ?? null, telegram: p.telegram ?? null, website: p.website ?? null,
     asOf: new Date().toISOString(), source: "pump.fun program (official SDK)",
   };
   const needSol = g.needSol;
   const needUsdL = g.needUsd;
-  return insert(acct, "launch", { ...p, imageUrl: image }, quote, usd, checks, agent, () => fundingFor(acct, needUsdL, needSol));
+  return insert(acct, "launch", { ...p, imageUrl: image, imageSvg: undefined }, quote, usd, checks, agent, () => fundingFor(acct, needUsdL, needSol));
 }
 
 export type LendParams = { symbol: string; amount: number | "all"; withdraw?: boolean };

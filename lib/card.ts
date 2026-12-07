@@ -27,10 +27,12 @@ html,body{overflow:hidden;scrollbar-width:none;background:var(--bg);color:var(--
 .hd .mark{width:16px;height:16px;flex:none;display:block}
 .hd b{font-weight:600}
 .addr{word-break:break-all;font-size:12px;line-height:1.45;display:block;background:none!important;padding:0!important;text-align:right}
+.imgpick{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--soft)}.imgpick span{flex:1;min-width:0;font-size:12.5px;color:var(--mute)}.imgpick button{height:34px;padding:0 12px;flex:none}
 .save{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft)}.save span{display:block;font-size:12px;color:var(--mute);margin-bottom:6px}.save div{display:flex;gap:8px}.save input{flex:1;min-width:0;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;font-size:13.5px}.save button{height:36px;padding:0 14px;flex:none}
 .tobox{margin:12px 0 2px;padding:10px 12px;border-radius:10px;background:var(--soft)}
 .tobox span{display:block;font-size:11.5px;color:var(--mute);margin-bottom:3px}
 .tobox code{display:block;word-break:break-all;font:500 13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+.tobox .autoh{display:block;font-size:14px;font-weight:600}.tobox .autos{color:var(--mute)!important}
 .tobox small{display:block;margin-top:6px;font-size:11.5px;color:var(--yel)}
 .beta{font-size:9.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:var(--yelbg);color:var(--yel)}
 .hd .act{color:var(--mute)}
@@ -219,7 +221,7 @@ function limits(s){const L=s.limits||{};const used=L.perDayUsd?Math.min(1,(s.spe
  '<div class="lab">Spent today</div><div class="big">'+usd(s.spentToday||0)+' <small class="bigs mute">of '+usd(L.perDayUsd)+'</small></div><div class="meter"><i style="width:'+Math.max(used>0?2:0,used*100)+'%"></i></div>'+
  rows([["Per trade",usd(L.perActionUsd)],["Per day",usd(L.perDayUsd)],["Max leverage",esc(L.maxLeverage)+"x"],["Saved addresses",String((s.savedAddresses||[]).length)],["Price check","Always on"]],true)+
  '<div class="btns"><button class="wide" data-href="'+esc(s.changeAt||PUBLIC_URL+"/app/limits")+'">Change limits on Warhol</button></div></div></div>'}
-const ACT={perp_open:"Perp trade",perp_close:"Close position",withdraw:"Send",launch:"Launch coin",swap:"Swap",lend:"Lend",lend_withdraw:"Withdraw from Kamino",bet:"Prediction",bet_sell:"Sell prediction"};
+const ACT={automate:"Automation",perp_open:"Perp trade",perp_close:"Close position",withdraw:"Send",launch:"Launch coin",swap:"Swap",lend:"Lend",lend_withdraw:"Withdraw from Kamino",bet:"Prediction",bet_sell:"Sell prediction"};
 const SOLC="https://coin-images.coingecko.com/coins/images/4128/large/solana.png";
 const PROTO=n=>PUBLIC_URL+"/protocols/"+n+".png";
 /** every outside image goes through warhol.trade's proxy: hosts only allow a few image domains */
@@ -236,6 +238,19 @@ function spec(it,q){const k=it.kind;
  const lim=it.usd?['Limit',usd(it.usd)+' of '+usd(limitOf(it))]:null;
  const conv=q.autoConvert?['First',esc(q.autoConvert)]:null;
  const gasr=q.gasNote&&/turns/i.test(q.gasNote)?['Network fee','paid from your USDC']:['Network fee','about $0.001'];
+ if(k==="automate"){const ph=PROTO(q.venue==="Kamino"?"kamino":q.venue==="pump.fun"?"pump":q.venue==="Jupiter Prediction"?"jupiter":"phoenix");const a=q.action||{};const w=q.when;
+  const at=q.startAt?new Date(q.startAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+  const sched=(q.every?"Every "+esc(q.every):"Once")+(at?", from "+esc(at):"")+(q.whenLabel?", when "+esc(q.whenLabel):"");
+  const S=x=>esc(String(x||"").toUpperCase());
+  const rp=(q.roundPreview&&q.roundPreview.quote)||{};
+  return {top:av(q.logo||(q.market==="SOL"?SOLC:""),q.market||a.symbol,ph),t1:a.kind==="perp_open"?(q.every?"Perp DCA: ":"Entry: ")+(a.side==="short"?"Short ":"Long ")+S(a.symbol)+" "+esc(a.leverage)+"x"
+     :a.kind==="perp_close"?(w&&w.type==="trailing"?"Trailing stop ":w&&w.type==="pnl"?(w.op==="above"?"Take profit ":"Stop loss "):"Auto close ")+S(a.symbol)
+     :a.kind==="launch"?"Launch $"+S(a.symbol):a.kind==="bet"?"Auto bet "+S(a.side):"Auto lend "+esc(a.symbol),t2:[ph,sched],
+   amt:q.usdPerRound>0?usd(q.usdPerRound):w&&w.type==="pnl"?(w.pct>0?"+":"")+esc(w.pct)+"%":w&&w.type==="trailing"?esc(w.pct)+"%":w&&w.price?usd(w.price):"",
+   amt2:q.usdPerRound>0?"per round":w&&w.type==="pnl"?"PnL":w&&w.type==="trailing"?"trailing":w&&w.op?esc(w.op)+" this":"",app:[ph,q.venue],
+   pre:'<div class="tobox"><span>How it runs</span><b class="autoh">'+esc(q.label)+'</b><small class="autos">'+sched+', '+esc(q.times)+' round'+(q.times>1?"s":"")+(q.startNow?". First round right after you confirm":"")+(a.kind==="launch"?". The coin launches from your wallet":"")+'. Each round passes your limits and Warhol&#39;s price check; stop it any time.</small></div>',
+   rows:[q.usdPerRound>0&&["Up to, in total",usd(q.totalUsd)],a.kind==="perp_open"&&["Position each round",usd(rp.notionalUsd)],a.kind==="perp_open"&&rp.estLiquidationPrice!=null&&["Liquidation now, about",usd(rp.estLiquidationPrice)],
+    w&&q.triggerNow!=null&&[S(w.coin)+" now",usd(q.triggerNow)],a.kind==="launch"&&a.devBuySol>0&&["First buy",esc(a.devBuySol)+" SOL"],["Rounds",esc(q.times)],["Stop","Ask Claude, any time"]]}}
  if(k==="perp_open"){const ph=PROTO("phoenix");return {top:av(q.logo||(q.market==="SOL"?SOLC:""),q.market,ph),t1:(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x",t2:[ph,"Phoenix perps"],amt:usd(q.marginUsd),amt2:usd(q.notionalUsd)+" position",app:[ph,"Phoenix"],
   rows:[["Entry, about",usd(q.markPrice)],["Liquidation, about",usd(q.estLiquidationPrice)],q.takeProfit&&["Take profit",usd(q.takeProfit),"ok"],q.stopLoss&&["Stop loss",usd(q.stopLoss),"bad"],["Phoenix fee",usd(q.feeUsd)],conv,gasr,lim]}}
  if(k==="perp_close"){const ph=PROTO("phoenix"),p=q.position||{};return {top:av(q.logo||(q.market==="SOL"?SOLC:""),q.market,ph),t1:"Close "+esc(q.market),t2:[ph,"Phoenix perps"],amt:p.unrealizedPnlUsd!=null?pnl(p.unrealizedPnlUsd):usd(q.markPrice),amt2:p.unrealizedPnlUsd!=null?"PnL, about":"mark price",amtCls:p.unrealizedPnlUsd!=null?(p.unrealizedPnlUsd>=0?"ok":"bad"):"",app:[ph,"Phoenix"],
@@ -246,6 +261,7 @@ function spec(it,q){const k=it.kind;
  if(k==="lend"||k==="lend_withdraw"){const km=PROTO("kamino");return {top:av(tokIcon(q.symbol,q.icon),q.symbol,km),t1:(k==="lend"?"Lend ":"Withdraw ")+esc(q.symbol),t2:[km,esc(q.market||"Kamino Main market")],amt:q.usd!=null?usd(q.usd):num(q.amount)+" "+esc(q.symbol),amt2:q.supplyApyPct!=null?Number(q.supplyApyPct).toFixed(2)+"% a year":"",amt2Cls:"ok",app:[km,"Kamino"],
   rows:[["Amount",num(q.amount)+" "+esc(q.symbol)],q.supplyApyPct!=null&&q.usd!=null&&k==="lend"&&["Earns, about",usd(q.usd*q.supplyApyPct/100)+" a year"],["Deposited now",q.deposited!=null?num(q.deposited)+" "+esc(q.symbol):"none"],["Withdraw","any time"],conv,gasr,lim]}}
  if(k==="launch"){const pf=PROTO("pump");return {top:av(q.image,q.symbol,pf),t1:"$"+esc(q.symbol),t2:[null,esc(q.name)+", new coin"],amt:num(q.costSol,3)+" SOL",amt2:q.devBuySol?"with your first buy":"to launch, about",app:[pf,"pump.fun"],
+  pre:'<div class="imgpick"><span>'+(q.customImage?"Coin image saved by Warhol":q.imageNote?esc(q.imageNote)+" Using the Warhol banana for now.":"No image yet: the Warhol banana is used")+'</span><button class="ghost" data-act="img">'+(q.customImage?"Change image":"Add image")+'</button><input type="file" id="imgfile" accept="image/*" hidden></div>',
   rows:[q.pairedWith&&["Paired with",esc(q.pairedWith.symbol)],["Dev buy",q.devBuySol?num(q.devBuySol,3)+" SOL":"none"],["Bonding curve","pump.fun"],q.coinUrl&&["Coin",'<a class="lnk" data-href="'+esc(q.coinUrl)+'">Open on pump.fun</a>'],conv,gasr,lim]}}
  if(k==="limit"){const jp=PROTO("jupiter");const buy=q.side==="buy";const dt=d=>new Date(d).toLocaleDateString([],{month:"short",day:"numeric"});
   return {top:pair(tokIcon(buy?"USDC":q.symbol,buy?null:q.icon),buy?"USDC":q.symbol,tokIcon(buy?q.symbol:"USDC",buy?q.icon:null),buy?q.symbol:"USDC"),
@@ -301,6 +317,7 @@ function bindHold(){const b=document.getElementById("hold");if(!b)return;const a
 const CHECK='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17 19 7"/></svg>';
 const CROSS='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 function headline(it,q){const k=it.kind;
+ if(k==="automate"){const f=q.firstRound;return ["Automation on",f?(f.status==="done"?"First round done":"First round "+esc(f.status)+(f.reason?": "+esc(f.reason):"")):(q.whenLabel?"Watching: "+esc(q.whenLabel):q.startAt?"Starts "+esc(new Date(q.startAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})):"First round on schedule")]}
  if(k==="perp_open")return [(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x opened",usd(q.notionalUsd)+" position on "+usd(q.marginUsd)+" margin, entry about "+usd(q.markPrice)];
  if(k==="perp_close")return [esc(q.market)+" position closed",(q.position&&q.position.unrealizedPnlUsd!=null?"PnL about "+pnl(q.position.unrealizedPnlUsd)+". ":"")+"USDC is back in your wallet"];
  if(k==="swap"&&q.purpose==="stake")return ["Staked "+num(q.inAmount)+" "+esc(q.inSymbol),"Now holding about "+num(q.outAmount)+" "+esc(q.outSymbol)+(q.stakeBy?" with "+esc(q.stakeBy):"")];
@@ -323,6 +340,7 @@ function outcome(it,q){
   return '<div class="steps">'+steps.map(([t,st])=>'<div class="st '+(st===1?"dn":st===2?"go":"")+'"><i>'+(st===1?CHECK:st===2?'<span class="spin"></span>':'')+'</i>'+esc(t)+'</div>').join("")+'</div>'}
  return ""}
 function compact(it,q){const k=it.kind,p=q.position||{};
+ if(k==="automate")return rows([["Runs",(q.every?"every "+esc(q.every):"once")+(q.whenLabel?", when "+esc(q.whenLabel):"")],["Rounds",esc(q.times)],q.usdPerRound>0&&["Each round",usd(q.usdPerRound)]],true);
  if(k==="perp_open")return rows([["Margin",usd(q.marginUsd)],["Position",usd(q.notionalUsd)],["Entry, about",usd(q.markPrice)],["Liquidation, about",usd(q.estLiquidationPrice)]],true);
  if(k==="perp_close")return rows([["Exit, about",usd(q.markPrice)],p.entryPrice!=null?["Entry",usd(p.entryPrice)]:null,p.unrealizedPnlUsd!=null?["PnL, about",pnl(p.unrealizedPnlUsd),p.unrealizedPnlUsd>=0?"ok":"bad"]:null],true);
  if(k==="swap")return rows([["Paid",num(q.inAmount)+" "+esc(q.inSymbol)+(q.inUsd!=null?' <small class="mute">'+usd(q.inUsd)+'</small>':'')],["Received, about",num(q.outAmount)+" "+esc(q.outSymbol)],["Route","Jupiter"+(q.route&&q.route.length?" via "+esc(q.route[0]):"")]],true);
@@ -379,7 +397,16 @@ function chart(s){const c=s.candles||[];if(!c.length)return '<div class="card">'
  const legend=(s.overlays||[]).map((o,i)=>'<span><i style="background:'+COLORS[i%COLORS.length]+'"></i>'+esc(o.name)+'</span>').concat((s.panes||[]).flatMap(p=>p.series.filter(se=>!se.bars).map((se,i)=>'<span><i style="background:'+PCOL[i%PCOL.length]+'"></i>'+esc(se.name)+'</span>'))).join("");
  return '<div class="card">'+head("Chart",'<span class="r">'+esc(s.interval)+'</span>')+'<div class="bd"><div class="lab">'+esc(s.coin)+'</div><div class="big">'+usd(last.c)+' <span class="'+(chg>=0?"ok":"bad")+'" style="font-size:15px;font-weight:600">'+(chg>=0?"+":"")+chg.toFixed(2)+'%</span></div>'+
  '<svg class="chart" viewBox="0 0 '+W+' '+TH+'" role="img" aria-label="'+esc(s.coin)+' price chart">'+g+body+ov+pn+'</svg>'+(legend?'<div class="legend">'+legend+'</div>':'')+'<div class="src">'+esc(s.source||"")+', '+n+' candles</div></div></div>'}
-function bind(){document.querySelectorAll("[data-href]").forEach(a=>a.onclick=e=>{e.preventDefault();openLink(a.dataset.href)});document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b));const sv=document.getElementById("svname");if(sv)sv.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();act("save",document.querySelector("[data-act=save]"))}}}
+async function pickImage(fi){const f=fi.files&&fi.files[0];if(!f)return;const b=document.querySelector("[data-act=img]");const msg=document.querySelector(".imgpick span");
+ const say=t=>{if(msg)msg.textContent=t};if(String(f.type).indexOf("image")!==0){say("Pick a picture file (PNG, JPG, WebP, GIF).");return}
+ if(b){b.disabled=true;b.textContent="Uploading"}
+ try{const url=URL.createObjectURL(f);const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error("Could not read that picture."));i.src=url});
+  const c=document.createElement("canvas");c.width=c.height=512;const s=Math.min(img.naturalWidth,img.naturalHeight);
+  c.getContext("2d").drawImage(img,(img.naturalWidth-s)/2,(img.naturalHeight-s)/2,s,s,0,0,512,512);URL.revokeObjectURL(url);
+  const r=await request("tools/call",{name:"set_launch_image",arguments:{intent_id:state.intent.id,data_url:c.toDataURL("image/png")}});
+  if(r&&r.isError)throw new Error((r.content&&r.content[0]&&r.content[0].text)||"Could not save the image");onResult(r)}
+ catch(e){if(b){b.disabled=false;b.textContent="Add image"}say(e.message||"Could not save the image")}}
+function bind(){document.querySelectorAll("[data-href]").forEach(a=>a.onclick=e=>{e.preventDefault();openLink(a.dataset.href)});document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b));const fi=document.getElementById("imgfile");if(fi)fi.onchange=()=>pickImage(fi);const sv=document.getElementById("svname");if(sv)sv.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();act("save",document.querySelector("[data-act=save]"))}}}
 async function act(a,b,quiet){
  if(a==="copy"){const v=(b&&b.dataset.copy)||state.address;try{await navigator.clipboard.writeText(v);b.textContent="Copied"}catch{b.textContent="Select it above"}return}
  if(a==="tab-solana"||a==="tab-any"){tab=a==="tab-any"?"any":"solana";render();return}
@@ -390,6 +417,7 @@ async function act(a,b,quiet){
  if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
  const it=state.intent;if(!it)return;
  if(a==="recheck"){if(b&&!quiet){b.disabled=true;b.textContent="Checking"}try{const r=await request("tools/call",{name:"recheck_intent",arguments:{intent_id:it.id}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&(n.status!=="needs_funding"||!quiet))onResult(r)}catch(e){if(!quiet)fail(e)}return}
+ if(a==="img"){const fi=document.getElementById("imgfile");if(fi)fi.click();return}
  if(a==="save"){const inp=document.getElementById("svname");const name=(inp&&inp.value||"").trim();if(!name){inp&&inp.focus();return}
   b.disabled=true;b.textContent="Saving";try{const r=await request("tools/call",{name:"save_address",arguments:{intent_id:it.id,label:name}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&n.quote&&n.quote.to)n.quote.to.justSaved=true;if(r&&r.isError)throw new Error((r.content&&r.content[0]&&r.content[0].text)||"Could not save");onResult(r)}catch(e){b.disabled=false;b.textContent="Save";const s=document.querySelector(".save span");if(s)s.textContent=e.message}return}
  if(a==="cancel"){b.disabled=true;try{onResult(await request("tools/call",{name:"cancel_intent",arguments:{intent_id:it.id}}))}catch(e){fail(e)}return}

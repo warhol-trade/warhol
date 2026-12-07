@@ -163,3 +163,37 @@ create table if not exists gas_ledger (
   at         timestamptz not null default now()
 );
 create index if not exists gas_ledger_user on gas_ledger (user_id);
+
+-- automations: a strategy the user approved once; each round is a normal intent (agent 'Warhol automation')
+create table if not exists automations (
+  id           text primary key,                 -- aut_...
+  user_id      text not null references users(id) on delete cascade,
+  intent_id    text,                             -- the card that approved it
+  label        text not null,
+  action       jsonb not null,                   -- {kind: perp_open|perp_close|lend, ...}
+  every_sec    integer,                          -- null = price trigger only
+  times        integer not null,
+  trigger      jsonb,                            -- {coin, op: above|below, price}
+  status       text not null,                    -- active | paused | done | cancelled
+  runs         integer not null default 0,
+  fails        integer not null default 0,
+  spent_usd    numeric not null default 0,
+  next_run_at  timestamptz not null,
+  last_run_at  timestamptz,
+  checked_at   timestamptz,
+  last_price   numeric,
+  last_result  jsonb,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists automations_due on automations (status, next_run_at);
+create index if not exists automations_user on automations (user_id, created_at desc);
+
+-- coin images Warhol keeps for launches (512x512 PNG), so a coin's picture never depends on someone else's host
+create table if not exists coin_images (
+  id          text primary key,
+  user_id     text not null,
+  source      text,
+  bytes       bytea not null,
+  created_at  timestamptz not null default now()
+);

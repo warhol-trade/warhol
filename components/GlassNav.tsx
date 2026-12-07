@@ -46,7 +46,7 @@ export function GlassNav({ signedIn }: { signedIn: boolean }) {
         </div>
         <ThemeKey />
         <Link href={signedIn ? "/app" : "/login"} className="btn btn-pink !h-10 !px-4 !text-[14px]">
-          {signedIn ? "Open wallet" : "Sign in"}
+          {signedIn ? <>Open<span className="hidden md:inline">&nbsp;wallet</span></> : "Sign in"}
         </Link>
         <button
           className="press grid h-10 w-10 place-items-center rounded-[10px] text-ink md:hidden"

@@ -17,6 +17,7 @@
     "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@modelcontextprotocol/server": "^2.4.0",
     "@neondatabase/serverless": "^1.2.2",
+    "@orca-so/whirlpools": "^2.2.0",
     "@privy-io/react-auth": "^3.52.2",
     "@pump-fun/pump-sdk": "^4.3.1",
     "@solana-program/compute-budget": "^0.20.0",
@@ -36,9 +37,9 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "three": "^0.185.1",
-    "zod": "^4.6.7",
-    "@orca-so/whirlpools": "^2.2.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

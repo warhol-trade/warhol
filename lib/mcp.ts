@@ -11,12 +11,13 @@ import { getBalances, solscanAccount } from "./solana";
 import { perpMarkets, findMarket, phoenixAccount } from "./phoenix";
 import { prices, searchCoin, tokenResearch, trendingCoins, trendingPools } from "./coingecko";
 import {
-  confirmIntent, getIntent, saveSendAddress, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareStake, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell, prepareLimitOrder, prepareDca, prepareCancelOrder, listOrders } from "./intents";
+  confirmIntent, getIntent, saveSendAddress, setLaunchImage, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareStake, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell, prepareLimitOrder, prepareDca, prepareCancelOrder, listOrders } from "./intents";
 import { holdings, LSTS } from "./jupiter";
 import { evmDepositAddress } from "./relay";
 import { buildChart, INTERVALS, type Interval } from "./charts";
 import { kaminoRates, kaminoPositions, KAMINO_SOURCE } from "./kamino";
 import { touchAgent } from "./oauth";
+import { prepareAutomation, listAutomations, stopAutomation, type AutoAction, type AutoTrigger } from "./automations";
 
 type Server = Parameters<Parameters<typeof import("mcp-handler").createMcpHandler>[0]>[0];
 type Ctx = { http?: { authInfo?: { clientId: string; extra?: Record<string, unknown> } } };
@@ -29,6 +30,7 @@ stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), lend on
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
 pump.fun: see trending, new and top coins and buy one by its address; launch a new coin, paired with SOL, USDC or a tokenized stock like NVDAx.
 Prediction markets: Polymarket and Kalshi events through Jupiter; bet YES or NO from $5 and sell before the market resolves.
+Automations: perp DCA (long SOL 5x with $10 every day), entries at a price or after a % move, stop losses, take profits and trailing stops on Phoenix positions (by price or PnL %), launches at a set time, recurring prediction bets; approved once on a card, then each round runs inside the limits (prepare_automation, automations, stop_automation).
 Orders that run on their own: limit and stop orders (buy at a lower price, take profit, stop loss) and DCA (buy a token every hour, day or week), from $10; list and cancel them any time.
 Money in: Solana USDC/SOL directly, or from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain through a Relay deposit address.
 Money out: send SOL, USDC or any token to any Solana address the user gives in chat (a friend, an exchange); the card shows the full address to check.
@@ -67,11 +69,12 @@ function intentText(it: IntentView): string {
     : it.kind === "swap" ? `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : "Swap"} ${amt(q.inAmount)} ${q.inSymbol} for about ${amt(q.outAmount)} ${q.outSymbol} via Jupiter (${(q.route as string[] | undefined)?.join(", ") || "best route"}, impact ${Number(q.priceImpactPct).toFixed(2)}%)`
     : it.kind === "lend" ? `Supply ${amt(q.amount)} ${q.symbol} on Kamino at ${Number(q.supplyApyPct).toFixed(2)}% APY`
     : it.kind === "lend_withdraw" ? `Withdraw ${amt(q.amount)} ${q.symbol} from Kamino`
-    : it.kind === "launch" ? `Launch ${q.name} ($${q.symbol}) on pump.fun${Number(q.devBuySol) > 0 ? ` with a ${q.devBuySol} SOL first buy` : ""}`
+    : it.kind === "launch" ? `Launch ${q.name} ($${q.symbol}) on pump.fun${Number(q.devBuySol) > 0 ? ` with a ${q.devBuySol} SOL first buy` : ""}${q.customImage ? ", with its image" : q.imageNote ? `; the image failed (${q.imageNote}), so it shows the Warhol banana: try another link, draw one as image_svg, or the user can tap Add image` : ", Warhol banana as the image (the user can tap Add image on the card)"}`
     : it.kind === "bet" ? `Bet $${it.usd} on ${String(q.side).toUpperCase()} for "${q.title || q.eventTitle}"${q.eventTitle && q.title ? ` (${q.eventTitle})` : ""} at ${q.price != null ? (Number(q.price) * 100).toFixed(1) + "¢" : "market"} (${q.impliedPct != null ? Number(q.impliedPct).toFixed(0) + "% implied" : ""}); pays about $${Number(q.payoutIfWinUsd ?? 0).toFixed(2)} if it wins. Source ${q.source}, ${q.asOf}`
     : it.kind === "bet_sell" ? `Sell ${String(q.side).toUpperCase()} on "${q.title || q.eventTitle}": ${Number(q.contracts).toFixed(2)} contracts for about $${Number(q.valueUsd ?? 0).toFixed(2)}`
     : it.kind === "limit" ? `${q.stop ? "Stop" : "Limit"} order: ${q.side === "buy" ? "buy" : "sell"} ${q.side === "buy" ? "$" + Number(q.inAmount).toFixed(2) + " of " + q.symbol : Number(q.inAmount).toPrecision(6) + " " + q.symbol} when ${q.symbol} goes ${q.condition} $${q.priceUsd} (now ${q.nowUsd != null ? "$" + Number(q.nowUsd).toPrecision(6) : "unknown"}), valid until ${String(q.expiresAt).slice(0, 10)}. The money waits in Jupiter's order vault until it fills or is cancelled`
     : it.kind === "dca" ? `DCA: $${Number(q.perRoundUsd).toFixed(2)} of ${q.symbol} every ${q.every}, ${q.rounds} rounds ($${Number(q.totalUsd).toFixed(2)} total, deposited up front into Jupiter's order vault), first buy now, last around ${String(q.endsAt).slice(0, 10)}`
+    : it.kind === "automate" ? `Automation: ${q.label}${q.every ? `, every ${q.every}` : ""}${q.whenLabel ? `, when ${q.whenLabel}` : ""}${q.startAt ? `, starting ${q.startAt}` : ""}, ${q.times} round${Number(q.times) > 1 ? "s" : ""}${Number(q.usdPerRound) > 0 ? ` ($${Number(q.usdPerRound).toFixed(2)} each, up to $${Number(q.totalUsd).toFixed(2)})` : ""}. Approved once, then Warhol runs each round inside the user's limits; stop any time with stop_automation${it.status === "done" && q.firstRound ? `. First round: ${(q.firstRound as { status: string }).status}${(q.firstRound as { reason?: string }).reason ? ` (${(q.firstRound as { reason?: string }).reason})` : ""}` : ""}`
     : it.kind === "order_cancel" ? `Cancel ${q.family === "dca" ? "DCA" : "limit order"} ${q.inSymbol} → ${q.outSymbol}; unfilled money returns to the wallet`
     : `Send ${amt(q.amount)} ${q.asset}${q.usd ? ` (about $${Number(q.usd).toFixed(2)})` : ""} to ${(q.to as { address?: string } | null)?.address ?? "a saved address"}. The card shows the full address; ask the user to check it before holding Confirm`;
   if (it.kind === "launch" && it.status === "done" && q.coinUrl) return `${head}. Live: ${q.coinUrl} (mint ${q.mint}). Tx: ${it.explorer}. Its live chart: call chart with coin "${q.mint}" and interval "1m".`;
@@ -82,7 +85,7 @@ function intentText(it: IntentView): string {
   if (it.status === "needs_confirmation")
     return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}.`;
   if (it.status === "blocked") return `${head}. BLOCKED by Warhol's checks: ${it.reason}. Nothing was sent. Tell the user why; they can change limits at ${env.publicUrl}/app.`;
-  if (it.status === "done") return `${head}. Done on Solana: ${it.explorer}`;
+  if (it.status === "done") return it.explorer ? `${head}. Done on Solana: ${it.explorer}` : `${head}.`;
   if (it.status === "failed") return `${head}. Failed: ${it.error}. Nothing else was sent.`;
   return `${head}. Status: ${it.status}${it.reason ? ` (${it.reason})` : ""}.`;
 }
@@ -408,6 +411,122 @@ export function registerWarhol(server: Server) {
     } catch (e) { return fail(e); }
   });
 
+  const EVERY: Record<string, number> = { "15m": 900, "30m": 1800, hour: 3600, "4h": 14400, "12h": 43200, day: 86400, week: 604800 };
+  server.registerTool("prepare_automation", {
+    title: "Automate a strategy",
+    description: `Set up actions that run on their own, approved once by the user on a card. Actions: a Phoenix perp trade (perp_open), closing a Phoenix position (perp_close), a pump.fun coin launch (launch), a prediction market bet (bet), Kamino lending (lend). When they run: on a schedule (every + times), at a start time (start_at), and/or when a trigger fires. Examples:
+- perp DCA: "long SOL 5x with $10 every day for 30 days" -> perp_open, every day, times 30
+- entry at a price: "short BTC 3x $20 if BTC goes above 120000" -> perp_open, trigger above, trigger_price 120000
+- buy the dip: "long ETH 2x $25 if ETH drops 8%" -> perp_open, move_pct -8
+- stop loss / take profit: "close my SOL long below 55" -> perp_close, trigger below 55; "close it at +30% PnL" -> perp_close, pnl_above_pct 30; "cut it at -20%" -> pnl_below_pct -20
+- trailing stop: "close my SOL long if it falls 5% from its high" -> perp_close, trailing_pct 5, trailing_side long
+- scheduled launch: "launch $WARHOL at 9pm UTC" -> launch, start_at
+- recurring bet: "put $5 on YES for <market> every day for a week" -> bet with market_id from prediction_markets
+Each round is a normal Warhol action with the same limits, leverage cap and price check. A round that can't run is skipped; 3 in a row pause it. Triggers are checked every 5 minutes. For recurring token buys (SOL, JUP, BONK...) use prepare_dca instead: Jupiter runs those.`,
+    inputSchema: z.object({
+      action: z.enum(["perp_open", "perp_close", "launch", "bet", "lend"]),
+      symbol: z.string().optional().describe("perp_open/perp_close: Phoenix market (SOL, BTC, ETH, kBONK...); lend: token"),
+      side: z.enum(["long", "short"]).optional().describe("perp_open"),
+      margin_usd: z.number().positive().max(100_000).optional().describe("perp_open: USDC margin per round"),
+      leverage: z.number().min(1).max(50).optional().describe("perp_open, default 1"),
+      take_profit: z.number().positive().optional(),
+      stop_loss: z.number().positive().optional(),
+      amount: z.number().positive().optional().describe("lend: amount per round"),
+      name: z.string().min(1).max(32).optional().describe("launch: coin name"),
+      ticker: z.string().min(1).max(10).optional().describe("launch: ticker"),
+      description: z.string().max(500).optional().describe("launch"),
+      image_url: z.string().url().optional().describe("launch: direct https link to the coin image"),
+      image_svg: z.string().max(200_000).optional().describe("launch: or a square SVG logo you drew"),
+      dev_buy_sol: z.number().min(0).max(50).optional().describe("launch: first buy in SOL"),
+      paired_with: z.string().optional().describe("launch: price the coin in another asset (NVDA, USDC...)"),
+      twitter: z.string().url().optional(), telegram: z.string().url().optional(), website: z.string().url().optional(),
+      market_id: z.string().optional().describe("bet: market id from prediction_markets"),
+      bet_side: z.enum(["yes", "no"]).optional().describe("bet"),
+      usd: z.number().positive().optional().describe("bet: USDC per round"),
+      every: z.enum(["15m", "30m", "hour", "4h", "12h", "day", "week"]).optional().describe("How often; leave out for a one-time action"),
+      times: z.number().int().min(1).max(365).optional().describe("Number of rounds; required with every, else 1"),
+      start_at: z.string().optional().describe("ISO time for the first round, e.g. 2026-12-08T21:00:00Z"),
+      trigger: z.enum(["above", "below"]).optional().describe("Price trigger: run when the price is above/below trigger_price"),
+      trigger_price: z.number().positive().optional(),
+      move_pct: z.number().min(-95).max(1000).optional().describe("Run when the price moves this % from now: -8 = drops 8%, 15 = rises 15%"),
+      trailing_pct: z.number().min(0.5).max(90).optional().describe("Trailing stop: run when the price gives back this % from its best since setup"),
+      trailing_side: z.enum(["long", "short"]).optional().describe("trailing: long watches the high, short the low (default long)"),
+      pnl_above_pct: z.number().optional().describe("Run when the Phoenix position's PnL % is at least this (take profit)"),
+      pnl_below_pct: z.number().optional().describe("Run when the Phoenix position's PnL % is at most this, e.g. -20 (stop loss)"),
+      trigger_coin: z.string().optional().describe("Coin the trigger watches; defaults to symbol"),
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: Record<string, any>, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const need = (ok: unknown, msg: string) => { if (!ok) throw new Error(msg); };
+      let action: AutoAction;
+      if (a.action === "perp_open") {
+        need(a.symbol && a.side && a.margin_usd, "Give symbol, side (long or short) and margin_usd per round.");
+        action = { kind: "perp_open", symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, takeProfit: a.take_profit ?? null, stopLoss: a.stop_loss ?? null };
+      } else if (a.action === "perp_close") {
+        need(a.symbol, "Give the Phoenix market to close (symbol).");
+        action = { kind: "perp_close", symbol: a.symbol };
+      } else if (a.action === "launch") {
+        need(a.name && a.ticker, "Give the coin's name and ticker.");
+        action = { kind: "launch", name: a.name, symbol: a.ticker, description: a.description, imageUrl: a.image_url, imageSvg: a.image_svg, twitter: a.twitter, telegram: a.telegram, website: a.website, devBuySol: a.dev_buy_sol ?? 0, pairedWith: a.paired_with };
+      } else if (a.action === "bet") {
+        need(a.market_id && a.bet_side && a.usd, "Give market_id (from prediction_markets), bet_side and usd per round.");
+        action = { kind: "bet", marketId: a.market_id, side: a.bet_side, usd: a.usd };
+      } else {
+        need(a.symbol && a.amount, "Give the token (symbol) and amount to lend per round.");
+        action = { kind: "lend", symbol: a.symbol, amount: a.amount };
+      }
+      const coin = a.trigger_coin ?? a.symbol ?? "SOL";
+      const kinds = [a.trigger != null || a.trigger_price != null, a.move_pct != null, a.trailing_pct != null, a.pnl_above_pct != null || a.pnl_below_pct != null].filter(Boolean).length;
+      need(kinds <= 1, "Use one trigger at a time (price, move, trailing or PnL).");
+      let when: AutoTrigger | null = null;
+      if (a.trigger != null || a.trigger_price != null) {
+        need(a.trigger && a.trigger_price, "A price trigger needs both trigger (above/below) and trigger_price.");
+        when = { type: "price", coin, op: a.trigger, price: a.trigger_price };
+      } else if (a.move_pct != null) {
+        need(a.move_pct !== 0, "move_pct can't be 0.");
+        when = { type: "move", coin, pct: a.move_pct, base: 0 };
+      } else if (a.trailing_pct != null) when = { type: "trailing", coin, pct: a.trailing_pct, side: a.trailing_side ?? "long", best: 0 };
+      else if (a.pnl_above_pct != null || a.pnl_below_pct != null) {
+        need(a.pnl_above_pct == null || a.pnl_below_pct == null, "Pick one: pnl_above_pct or pnl_below_pct. Set two automations for both.");
+        when = a.pnl_above_pct != null ? { type: "pnl", coin, op: "above", pct: a.pnl_above_pct } : { type: "pnl", coin, op: "below", pct: a.pnl_below_pct };
+      }
+      const everySec = a.every ? EVERY[a.every] : null;
+      need(!everySec || a.times, "Say how many rounds (times), e.g. 30 for a month of daily rounds.");
+      const { intent, confirmToken } = await prepareAutomation(userId, { action, everySec, times: a.times ?? 1, when, startNow: true, startAt: a.start_at ?? null }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("automations", {
+    title: "Running automations",
+    description: "List the user's automations (Phoenix DCA, price-triggered entries, stop losses, lending rounds): what each does, rounds done, money used, next run, last result, and ids for stopping. Read only.",
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async (_a: Record<string, never>, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const list = await listAutomations(userId);
+      const line = (x: (typeof list)[number]) => `${x.label}${x.every ? `, every ${x.every}` : ""}${x.when ? `, when ${x.when}` : ""}: ${x.status}, ${x.runs}/${x.times} rounds, $${x.spentUsd.toFixed(2)} used${x.nextRunAt ? `, next check ${x.nextRunAt}` : ""}${x.lastResult ? `; last round ${x.lastResult.status}${x.lastResult.reason ? ` (${x.lastResult.reason})` : ""}${x.lastResult.signature ? ` tx ${x.lastResult.signature}` : ""}` : ""} [${x.id}]`;
+      return text(list.length ? `Automations:\n${list.map(line).join("\n")}` : "No automations yet.", { view: "automations", automations: list });
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("stop_automation", {
+    title: "Stop an automation",
+    description: "Stop one automation by its id from automations. Stopping never moves money: open positions stay open and nothing is sold.",
+    inputSchema: z.object({ automation_id: z.string() }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ automation_id }: { automation_id: string }, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const r = await stopAutomation(userId, automation_id);
+      return text(`Stopped "${r.label}" after ${r.runs} of ${r.times} rounds. Open positions are unchanged.`);
+    } catch (e) { return fail(e); }
+  });
+
   server.registerTool("prepare_dca", {
     title: "Prepare a DCA (recurring buy)",
     description: "Prepare buying a Solana token with USDC in equal rounds on a schedule: \"buy $10 of SOL every day for a week\", \"DCA $50 into JUP weekly\". usd is the total, split into rounds (at least 2, at least $10 each), every hour, day or week; the first buy is now. The whole amount is deposited up front and runs on its own. Checks limits; the user holds Confirm.",
@@ -536,12 +655,13 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("prepare_launch", {
     title: "Prepare a pump.fun coin launch",
-    description: `Launch a new coin on pump.fun from the user's Warhol wallet, with an optional first buy (dev buy) in SOL. Use when the user wants to create, launch or deploy a token or memecoin. Needs a name (max 32 chars) and ticker (max 10). image_url should be a direct https link to an image; without one the Warhol banana is used. Warhol pays the network fee and usually the creation rent, so it costs about the dev buy. Shows a card the user confirms; if the wallet is short, the card asks for the SOL.`,
+    description: `Launch a new coin on pump.fun from the user's Warhol wallet, with an optional first buy (dev buy) in SOL. Use when the user wants to create, launch or deploy a token or memecoin. Needs a name (max 32 chars) and ticker (max 10). A coin needs a picture: if the user gave none, find one that fits (an image link from the web, such as the project's logo or X avatar; it must be a direct https link to the image file) or draw a simple square logo yourself as image_svg (shapes and text, no outside files). Warhol keeps its own 512x512 copy, so the picture never breaks. If the user attached a picture in this chat, tell them to tap Add image on the card: you can't pass the file. Without any image the Warhol banana is used. Warhol pays the network fee and usually the creation rent, so it costs about the dev buy. Shows a card the user confirms; if the wallet is short, the card asks for the SOL.`,
     inputSchema: z.object({
       name: z.string().min(1).max(32),
       ticker: z.string().min(1).max(10),
       description: z.string().max(500).optional(),
-      image_url: z.string().url().optional(),
+      image_url: z.string().url().optional().describe("Direct https link to the coin's image (png, jpg, webp, gif)"),
+      image_svg: z.string().max(200_000).optional().describe("Or a logo you drew: one <svg viewBox=\"0 0 512 512\">...</svg>, shapes and text only"),
       dev_buy_sol: z.number().min(0).max(50).default(0),
       paired_with: z.string().optional().describe("Price the coin in another asset instead of SOL (pump.fun custom pairs): a tokenized stock like NVDA, TSLA, SPY, AAPL, GME, a major, or USDC. Paired coins launch without a dev buy."),
       twitter: z.string().url().optional(),
@@ -550,11 +670,11 @@ export function registerWarhol(server: Server) {
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
-  }, async (a: { name: string; ticker: string; description?: string; image_url?: string; dev_buy_sol?: number; paired_with?: string; twitter?: string; telegram?: string; website?: string }, ctx: Ctx) => {
+  }, async (a: { name: string; ticker: string; description?: string; image_url?: string; image_svg?: string; dev_buy_sol?: number; paired_with?: string; twitter?: string; telegram?: string; website?: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
       const { intent, confirmToken } = await prepareLaunch(userId, {
-        name: a.name, symbol: a.ticker, description: a.description, imageUrl: a.image_url, devBuySol: a.dev_buy_sol ?? 0,
+        name: a.name, symbol: a.ticker, description: a.description, imageUrl: a.image_url, imageSvg: a.image_svg, devBuySol: a.dev_buy_sol ?? 0,
         twitter: a.twitter, telegram: a.telegram, website: a.website, pairedWith: a.paired_with,
       }, agent);
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
@@ -664,6 +784,20 @@ export function registerWarhol(server: Server) {
       const { userId } = who(ctx);
       const it = await saveSendAddress(userId, intent_id, label);
       return text(`Saved ${it.quote?.to ? (it.quote.to as { address: string }).address : "the address"} as "${label.trim()}". Next time the user can say "send to ${label.trim()}" (address_id from get_limits).`, { view: "intent", intent: it });
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("set_launch_image", {
+    title: "Set coin image (card button)",
+    description: "Called by the Add image button on a launch card with the picture the user picked. Remakes the card with it.",
+    inputSchema: z.object({ intent_id: z.string(), data_url: z.string().max(12_000_000) }),
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    _meta: appOnly,
+  }, async ({ intent_id, data_url }: { intent_id: string; data_url: string }, ctx: Ctx) => {
+    try {
+      const { userId } = who(ctx);
+      const { intent, confirmToken } = await setLaunchImage(userId, intent_id, data_url);
+      return text(`The user picked an image for the coin. ${intentText(intent)}`, { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
 

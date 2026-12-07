@@ -48,7 +48,7 @@ export function SiteHeader({ signedIn, right, nav: navOverride }: { signedIn: bo
             )}
             <ThemeKey className="hidden self-start md:flex" cord={20} />
             {right ?? <Link href={signedIn ? "/app" : "/login"} className="lbtn btn3d">
-              {signedIn ? "Open wallet" : "Get started"}
+              {signedIn ? <>Open<span className="hidden md:inline">&nbsp;wallet</span></> : "Get started"}
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </Link>}
             <div className="relative md:hidden">

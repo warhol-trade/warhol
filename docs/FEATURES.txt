@@ -59,3 +59,11 @@ COMING NEXT
 
 BUILT ON
 Solana, Phoenix, Jupiter, Jupiter Prediction, pump.fun, Kamino, Jito, Marinade, Sanctum, BlazeStake, Raydium, Orca, Meteora, Relay, CoinGecko, Privy
+
+Automations (approve once, Warhol runs each round inside your limits; checked every 5 minutes)
+- Phoenix perp DCA: long or short a market with $X every 15m/30m/hour/4h/12h/day/week, N rounds
+- Entries at a price, or after a % move (buy the dip)
+- Stop loss / take profit on a Phoenix position by price or by PnL %, and trailing stops
+- Coin launches at a set time or on a trigger; recurring prediction bets; Kamino lending rounds
+- Skipped rounds never leave a card waiting; 3 in a row pause it; stop any one from chat
+- Recurring token buys stay on Jupiter's own DCA
