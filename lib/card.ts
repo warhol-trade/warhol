@@ -233,12 +233,11 @@ function gap(s){const w=s.world||{},p=s.phoenix||{};const pct=x=>x==null?"n/a":M
  return '<div class="card">'+head("World vs Phoenix",'<span class="r">'+esc(s.coin)+' · '+esc(s.minutes)+' min</span>')+'<div class="bd">'+
  '<div class="lab">Will '+esc(s.coin)+' close this window higher? '+(left!=null?Math.max(0,Math.round(left))+' min left':'')+'</div>'+
  '<div class="gp" style="margin-top:10px"><div class="sd"><div class="sh"><img src="'+PROTO("world")+'" alt="">World market</div><div class="pp">'+pct(w.pUp)+'<small>UP</small></div><div class="sl">YES '+(w.yesAsk!=null?num(w.yesAsk*100,1)+'¢':'n/a')+' · NO '+(w.noAsk!=null?num(w.noAsk*100,1)+'¢':'n/a')+'</div></div>'+
- '<div class="sd"><div class="sh"><img src="'+PROTO("phoenix")+'" alt="">Phoenix perps imply</div><div class="pp">'+pct(p.pUp)+'<small>UP</small></div><div class="sl">'+usd(p.markPrice)+', '+(mv>=0?"+":"")+num(mv,3)+'% since open</div></div></div>'+
+ '<div class="sd"><div class="sh"><img src="'+PROTO("phoenix")+'" alt="">Phoenix perps imply</div><div class="pp">'+pct(p.pUp)+'<small>UP</small></div><div class="sl">'+usd(p.markPrice)+', '+(mv>=0?"+":"")+num(mv,2)+'% since '+usd(p.openPrice)+' open</div></div></div>'+
  '<div class="gb"><span class="fill" style="left:'+(lo*100)+'%;width:'+Math.max(0.6,(hi-lo)*100)+'%"></span>'+(w.pUp!=null?'<span class="mk" style="left:calc('+(w.pUp*100)+'% - 1px)" title="World"></span>':'')+'<span class="mk ph" style="left:calc('+(p.pUp*100)+'% - 1px)" title="Phoenix"></span></div>'+
  '<div class="gl"><span>0% up</span><span>'+(s.gapPts!=null?'gap '+(s.gapPts>=0?"+":"")+num(s.gapPts,0)+' pts':'')+'</span><span>100%</span></div>'+
  '<div class="gv">'+esc(s.verdict)+'</div>'+
- rows([["Perp traders",(p.lean==="long"?"Lean long":p.lean==="short"?"Lean short":"Flat")+' <small class="mute">funding '+num(p.fundingAnnualPct,1)+'%/yr'+(p.premiumPct!=null?', '+(p.premiumPct>=0?"+":"")+num(p.premiumPct,3)+'% vs oracle':'')+'</small>'],p.openInterestUsd!=null&&["Open interest",cmp(p.openInterestUsd)],
-  ["Window open",usd(p.openPrice)+' <small class="mute">'+new Date(s.window.opensAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+'</small>']],true)+
+ rows([["Perp traders",(p.lean==="long"?"Lean long":p.lean==="short"?"Lean short":"Flat")+' <small class="mute">funding '+num(p.fundingAnnualPct,1)+'%/yr'+(p.premiumPct!=null?', '+(p.premiumPct>=0?"+":"")+num(p.premiumPct,3)+'% vs oracle':'')+'</small>'],p.openInterestUsd!=null&&["Open interest",cmp(p.openInterestUsd)]],true)+
  (price!=null&&left>=2&&price>=0.03&&price<=0.97?'<div class="btns"><button class="ghost" data-act="gapbet" data-side="'+side+'">Bet '+(yes?"YES":"NO")+' $1</button><button class="key" data-act="gapboth" data-side="'+side+'">Bet + '+(yes?"long":"short")+' '+esc(s.coin)+' on Phoenix</button></div>':'')+
  '<div class="src">'+esc((s.sources||[]).join(" · "))+', '+new Date(s.asOf).toLocaleTimeString()+'</div></div></div>'}
 function markets(s){const m=(s.markets||[]).slice(0,10);
@@ -471,8 +470,12 @@ async function act(a,b,quiet){
    const d=r&&r.structuredContent&&r.structuredContent.intent;if(d){const line="Warhol intent "+d.id+" is now "+d.status+(d.signature?" (tx "+d.signature+")":"")+(d.error?": "+d.error:d.reason?": "+d.reason:"")+".";
     request("ui/update-model-context",{content:[{type:"text",text:line}]}).catch(()=>{});
     // the chat's earlier "press Confirm" text never changes by itself: post the outcome so Claude answers with what really happened
-    if(d.status==="done"||d.status==="failed"||d.status==="blocked")request("ui/message",{role:"user",content:[{type:"text",text:(d.status==="done"?"I confirmed it on the Warhol card and it went through. ":"I pressed Confirm on the Warhol card but it did not go through. ")+line+" Call intent_status for the details and tell me where it stands."}]}).catch(()=>{})}}
+    if(d.status==="done"||d.status==="failed"||d.status==="blocked")request("ui/message",{role:"user",content:[{type:"text",text:result(d)}]}).catch(()=>{})}}
   catch(e){fail(e)}}}
+function result(d){const q=d.quote||{};const h=d.status==="done"?headline(d,q):null;
+ const tx=d.kind==="combo"?(q.results||[]).filter(r=>r.signature).map(r=>(r.kind==="bet"?"World":"Phoenix")+" https://solscan.io/tx/"+r.signature).join(", "):d.signature?"https://solscan.io/tx/"+d.signature:"";
+ const what=h?h[0].replace(/<[^>]+>/g,"")+(h[1]?" ("+String(h[1]).replace(/<[^>]+>/g,"")+")":""):(d.kind==="combo"?"The two trades":"It")+" did not go through: "+(d.error||d.reason||d.status);
+ return "I held Confirm on the Warhol card. "+what+"."+(tx?" "+tx:"")+" Just confirm that back to me in one line."}
 function fail(e){if(state&&state.intent){state.intent.status="failed";state.intent.error=e.message}render()}
 new ResizeObserver(size).observe(document.body);
 request("ui/initialize",{appInfo:{name:"Warhol",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(r=>{theme(r&&r.hostContext);notify("ui/notifications/initialized",{});size()}).catch(()=>{});

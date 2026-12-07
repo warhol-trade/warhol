@@ -7,6 +7,7 @@
  *
  *   node --import tsx scripts/card-shots.ts pm          # one scene, light and dark
  *   node --import tsx scripts/card-shots.ts             # every scene in SCENES
+ *   GAP_JSON=file.json   to shoot the World vs Phoenix card from a saved market_gap result (its "gap" field)
  * Needs Google Chrome and python3 with Pillow.
  */
 import { execFileSync } from "node:child_process";
@@ -59,10 +60,13 @@ const SCENES: Record<string, () => Scene | Promise<Scene>> = {
   }),
   /** World vs Phoenix, live: `market_gap` for BTC over 15 minutes, computed when the shot is taken. */
   gap: async () => {
-    const { marketGap } = await import("../lib/gap");
-    const g = await marketGap("BTC", 15);
-    return { title: "World vs Phoenix", ask: "What does World say about BTC in the next 15 minutes, and what are Phoenix perp traders doing? Where do they disagree?",
-      used: "World vs Phoenix", reply: "World and Phoenix side by side above. Tap a button to bet the side Phoenix favours, or bet and trade the perp on one card.",
+    // GAP_JSON: a market_gap result saved at a moment worth showing (a real disagreement); otherwise compute one now
+    const gap = await import("../lib/gap");
+    const g = process.env.GAP_JSON ? JSON.parse(readFileSync(process.env.GAP_JSON, "utf8")).gap : await gap.marketGap("BTC", 15);
+    g.verdict = gap.verdictOf({ coin: g.coin, mid: g.world.pUp, pUp: g.phoenix.pUp, pick: g.pick, minutesLeft: g.window.minutesLeft, yesAsk: g.world.yesAsk, noAsk: g.world.noAsk, movePct: g.phoenix.movePct });
+    return { title: "World vs Phoenix", ask: "World vs Phoenix on BTC this window: where do they disagree?",
+      used: "World vs Phoenix",
+      reply: `World <b>${Math.round((g.world.pUp ?? 0) * 100)}%</b> up, Phoenix <b>${Math.round(g.phoenix.pUp * 100)}%</b>: ${g.pick ? `${g.pick.side.toUpperCase()} looks cheap at ${Math.round(g.pick.price * 100)}¢.` : "a gap, but World's spread eats it."}`,
       result: { structuredContent: { view: "gap", ...g } } };
   },
   /** Two trades, one Confirm: a combo card built from a real prepare_combo result saved in COMBO_JSON. */

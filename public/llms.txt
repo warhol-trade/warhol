@@ -1,0 +1,37 @@
+# Warhol
+
+> A Solana wallet for Claude and ChatGPT. One MCP connector (https://warhol.trade/mcp) lets an AI research any coin on any chain and act on Solana mainnet: Phoenix perps, World prediction markets, Jupiter swaps, limit orders and DCA, staking, Kamino lending, pump.fun launches, sends and automations. The AI prepares every move; the user confirms it on a card in the chat. The model can never sign.
+
+Warhol is in beta: keys are encrypted on Warhol's server so the chat can sign after the user confirms. Keep small amounts.
+
+## Connect
+
+- Claude: Settings → Connectors → Add custom connector → https://warhol.trade/mcp
+- Claude Code: `claude mcp add --transport http warhol https://warhol.trade/mcp`
+- ChatGPT: Settings → Apps → Developer mode → Create app → https://warhol.trade/mcp
+- Dashboard: https://warhol.trade/app (sign in with Google, X, email or a Solana wallet; a Solana wallet is made for you)
+
+## How a move works
+
+- A `prepare_*` tool creates an intent: the exact trade, a fresh quote, and every check (agent paused, app on, $200 per trade and $500 per day by default, leverage cap, price check against CoinGecko, price impact, liquidity, balance, fees; World bets also need 2+ minutes before the close and a price between 3¢ and 97¢).
+- A card appears in the chat. Only the card can confirm, with a one-time token the model never sees. Quotes last 120 seconds and are checked again at confirm.
+- The wallet signs and sends; the card shows the outcome with Solscan links.
+
+## What it can do
+
+- Research: trending coins and pools on any chain, token data, prices, candlestick charts with SMA, EMA, Bollinger, VWAP, RSI and MACD (CoinGecko, Phoenix)
+- Perps: 115+ Phoenix markets (crypto, memecoins, stocks, gold) with leverage, take profit and stop loss
+- Prediction markets: World (world.xyz), including BTC, ETH, SOL, XRP and HYPE up or down every 5, 15 and 60 minutes; bet from $1, sell any time, winners pay out in CASH
+- World vs Phoenix (`market_gap`): World's odds next to the chance Phoenix's perp market implies for the same coin and window, the gap, and the cheap side
+- Two trades, one Confirm (`prepare_combo`): a World bet and a Phoenix perp on one card
+- Swaps, limit and stop orders, and DCA through Jupiter; liquid staking (JitoSOL, JupSOL, mSOL, bSOL, INF); Kamino lending
+- pump.fun: trending, new and top coins; launch a coin with an image
+- Automations: perp DCA, price or % move entries, stop loss, take profit and trailing stops, scheduled launches, recurring bets
+- Money in from Solana or six EVM chains (Relay); sends to any Solana address, shown in full on the card
+
+## Docs
+
+- [README](https://github.com/warhol-trade/warhol#readme): features, safety model, architecture, how CoinGecko and Solana are used, setup
+- [AGENTS.md](https://github.com/warhol-trade/warhol/blob/main/AGENTS.md): how Warhol works and where each part lives in the code
+- [Live tests](https://github.com/warhol-trade/warhol/blob/main/docs/TESTS.md): mainnet runs with transaction links
+- [Features](https://github.com/warhol-trade/warhol/blob/main/docs/FEATURES.txt)
