@@ -38,33 +38,33 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 <table>
 <tr>
 <td width="50%"><b>Perp DCA, approved once</b><br><sub>"Long SOL 5x with $10 every day for a month"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/auto-dark.webp"><img src="public/showcase/auto-light.webp" alt="Perp DCA automation card"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/auto-dark.webp"><img src="docs/img/chat/auto-light.webp" alt="Perp DCA automation card"></picture></td>
 <td width="50%"><b>Trailing stop</b><br><sub>"Close my SOL long if it falls 5% from its high"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/trail-dark.webp"><img src="public/showcase/trail-light.webp" alt="Trailing stop card"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/trail-dark.webp"><img src="docs/img/chat/trail-light.webp" alt="Trailing stop card"></picture></td>
 </tr>
 <tr>
 <td><b>Prediction markets</b><br><sub>"Bet $5 that Bitcoin hits $150k by the end of 2027"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/pm-dark.webp"><img src="public/showcase/pm-light.webp" alt="Polymarket bet card"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/pm-dark.webp"><img src="docs/img/chat/pm-light.webp" alt="Polymarket bet card"></picture></td>
 <td><b>Launch a coin, with a logo Claude draws</b><br><sub>"Launch a coin called Warhol, ticker WARHOL, and draw it a logo"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/logo-dark.webp"><img src="public/showcase/logo-light.webp" alt="pump.fun launch card with a custom image"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/logo-dark.webp"><img src="docs/img/chat/logo-light.webp" alt="pump.fun launch card with a custom image"></picture></td>
 </tr>
 <tr>
 <td><b>Send to anyone</b><br><sub>"Send 25 USDC to 3uoW8K…"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/send-dark.webp"><img src="public/showcase/send-light.webp" alt="Send card showing the full address"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/send-dark.webp"><img src="docs/img/chat/send-light.webp" alt="Send card showing the full address"></picture></td>
 <td><b>Swap any Solana token</b><br><sub>"Buy $3 of BONK"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/swap-dark.webp"><img src="public/showcase/swap-light.webp" alt="Jupiter swap card"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/swap-dark.webp"><img src="docs/img/chat/swap-light.webp" alt="Jupiter swap card"></picture></td>
 </tr>
 <tr>
 <td><b>DCA through Jupiter</b><br><sub>"DCA $50 into JUP, $10 a day"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/dca-dark.webp"><img src="public/showcase/dca-light.webp" alt="Jupiter DCA card"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/dca-dark.webp"><img src="docs/img/chat/dca-light.webp" alt="Jupiter DCA card"></picture></td>
 <td><b>Earn on Kamino</b><br><sub>"Put $50 of my USDC to work"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/defi-dark.webp"><img src="public/showcase/defi-light.webp" alt="Kamino lending card"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/defi-dark.webp"><img src="docs/img/chat/defi-light.webp" alt="Kamino lending card"></picture></td>
 </tr>
 <tr>
 <td><b>What's trending on pump.fun</b><br><sub>"What's trending on pump.fun right now?"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/coins-dark.webp"><img src="public/showcase/coins-light.webp" alt="Trending pump.fun coins card"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/coins-dark.webp"><img src="docs/img/chat/coins-light.webp" alt="Trending pump.fun coins card"></picture></td>
 <td><b>Launch paired with a stock</b><br><sub>"Launch Banana Nvidia, ticker BNVDA, paired with NVDAx"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/build-dark.webp"><img src="public/showcase/build-light.webp" alt="pump.fun launch paired with NVDAx"></picture></td>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/build-dark.webp"><img src="docs/img/chat/build-light.webp" alt="pump.fun launch paired with NVDAx"></picture></td>
 </tr>
 </table>
 
