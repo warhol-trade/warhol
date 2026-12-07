@@ -1139,7 +1139,7 @@ function title(it: IntentView) {
 const KIND_LOGO: Record<string, string> = {
   perp_open: "/protocols/phoenix.png", perp_close: "/protocols/phoenix.png", swap: "/protocols/jupiter.png", stake: "/protocols/jito.png",
   lend: "/protocols/kamino.png", launch: "/protocols/pump.png", convert: "/protocols/jupiter.png",
-  bet: "/protocols/jupiter.png", bet_sell: "/protocols/jupiter.png", limit: "/protocols/jupiter.png", dca: "/protocols/jupiter.png", order_cancel: "/protocols/jupiter.png",
+  bet: "/protocols/world.png", bet_sell: "/protocols/world.png", limit: "/protocols/jupiter.png", dca: "/protocols/jupiter.png", order_cancel: "/protocols/jupiter.png",
 };
 function KindMark({ it }: { it: IntentView }) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
