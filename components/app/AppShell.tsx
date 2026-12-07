@@ -1166,6 +1166,8 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
         const q = (it.quote ?? {}) as Record<string, unknown>;
         const moved = it.status === "done" || it.status === "filling" || it.status === "signed";
         const amt = it.kind === "withdraw" ? Number(q.usd) || 0 : it.usd ?? 0;
+        // money coming back: a sold prediction shows what it actually paid (filledUsd), not "—"
+        const back = it.kind === "bet_sell" && it.status === "done" ? Number(q.filledUsd ?? q.valueUsd) || 0 : 0;
         const note = it.kind === "convert" ? (q.parentTitle ? `for ${q.parentTitle}` : String(it.reason ?? "automatic")) : it.status === "blocked" && it.reason ? it.reason : it.status === "failed" && it.error ? it.error : null;
         const inner = (
           <>
@@ -1174,7 +1176,7 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
               <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{note ? ` · ${note}` : ""}</small></span>
             </span>
             <span><StatusBadge status={it.status} /></span>
-            <span className={`r num ${moved && it.kind !== "convert" ? "" : "ghost"}`}>{it.kind === "convert" ? `≈${usd(amt)}` : amt ? (moved ? "-" : "") + usd(amt) : "—"}</span>
+            <span className={`r num ${(moved && it.kind !== "convert") || back ? "" : "ghost"}`}>{back ? `+${usd(back)}` : it.kind === "convert" ? `≈${usd(amt)}` : amt ? (moved ? "-" : "") + usd(amt) : "—"}</span>
             <span className="r ap-when" title={new Date(it.createdAt).toLocaleString()}>{ago(it.createdAt)}</span>
           </>
         );
