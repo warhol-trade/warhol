@@ -385,16 +385,18 @@ function Allocation({ s }: { s: AppState }) {
   // each open position is its own slice, valued at what it is worth to you (margin + unrealized PnL)
   const posParts = positions.map((p) => ({ label: `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}`, usd: Math.max(0, (p.marginUsd ?? 0) + (p.unrealizedPnlUsd ?? 0)) }));
   const posUsd = posParts.reduce((a, x) => a + x.usd, 0);
-  const stables = s.tokens.filter((t) => t.symbol === "USDC" || t.symbol === "USDT").reduce((a, t) => a + (t.valueUsd ?? 0), 0) || (s.balances?.usdc ?? 0);
-  const tokens = s.tokens.filter((t) => t.symbol !== "USDC" && t.symbol !== "USDT" && (t.valueUsd ?? 0) > 0.009);
+  const CASHLIKE = ["USDC", "USDT", "CASH"];
+  const stables = s.tokens.filter((t) => CASHLIKE.includes(t.symbol)).reduce((a, t) => a + (t.valueUsd ?? 0), 0) || (s.balances?.usdc ?? 0);
+  const tokens = s.tokens.filter((t) => !CASHLIKE.includes(t.symbol) && (t.valueUsd ?? 0) > 0.009);
+  const betParts = (s.bets ?? []).map((b) => ({ label: `${b.side.toUpperCase()} · ${b.eventTitle ?? b.title ?? b.marketId}`, usd: b.valueUsd ?? 0 }));
   let parts: { label: string; usd: number }[];
   if (by === "asset") {
-    const base = [{ label: "Cash", usd: stables }, { label: "SOL", usd: solUsd }, ...posParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
+    const base = [{ label: "Cash", usd: stables }, { label: "SOL", usd: solUsd }, ...posParts, ...betParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
     if (pxTotal - posUsd > 0.009) base.push({ label: "Phoenix cash", usd: pxTotal - posUsd });
     base.sort((a, b) => b.usd - a.usd);
     parts = base.length > 6 ? [...base.slice(0, 5), { label: "Other", usd: base.slice(5).reduce((a, b) => a + b.usd, 0) }] : base;
   } else {
-    parts = [{ label: "Wallet", usd: (s.totalUsd ?? 0) - pxTotal }, { label: "Phoenix", usd: pxTotal }];
+    parts = [{ label: "Wallet", usd: (s.totalUsd ?? 0) - pxTotal - (s.betsUsd ?? 0) }, { label: "Phoenix", usd: pxTotal }, { label: "World", usd: s.betsUsd ?? 0 }];
   }
   parts = parts.filter((p) => p.usd > 0.009);
   const total = parts.reduce((a, p) => a + p.usd, 0);
@@ -483,6 +485,32 @@ const pnlUsd = (n: number | null | undefined) => {
 const sizeFmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 2 : n >= 1 ? 4 : 6 });
 
 /** Open Phoenix positions: side, PnL in $ and %, size in the asset and in $, prices, liquidation distance, and a Close button. */
+/** World prediction positions: side, market, contracts, what they are worth now and what they pay if right. */
+function Bets({ s }: { s: AppState }) {
+  return (
+    <div className="ap-pos">
+      {(s.bets ?? []).map((b) => {
+        const up = (b.pnlUsd ?? 0) >= 0;
+        return (
+          <div key={b.mint} className="ap-posi">
+            <a className="ap-pos-h" href={`https://world.xyz/event/${encodeURIComponent(b.eventTicker)}`} target="_blank" rel="noreferrer">
+              <span className="ap-km"><img src="/protocols/world.png" alt="" /></span>
+              <span className="ap-t">
+                <b>{b.side.toUpperCase()} · {b.eventTitle ?? b.title}</b>
+                <small>{b.contracts.toLocaleString("en-US", { maximumFractionDigits: 2 })} contracts{b.title && b.eventTitle ? ` · ${b.title}` : ""} · pays {usd(b.contracts)} if right{b.status === "determined" ? " · decided, pays out by itself" : ""}</small>
+              </span>
+              <span className="ap-pos-pnl">
+                <b>{b.valueUsd != null ? usd(b.valueUsd) : "—"}</b>
+                <small className={up ? "up" : "down"}>{b.pnlUsd != null ? pnlUsd(b.pnlUsd) : ""}</small>
+              </span>
+            </a>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Positions({ s, refresh, toast, flush = false }: { s: AppState; refresh: () => Promise<void>; toast: (t: string, bad?: boolean) => void; flush?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [ask, setAsk] = useState<string | null>(null);
@@ -633,12 +661,14 @@ function WalletPage({ s, deposit, privy, toast, refresh }: P) {
         ))}
         <Item icon={<Glyph name="bolt" size={16} />} title="Network fees" sub="No SOL needed: when a move needs some, Warhol turns a few cents of your USDC into SOL" right={s.gas.swaps > 0 ? `${usd(s.gas.swappedUsd)} converted` : "Automatic"} />
         {(s.phoenix?.portfolioValueUsd ?? 0) > 0 && <Item icon={<img src="/protocols/phoenix.png" alt="" />} title="Phoenix perps" sub={`${s.phoenix!.positions.length} open`} right={usd(s.phoenix!.portfolioValueUsd)} />}
+        {(s.bets?.length ?? 0) > 0 && <Item icon={<img src="/protocols/world.png" alt="" />} title="World predictions" sub={`${s.bets!.length} open`} right={usd(s.betsUsd ?? 0)} />}
       </div>
 
-      {(s.phoenix?.positions.length ?? 0) > 0 && (
+      {((s.phoenix?.positions.length ?? 0) > 0 || (s.bets?.length ?? 0) > 0) && (
         <>
           <div className="ap-sech"><h2>Open positions</h2></div>
-          <Positions s={s} refresh={refresh} toast={toast} />
+          {(s.phoenix?.positions.length ?? 0) > 0 && <Positions s={s} refresh={refresh} toast={toast} />}
+          {(s.bets?.length ?? 0) > 0 && <Bets s={s} />}
         </>
       )}
 
@@ -1147,6 +1177,7 @@ function KindMark({ it }: { it: IntentView }) {
   const venue: Record<string, string> = { Kamino: "lend", "pump.fun": "launch", World: "bet", Phoenix: "perp_open" };
   const k = it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake") ? "stake" : it.kind === "lend_withdraw" ? "lend" : it.kind === "automate" ? venue[String(q.venue)] ?? "perp_open" : it.kind;
   const logo = KIND_LOGO[k];
+  if (it.kind === "combo") return <span className="ap-km duo"><img src="/protocols/world.png" alt="" /><img src="/protocols/phoenix.png" alt="" /></span>;
   return (
     <span className="ap-km">
       {logo ? <img src={logo} alt="" /> : <Glyph name="out" size={15} />}
@@ -1169,19 +1200,23 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
         const amt = it.kind === "withdraw" ? Number(q.usd) || 0 : it.usd ?? 0;
         // money coming back: a sold prediction shows what it actually paid (filledUsd), not "—"
         const back = it.kind === "bet_sell" && it.status === "done" ? Number(q.filledUsd ?? q.valueUsd) || 0 : 0;
+        const settled = q.settled as { won: boolean; paidUsd: number; stakeUsd: number; result: string } | undefined;
+        const legs = it.kind === "combo" ? ((q.results as { kind: string; signature: string | null }[] | undefined) ?? []).filter((r) => r.signature) : [];
         const note = it.kind === "convert" ? (q.parentTitle ? `for ${q.parentTitle}` : String(it.reason ?? "automatic")) : it.status === "blocked" && it.reason ? it.reason : it.status === "failed" && it.error ? it.error : null;
         const inner = (
           <>
             <span className="ap-td-a">
               <KindMark it={it} />
-              <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{note ? ` · ${note}` : ""}</small></span>
+              <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{note ? ` · ${note}` : ""}{settled ? <span className={settled.won ? "up" : "down"}>{settled.won ? ` · Won: World paid ${usd(settled.paidUsd)} in CASH` : ` · Lost: it resolved ${settled.result.toUpperCase()}`}</span> : null}{legs.map((r) => (
+                <span key={r.signature}> · <a className="ap-txl" href={`https://solscan.io/tx/${r.signature}`} target="_blank" rel="noreferrer">{r.kind === "bet" ? "World tx" : "Phoenix tx"}</a></span>
+              ))}</small></span>
             </span>
             <span><StatusBadge status={it.status} /></span>
             <span className={`r num ${(moved && it.kind !== "convert") || back ? "" : "ghost"}`}>{back ? `+${usd(back)}` : it.kind === "convert" ? `≈${usd(amt)}` : amt ? (moved ? "-" : "") + usd(amt) : "—"}</span>
             <span className="r ap-when" title={new Date(it.createdAt).toLocaleString()}>{ago(it.createdAt)}</span>
           </>
         );
-        return it.explorer ? (
+        return it.explorer && !legs.length ? (
           <a key={it.id} href={it.explorer} target="_blank" rel="noreferrer" className="ap-tr" role="row">{inner}</a>
         ) : (
           <div key={it.id} className="ap-tr" role="row">{inner}</div>

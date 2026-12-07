@@ -392,8 +392,11 @@ function compact(it,q){const k=it.kind,p=q.position||{};
  if(k==="dca")return rows([["Each buy",usd(q.perRoundUsd)],["How often","every "+esc(q.every)],["Buys",String(q.rounds)],["Total",usd(q.totalUsd)]],true);
  return ""}
 function doneFoot(it,q){const b=[];
- if(it.explorer)b.push('<button class="ghost" data-href="'+esc(it.explorer)+'">View on Solscan</button>');
- if(it.kind==="perp_open")b.push('<button class="key" data-act="positions" data-sym="'+esc(q.market)+'">View position</button>');
+ const legTx=it.kind==="combo"?(q.results||[]).filter(r=>r.signature):[];
+ if(legTx.length)legTx.forEach(r=>b.push('<button class="ghost" data-href="https://solscan.io/tx/'+esc(r.signature)+'">'+(r.kind==="bet"?"World tx":"Phoenix tx")+'</button>'));
+ else if(it.explorer)b.push('<button class="ghost" data-href="'+esc(it.explorer)+'">View on Solscan</button>');
+ if(it.kind==="combo")b.push('<button class="key" data-act="positions">Positions</button>');
+ else if(it.kind==="perp_open")b.push('<button class="key" data-act="positions" data-sym="'+esc(q.market)+'">View position</button>');
  else if(it.kind==="launch"&&q.coinUrl)b.push('<button class="key" data-href="'+esc(q.coinUrl)+'">Open on pump.fun</button>');
  else b.push('<button class="key" data-act="wallet">Wallet</button>');
  const save=it.kind==="withdraw"&&q.to&&!q.to.saved?'<div class="save"><span>Save this address for next time</span><div><input id="svname" maxlength="40" placeholder="Name, like Ryan" autocomplete="off"><button class="key" data-act="save">Save</button></div></div>':"";

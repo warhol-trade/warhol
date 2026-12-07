@@ -10,12 +10,13 @@ import { listAgents } from "./oauth";
 import { holdings } from "./jupiter";
 import { sql } from "./db";
 import { listAutomations } from "./automations";
+import { worldPositions, worldResult } from "./world";
 
 /** Everything the dashboard shows, in one call. Each upstream degrades on its own. */
 export async function appState(userId: string) {
   const acct = await getAccount(userId);
   if (!acct) return null;
-  const [balances, phoenix, sol, spent, intents, agents, addresses, tokens, spendRows, automations] = await Promise.all([
+  const [balances, phoenix, sol, spent, intents, agents, addresses, tokensAll, spendRows, automations, bets] = await Promise.all([
     getBalances(acct.wallet).catch(() => null),
     phoenixAccount(acct.wallet).catch(() => null),
     prices(["solana"]).then((p) => p.prices.solana?.usd ?? null).catch(() => null),
@@ -27,9 +28,15 @@ export async function appState(userId: string) {
     sql()`select date_trunc('day', created_at) as d, coalesce(sum(usd), 0) as s from intents
       where user_id = ${userId} and kind <> 'convert' and status = 'done' and created_at > now() - interval '7 days' group by 1`,
     listAutomations(userId).catch(() => []),
+    worldPositions(acct.wallet).catch(() => []),
   ]);
+  // World outcome tokens are valued from World's own prices, not as loose tokens
+  const betMints = new Set(bets.map((b) => b.mint));
+  const tokens = tokensAll ? tokensAll.filter((t) => !betMints.has(t.mint)) : null;
+  const betsUsd = bets.reduce((a, b) => a + (b.valueUsd ?? 0), 0);
+  await markSettled(intents).catch(() => null);
   const tokenUsd = (tokens ?? []).reduce((a, t) => a + (t.valueUsd ?? 0), 0);
-  const totalUsd = balances ? (tokens ? tokenUsd : balances.usdc) + (sol ? balances.sol * sol : 0) + (phoenix?.portfolioValueUsd ?? 0) : null;
+  const totalUsd = balances ? (tokens ? tokenUsd : balances.usdc) + (sol ? balances.sol * sol : 0) + (phoenix?.portfolioValueUsd ?? 0) + betsUsd : null;
   // one snapshot an hour feeds the Home chart; real values only
   if (totalUsd != null && sol != null) {
     await sql()`insert into snapshots (user_id, at, total_usd) select ${userId}, date_trunc('hour', now()), ${totalUsd}
@@ -48,7 +55,37 @@ export async function appState(userId: string) {
     wallet: acct.wallet, login: acct.label ?? acct.loginId, loginKind: acct.loginKind,
     me: { name: displayName(acct), avatar: avatarOf(acct.userId, acct.avatarUrl), via: acct.loginKind === "solana" ? "Solana wallet" : acct.label?.startsWith("@") ? "X" : acct.label?.includes("@") ? "Email" : "Warhol" },
     limits: acct.limits, balances, phoenix, solPriceUsd: sol, totalUsd,
-    spentToday: spent, intents, automations, agents, addresses, tokens: tokens ?? [], series, spend7d, asOf: new Date().toISOString(),
+    spentToday: spent, intents, automations, agents, addresses, tokens: tokens ?? [], bets, betsUsd, series, spend7d, asOf: new Date().toISOString(),
   };
 }
 export type AppState = NonNullable<Awaited<ReturnType<typeof appState>>>;
+
+/**
+ * A World bet disappears from positions once its market is decided (winners turn into CASH, losers are burned),
+ * so Activity says how it ended: "settled" on the bet (or on a combo's bet leg), with what it paid.
+ */
+async function markSettled(intents: Awaited<ReturnType<typeof listIntents>>) {
+  // a bet sold before the market closed never reaches a result: its sale is the outcome
+  const sold = new Set(intents.filter((it) => it.kind === "bet_sell" && it.status === "done").map((it) => String((it.params as { marketId?: string }).marketId ?? "").toUpperCase()));
+  const legs = intents.filter((it) => it.status === "done" && (it.kind === "bet" || it.kind === "combo")).map((it) => {
+    const p = it.params as { marketId?: string; side?: string; bet?: { marketId: string; side: string; usd: number } };
+    const q = (it.quote ?? {}) as { filledContracts?: number | string; contracts?: number; results?: { kind: string; id: string }[] };
+    return it.kind === "bet"
+      ? { it, marketId: p.marketId!, side: p.side!, usd: it.usd, contracts: Number(q.filledContracts ?? q.contracts ?? 0), legId: null as string | null }
+      : { it, marketId: p.bet!.marketId, side: p.bet!.side, usd: p.bet!.usd, contracts: 0, legId: q.results?.find((r) => r.kind === "bet")?.id ?? null };
+  }).filter((l) => l.marketId && /^WX/i.test(l.marketId) && !sold.has(l.marketId.toUpperCase()));
+  const legIds = legs.map((l) => l.legId).filter(Boolean) as string[];
+  if (legIds.length) {
+    const rows = await sql()`select id, quote->>'filledContracts' as c from intents where id = any(${legIds})`;
+    const byId = new Map(rows.map((r) => [r.id as string, Number(r.c ?? 0)]));
+    for (const l of legs) if (l.legId) l.contracts = byId.get(l.legId) ?? 0;
+  }
+  const markets = [...new Set(legs.map((l) => l.marketId))].slice(0, 12);
+  const res = new Map(await Promise.all(markets.map(async (m) => [m, await worldResult(m).catch(() => null)] as const)));
+  for (const l of legs) {
+    const r = res.get(l.marketId);
+    if (!r?.result) continue;
+    const won = r.result === l.side;
+    (l.it.quote as Record<string, unknown>).settled = { result: r.result, won, paidUsd: won ? l.contracts : 0, stakeUsd: l.usd };
+  }
+}

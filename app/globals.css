@@ -1346,3 +1346,11 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .dark .bulb-glass { stroke: rgba(255,255,255,.35); }
 .dark .bulb-fil { stroke: rgba(255,255,255,.4); }
 .dark .bulb-cord { background: linear-gradient(90deg, #6b5442, #a08870 50%, #6b5442); }
+
+/* a combo: World and Phoenix logos stacked */
+.ap-km.duo { background: none; box-shadow: none; }
+.ap-km.duo img { position: absolute; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--ap-card); background: var(--ap-card); }
+.ap-km.duo img:first-child { left: 0; top: 0; }
+.ap-km.duo img:last-child { right: 0; bottom: 0; object-fit: contain; padding: 2px; }
+.ap-txl { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ap-txl:hover { color: var(--ap-ink); }

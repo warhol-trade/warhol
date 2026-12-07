@@ -90,6 +90,7 @@ function intentText(it: IntentView): string {
   if (it.status === "needs_confirmation")
     return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}. The card already shows every number and the checks, and it updates itself after Confirm, but your chat text cannot change later. So reply with ONE short line, for example "Card's ready: hold Confirm." Do not restate the numbers, checks, expiry or link, and never write that it is not placed or not done yet. When the card reports the outcome, answer that in a line or two.`;
   if (it.status === "blocked") return `${head}. BLOCKED by Warhol's checks: ${it.reason}. Nothing was sent. Tell the user why; they can change limits at ${env.publicUrl}/app.`;
+  if (it.status === "done" && it.kind === "combo") return `${head}. Both done on Solana: ${((q.results as { kind: string; signature: string | null }[] | undefined) ?? []).filter((r) => r.signature).map((r) => `${r.kind === "bet" ? "World bet" : "Phoenix perp"} https://solscan.io/tx/${r.signature}`).join("; ")}`;
   if (it.status === "done") return it.explorer ? `${head}. Done on Solana: ${it.explorer}` : `${head}.`;
   if (it.status === "failed") return `${head}. Failed: ${it.error}. Nothing else was sent.`;
   return `${head}. Status: ${it.status}${it.reason ? ` (${it.reason})` : ""}.`;

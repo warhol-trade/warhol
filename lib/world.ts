@@ -249,3 +249,16 @@ export async function sellWorldBet(signer: KeyPairSigner, p: { outcomeMint: stri
   const r = await execute(signer, { inputMint: p.outcomeMint, outputMint: USDC_MINT, amount: String(Math.floor(p.contracts * DEC)) });
   return { signature: r.signature, usd: Number(r.order.outAmount) / DEC };
 }
+
+/** A market's outcome once World has decided it: "yes", "no", or null while it is still open. Cached a minute. */
+const results = new Map<string, { at: number; v: { status: string; result: "yes" | "no" | null } }>();
+export async function worldResult(id: string): Promise<{ status: string; result: "yes" | "no" | null }> {
+  const t = worldTicker(id);
+  const c = results.get(t);
+  if (c && Date.now() - c.at < 60_000) return c.v;
+  const m = await get<RawMarket>(`/market/${encodeURIComponent(t)}`);
+  const r = String(m.result ?? "").toLowerCase();
+  const v = { status: m.status, result: r === "yes" || r === "no" ? (r as "yes" | "no") : null };
+  results.set(t, { at: Date.now(), v });
+  return v;
+}
