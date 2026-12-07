@@ -43,7 +43,7 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/trail-dark.webp"><img src="docs/img/chat/trail-light.webp" alt="Trailing stop card"></picture></td>
 </tr>
 <tr>
-<td valign="top"><b>Prediction markets on World</b><br><sub>"Bet $1 that Bitcoin is up in the next 5 minutes"</sub><br>
+<td valign="top"><b>Prediction markets on World</b><br><sub>"Bet $1 that BTC is down in the next 15 minutes"</sub><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/pm-dark.webp"><img src="docs/img/chat/pm-light.webp" alt="Prediction bet card"></picture></td>
 <td valign="top"><b>Launch a coin, with a logo Claude draws</b><br><sub>"Launch a coin called Warhol, ticker WARHOL, and draw it a logo"</sub><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/logo-dark.webp"><img src="docs/img/chat/logo-light.webp" alt="pump.fun launch card with a custom image"></picture></td>

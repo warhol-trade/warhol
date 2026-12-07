@@ -154,6 +154,8 @@ const usd=n=>{if(n==null||isNaN(n))return "n/a";const a=Math.abs(n);const v=a>=1
 const num=(n,d=4)=>{if(n==null)return "n/a";const v=Number(n);if(Math.abs(v)>0&&Math.abs(v)<0.0001)return v.toPrecision(3);return v.toLocaleString("en-US",{maximumFractionDigits:Math.abs(v)>=1000?2:d})};
 const short=a=>a&&a.length>12?a.slice(0,6)+"..."+a.slice(-4):a;
 function head(act,right){return '<div class="hd">${MARK}<b>Warhol</b><span class="beta">Beta</span><span class="act">'+esc(act)+'</span>'+(right||"")+'</div>'}
+// a 15-minute market needs the time, a year-end one only the date
+const closes=t=>{const d=new Date(t);return d-Date.now()<2*864e5?d.toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):d.toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"})};
 const pill=(t,c)=>'<span class="pill '+c+'">'+esc(t)+'</span>';
 function rows(list,lines){return '<div class="rows'+(lines?" lines":"")+'">'+list.filter(Boolean).map(([k,v,cls])=>'<div class="rw"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+v+'</b></div>').join("")+'</div>'}
 function tiles(a,b){return '<div class="tiles"><div class="tile"><span>'+a[0]+'</span><b>'+a[1]+'</b><small>'+(a[2]||"&nbsp;")+'</small></div><span class="arrow">&rarr;</span><div class="tile"><span>'+b[0]+'</span><b>'+b[1]+'</b><small>'+(b[2]||"&nbsp;")+'</small></div></div>'}
@@ -285,7 +287,7 @@ function spec(it,q){const k=it.kind;
   // the event is the question ("When will Bitcoin hit $150k?"); the market is the option ("by December 31, 2027")
   const qn=esc(q.eventTitle||q.title||"this market"),opt=q.eventTitle&&q.title?esc(q.title):"";
   if(k==="bet")return {top,t1:qn,t2:[null,side+(opt?", "+opt:"")],amt:usd(it.usd),amt2:q.payoutIfWinUsd!=null?"pays "+usd(q.payoutIfWinUsd):"",app:[jp,"World"],
-   rows:[["Price",q.price!=null?num(q.price*100,1)+"¢, "+num(q.impliedPct,0)+"% chance":"n/a"],["Contracts, about",num(q.contracts,2)],["Market",venue],q.closeTime&&["Closes",new Date(q.closeTime).toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"})],conv,gasr,lim]};
+   rows:[["Price",q.price!=null?num(q.price*100,1)+"¢, "+num(q.impliedPct,0)+"% chance":"n/a"],["Contracts, about",num(q.contracts,2)],["Market",venue],q.closeTime&&["Closes",closes(q.closeTime)],conv,gasr,lim]};
   return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in USDC",app:[jp,"World"],
    rows:[["Contracts",num(q.contracts,2)],q.sellPrice!=null&&["Sell price",num(q.sellPrice*100,1)+"¢"],q.pnlUsd!=null&&["PnL, about",pnl(q.pnlUsd),q.pnlUsd>=0?"ok":"bad"],gasr]}}
  if(k==="withdraw"){const to=q.to||{};const fresh=!to.saved;
