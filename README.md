@@ -4,7 +4,7 @@
   <a href="https://warhol.trade"><img alt="Live at warhol.trade" src="https://img.shields.io/badge/Live-warhol.trade-FFC800?style=flat-square&labelColor=111111"></a>
   <a href="https://warhol.trade/mcp"><img alt="MCP connector" src="https://img.shields.io/badge/MCP-warhol.trade%2Fmcp-111111?style=flat-square&logo=anthropic&logoColor=white"></a>
   <a href="https://warhol.trade/app"><img alt="Open the wallet" src="https://img.shields.io/badge/Wallet-Open%20app-E2683C?style=flat-square"></a>
-  <img alt="Beta" src="https://img.shields.io/badge/Status-Beta-FFC800?style=flat-square&labelColor=111111">
+  <a href="#status"><img alt="Status: beta" src="https://img.shields.io/badge/Status-Beta-FFC800?style=flat-square&labelColor=111111"></a>
   <a href="#how-solana-is-used"><img alt="Solana mainnet" src="https://img.shields.io/badge/Solana-mainnet-9945FF?style=flat-square&logo=solana&logoColor=white"></a>
   <a href="#how-coingecko-is-used"><img alt="Data by CoinGecko" src="https://img.shields.io/badge/Data-CoinGecko-8DC63F?style=flat-square&logo=coingecko&logoColor=white"></a>
 </p>
@@ -22,6 +22,16 @@
   </picture>
 </p>
 
+## Why
+
+**Who it's for:** people who already ask Claude or ChatGPT about markets and want it to act, not just talk.
+
+**The problem:** an AI can read every chart and still can't place a trade. To act on its answer you copy numbers into an exchange, juggle wallets and gas, and hope the price it quoted was real. Giving an AI your keys is worse.
+
+**What Warhol does:** one connector gives the AI a Solana wallet of your own. It researches with sourced CoinGecko, Phoenix and World data, then *prepares* a trade, a bet, a loan or a launch. Warhol checks it against your limits and the market price, and a card appears in the chat. Nothing moves until you hold Confirm.
+
+**Why Solana:** an AI conversation moves at chat speed, so settlement has to as well. Solana confirms a trade in about a second for a fraction of a cent, which makes a $1 bet or a $3 perp worth placing. The venues an agent needs all live on one chain: Phoenix perps, World prediction markets, Jupiter, Kamino and pump.fun. That's how a single card can place a World bet and a Phoenix perp together.
+
 ## Add it in 30 seconds
 
 | Where | How |
@@ -36,6 +46,12 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 ## See it in Claude
 
 <table>
+<tr>
+<td width="50%" valign="top"><b>World vs Phoenix: where they disagree</b><br><sub>"World vs Phoenix on BTC this window: where do they disagree?"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/gap-dark.webp"><img src="docs/img/chat/gap-light.webp" alt="World's odds next to what Phoenix perps imply, with the gap and the cheap side"></picture></td>
+<td width="50%" valign="top"><b>Two trades, one Confirm</b><br><sub>"Bet $1 on it and go long BTC 3x with $3 on Phoenix, one card"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/combo-dark.webp"><img src="docs/img/chat/combo-light.webp" alt="A World bet and a Phoenix perp on one card"></picture></td>
+</tr>
 <tr>
 <td width="50%" valign="top"><b>Perp DCA, approved once</b><br><sub>"Long SOL 5x with $10 every day for a month"</sub><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/auto-dark.webp"><img src="docs/img/chat/auto-light.webp" alt="Perp DCA automation card"></picture></td>
@@ -203,6 +219,18 @@ Then add `http://localhost:4410/mcp` as a connector (Claude Code: `claude mcp ad
 | `GAS_SPONSOR_KEY` | Optional: a funded Solana key that covers network fees and rent for users |
 | `INTERNAL_PROXY_KEY`, `CRON_SECRET` | Let the scheduler call `/api/internal/automations` |
 | `PERP_DATA_URL` | Optional extra candle source for charts |
+
+## Built during the hackathons
+
+Everything in this repository was written from 3 to 8 December 2026 for the Solana Perps & Prediction Markets and the CoinGecko × Superteam Long Tail hackathons. The first commit is the MCP server itself; nothing existed before. Live mainnet runs, with transaction links, are in [docs/TESTS.md](docs/TESTS.md).
+
+## Open source used
+
+Next.js and React; `@modelcontextprotocol/server`, `mcp-handler` and `@modelcontextprotocol/ext-apps` for the MCP server and in-chat cards; `@solana/kit` and `@solana/web3.js`; Phoenix's `@ellipsis-labs/rise`; `@kamino-finance/klend-sdk`; `@pump-fun/pump-sdk`; `@orca-so/whirlpools`; Privy for sign-in; Neon's serverless Postgres driver; `lightweight-charts`, `sharp`, `qrcode`, `three`, `zod` and `jose`. Market data from CoinGecko, Phoenix and World APIs; swaps, limit orders and DCA through Jupiter's APIs; deposits from other chains through Relay.
+
+## For AI agents
+
+[AGENTS.md](AGENTS.md) explains the product, the safety model and where everything lives in the code, for any agent reading this repository. The live site serves the same summary at [warhol.trade/llms.txt](https://warhol.trade/llms.txt).
 
 ## Status
 
