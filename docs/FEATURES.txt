@@ -1,6 +1,6 @@
 WARHOL: give your AI a wallet
 warhol.trade, one MCP for Claude and ChatGPT. Solana wallet inside the chat.
-Features as of 7 Dec 2026, all live (beta).
+Features as of 8 Dec 2026, all live (beta).
 
 CONNECT
 - Add https://warhol.trade/mcp as a connector in Claude or ChatGPT
@@ -12,7 +12,8 @@ MONEY IN / OUT
 - Deposit ETH, USDC or USDT from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain. Arrives as USDC (Relay)
 - Card or Apple Pay (MoonPay via Privy)
 - Send to any Solana address you give in the chat; the card shows the whole address before you confirm
-- No SOL needed for gas: Warhol turns a few cents of USDC into SOL when a move needs it
+- No SOL needed for gas: Warhol turns a few cents of USDC (or CASH) into SOL when a move needs it
+- CASH (World winnings, 1:1 with USDC) counts as dollars everywhere: Warhol turns it into USDC at confirm before selling any SOL
 
 RESEARCH (read only, every number has source and time)
 - Trending coins and trending DEX pools on any chain (CoinGecko)
@@ -20,7 +21,7 @@ RESEARCH (read only, every number has source and time)
 - Charts with SMA, EMA, Bollinger, VWAP, RSI, MACD, drawn in the chat
 - Trending, new and top pump.fun coins: market cap, age, % to graduation
 - Phoenix perp markets: price, funding, open interest
-- Prediction markets on World: search events, odds, volume; crypto up/down every 5, 15 and 60 minutes
+- Prediction markets on World: search events, odds, volume, close times; BTC, ETH, SOL, XRP, HYPE up or down every 5, 15 and 60 minutes
 - Kamino lending rates
 - Open limit orders and DCAs
 - Wallet and positions: balances, perps, bets, PnL
@@ -30,7 +31,8 @@ ACT ON SOLANA (AI prepares, you confirm)
 - Swap any Solana token through Jupiter (Raydium, Orca, Meteora, Pump and more), tokenized stocks too
 - Buy a brand-new pump.fun coin by its address, capped at $25
 - Prediction markets on World (world.xyz): bet YES or NO with USDC from $1, sell any time before it resolves, winnings pay out by themselves.
-  One transaction: USDC in, outcome token out; the wallet signs, World Lander lands it. Short of USDC? Warhol turns SOL into it
+  One transaction: CASH or USDC in, outcome token out; the wallet signs, World Lander lands it. Bets spend CASH first, then USDC, then SOL turned into USDC
+  Sells show what they actually paid (Activity shows +$ back); positions show cost, value and PnL
 - Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF, and unstake. Works from USDC too
 - Lend USDC or SOL on Kamino, and withdraw
 - Launch a coin on pump.fun: name, ticker, image, optional first buy. Pair it with SOL, USDC or a stock like NVDAx
@@ -45,6 +47,7 @@ ACT ON SOLANA (AI prepares, you confirm)
 SAFETY
 - The AI can never sign. It only prepares. You confirm on the card
 - Hold-to-confirm card: shows coin, app and chain, amount, fees, limits, expires in about 2 minutes
+- After Confirm the card posts the real outcome to the chat; Claude keeps its own text to one line while a card is up
 - Limits: $200 per action, $500 per day, max leverage, per-app on/off, pause all agents
 - Price check vs CoinGecko before you see the card and again when you confirm
 - Swap protection: price impact cap, minimum you will get, new-coin cap

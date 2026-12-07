@@ -1,3 +1,16 @@
+## World prediction markets (8 Dec 2026, mainnet, through Claude + warhol.trade/mcp)
+
+| Step | Result | Tx |
+|---|---|---|
+| Find "BTC down in the next 15 minutes" | `prediction_markets` found WXBTC15M-26DEC072230-15 (NO at 58.1¢) | |
+| Bet $1 on NO | card quoted 1.722 contracts; filled 1.7288 (partially signed by the wallet, landed by World Lander) | 2V2XqrZcrSYFCR9JNuHhhGmGnmHTxmbDyviZJUpti6sB3ahRbSAz6cwWnkFhbmMmL2MAX13vNvYcTLBKbGTbRxQw |
+| Sell the position | card estimated $0.79; paid $0.87 USDC | 2iYCXaeikU5RMKUVXbGjLpN3j1Ct5SkPF5t7qwW5cTro1e8hPNMffFkhay8J2gKdu8YyXfFtDcM9Dzvcr688Ez2x |
+
+Also checked: a World-built $1 USDC→YES transaction simulates cleanly on mainnet; positions parse from World's
+documented schema (raw 6-decimal units); search for "will the lakers win", "fed rates", "bitcoin 200k"; up/down by
+series for every coin and window; CASH→USDC (2.006 → 2.0056) and CASH→SOL quotes on Jupiter.
+Not yet run live: a bet paid with CASH, and a CASH-only wallet topping up its own gas.
+
 
 ## Limit orders and DCA (6 Dec 2026, mainnet, through warhol.trade/mcp)
 

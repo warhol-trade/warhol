@@ -93,7 +93,7 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 | "Chart SOL on the 1h with the 20 EMA and RSI" | `chart` (SMA, EMA, Bollinger, VWAP, RSI, MACD) | Phoenix candles, CoinGecko for other coins |
 | pump.fun trending, new and top coins | `pump_coins` | CoinGecko on-chain (GeckoTerminal) |
 | Perp markets, funding, open interest | `perp_markets` | Phoenix |
-| Prediction markets and odds | `prediction_markets` | World (world.xyz): crypto up/down every 5, 15, 60 min, sports, politics, economics |
+| Prediction markets and odds | `prediction_markets` (query, category, or `coin` + `minutes` for up/down) | World (world.xyz): BTC, ETH, SOL, XRP, HYPE up or down every 5, 15, 60 min; sports, politics, economics, culture |
 | Lending rates | `lending_rates` | Kamino |
 | Wallet, positions, orders, automations | `wallet`, `positions`, `orders`, `automations`, `intent_status`, `get_limits` | Solana, Phoenix, Jupiter |
 
@@ -105,7 +105,7 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 | "Buy $5 of BONK" | `prepare_swap` | Jupiter (Raydium, Orca, Meteora, Pump, ...) |
 | "Stake 1 SOL as JitoSOL" | `prepare_stake`, `prepare_unstake` | JitoSOL, JupSOL, mSOL, bSOL, INF |
 | "Lend 50 USDC" | `prepare_lend` | Kamino main market |
-| "Bet $1 on YES" / "sell my bet" | `prepare_bet`, `prepare_sell_bet` | World: USDC in, YES/NO contract out in one transaction, landed by World Lander |
+| "Bet $1 that BTC is down in 15 minutes" / "sell my bet" | `prepare_bet`, `prepare_sell_bet` | World: CASH or USDC in, YES/NO contract out in one transaction, landed by World Lander. From $1; sell any time; winners pay out in CASH by themselves |
 | "Buy SOL if it drops to $55" / "stop loss at $50" | `prepare_limit_order` | Jupiter limit and stop orders |
 | "DCA $10 a day into JUP" | `prepare_dca` | Jupiter DCA |
 | "Cancel that order" | `prepare_cancel_order` | Jupiter |
@@ -137,7 +137,9 @@ Claude finds an image link on the web or **draws a logo** (SVG). On the card you
 - **Hold to confirm.** The card shows the coin, the app, the amount, fees and your limit, and expires in about 2 minutes. Prices are checked again at confirm time.
 - **Limits, checked in order:** agent paused → app switched on → leverage cap → per-trade limit ($200 default) → per-day limit ($500) → CoinGecko price check (1.5% for perps, 3% for swaps) → price impact → liquidity → balance.
 - **Sends show the whole address** on the card, flag a first-time address, and refuse a token mint, a token account, a program or the wallet itself.
-- **Short wallet ≠ blocked.** The card shows exactly what to send (Solana or any EVM chain via Relay) and turns into a Confirm card once the money lands. No SOL needed for gas: Warhol turns a few cents of USDC into SOL when a move needs it.
+- **Short wallet ≠ blocked.** The card shows exactly what to send (Solana or any EVM chain via Relay) and turns into a Confirm card once the money lands. No SOL needed for gas: Warhol turns a few cents of USDC (or CASH) into SOL when a move needs it.
+- **CASH counts as dollars.** World winnings land as CASH (1:1 with USDC). Cards count it as USDC, and at confirm Warhol turns just enough CASH into USDC before it ever sells SOL. Every conversion is its own row in Activity.
+- **The card is the source of truth.** It shows every number and updates itself on Confirm, then posts the real outcome (what filled, what came back) to the chat. Claude keeps its own reply to one line, because chat text cannot change after it is written.
 - **Disconnect** any AI from the dashboard and its access ends immediately. **Pause all agents** with one switch.
 
 <p align="center"><img src="docs/img/life.png" alt="Life of a trade: you ask, the AI prepares, Warhol checks, a card appears, you confirm, done"></p>
