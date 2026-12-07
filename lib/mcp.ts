@@ -37,6 +37,7 @@ Money in: Solana USDC/SOL directly, or from Base, Ethereum, Arbitrum, Optimism, 
 Money out: send SOL, USDC or any token to any Solana address the user gives in chat (a friend, an exchange); the card shows the full address to check.
 For a question about an open position or its PnL, call positions (with the symbol) and talk only about that position.
 Every action is two steps: a prepare_* tool checks the user's limits and shows a card; the user holds Confirm on that card.
+When a card is shown, keep your own reply to one short line: the card carries the details and updates itself, while chat text cannot change after it is written.
 If the wallet is short, the card shows exactly what to send and where, and turns into a Confirm card once the money lands. Do not tell the
 user the trade was blocked for a low balance; tell them how much to send and that the card updates by itself.
 You cannot confirm or sign anything. Every number comes with its source and time; cite them.
@@ -84,7 +85,7 @@ function intentText(it: IntentView): string {
     return `${head}. The wallet needs money first: send ${f?.solana.send} to the Warhol wallet ${f?.solana.address} on Solana${f?.anyChain ? `, or send ETH/USDC from ${f.anyChain.chains.join(", ")} to ${f.anyChain.address} (Relay delivers it as USDC)` : ""}. The card shows the addresses and QR and checks the balance by itself; once the money lands it turns into a Confirm card. Tell the user how much to send and where, not that it was blocked.`;
   }
   if (it.status === "needs_confirmation")
-    return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}.`;
+    return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}. The card already shows every number and the checks, and it updates itself after Confirm, but your chat text cannot change later. So reply with ONE short line, for example "Card's ready: hold Confirm." Do not restate the numbers, checks, expiry or link, and never write that it is not placed or not done yet. When the card reports the outcome, answer that in a line or two.`;
   if (it.status === "blocked") return `${head}. BLOCKED by Warhol's checks: ${it.reason}. Nothing was sent. Tell the user why; they can change limits at ${env.publicUrl}/app.`;
   if (it.status === "done") return it.explorer ? `${head}. Done on Solana: ${it.explorer}` : `${head}.`;
   if (it.status === "failed") return `${head}. Failed: ${it.error}. Nothing else was sent.`;
