@@ -1,6 +1,6 @@
 WARHOL: give your AI a wallet
 warhol.trade, one MCP for Claude and ChatGPT. Solana wallet inside the chat.
-Features as of 6 Dec 2026, all live.
+Features as of 7 Dec 2026, all live (beta).
 
 CONNECT
 - Add https://warhol.trade/mcp as a connector in Claude or ChatGPT
@@ -11,7 +11,7 @@ MONEY IN / OUT
 - Deposit USDC or SOL on Solana (address and QR in the chat)
 - Deposit ETH, USDC or USDT from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain. Arrives as USDC (Relay)
 - Card or Apple Pay (MoonPay via Privy)
-- Withdraw only to addresses you saved on the site, never to one the AI typed
+- Send to any Solana address you give in the chat; the card shows the whole address before you confirm
 - No SOL needed for gas: Warhol turns a few cents of USDC into SOL when a move needs it
 
 RESEARCH (read only, every number has source and time)
@@ -48,7 +48,7 @@ SAFETY
 - Price check vs CoinGecko before you see the card and again when you confirm
 - Swap protection: price impact cap, minimum you will get, new-coin cap
 - Short on money: card says exactly what to send and turns into a confirm card when it lands
-- Address from a web page or tool output is blocked
+- Sends show the whole address, flag a first-time address and refuse mints, token accounts, programs and the wallet itself
 
 DASHBOARD (warhol.trade/app)
 - Home: balance, allocation, today's budget, open positions

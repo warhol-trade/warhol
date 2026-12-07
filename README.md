@@ -4,80 +4,143 @@
   <a href="https://warhol.trade"><img alt="Live at warhol.trade" src="https://img.shields.io/badge/Live-warhol.trade-FFC800?style=flat-square&labelColor=111111"></a>
   <a href="https://warhol.trade/mcp"><img alt="MCP connector" src="https://img.shields.io/badge/MCP-warhol.trade%2Fmcp-111111?style=flat-square&logo=anthropic&logoColor=white"></a>
   <a href="https://warhol.trade/app"><img alt="Open the wallet" src="https://img.shields.io/badge/Wallet-Open%20app-E2683C?style=flat-square"></a>
+  <img alt="Beta" src="https://img.shields.io/badge/Status-Beta-FFC800?style=flat-square&labelColor=111111">
   <a href="#how-solana-is-used"><img alt="Solana mainnet" src="https://img.shields.io/badge/Solana-mainnet-9945FF?style=flat-square&logo=solana&logoColor=white"></a>
   <a href="#how-coingecko-is-used"><img alt="Data by CoinGecko" src="https://img.shields.io/badge/Data-CoinGecko-8DC63F?style=flat-square&logo=coingecko&logoColor=white"></a>
-  <a href="#what-your-ai-can-do"><img alt="Phoenix, Jupiter, Kamino, pump.fun" src="https://img.shields.io/badge/Phoenix%20%C2%B7%20Jupiter%20%C2%B7%20Kamino%20%C2%B7%20pump.fun-live-0F8A4F?style=flat-square&labelColor=111111"></a>
+</p>
+
+<h3 align="center">A Solana wallet for Claude and ChatGPT.</h3>
+<p align="center">
+  Research any coin on any chain. Trade perps, swap, bet, lend, launch coins and run strategies on Solana.<br>
+  The AI prepares every move. <b>You hold Confirm on a card, right in the chat.</b>
 </p>
 
 <p align="center">
-  <b>A Solana wallet for Claude and ChatGPT.</b><br>
-  Research any coin on any chain, trade and earn on Solana, and confirm every move yourself, right in the chat.
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/showcase/perps-dark.webp">
+    <img src="public/showcase/perps-light.webp" width="88%" alt="Claude opening a 3x SOL long on Phoenix through Warhol, with a hold-to-confirm card">
+  </picture>
 </p>
 
-### Try it
+## Add it in 30 seconds
 
-- **Add to Claude:** Settings → Connectors → Add custom connector → `https://warhol.trade/mcp`
-- **Claude Code plugin:** `/plugin marketplace add warhol-trade/warhol` then `/plugin install warhol@warhol` (or `claude mcp add --transport http warhol https://warhol.trade/mcp`)
-- **ChatGPT:** Settings → Apps → developer mode → create an app with the same URL
-- **Your wallet:** [warhol.trade/app](https://warhol.trade/app) (sign in with Google, X, email or a Solana wallet)
+| Where | How |
+|---|---|
+| **Claude** (web, desktop, mobile) | Settings → Connectors → Add custom connector → `https://warhol.trade/mcp` |
+| **Claude Code** | `claude mcp add --transport http warhol https://warhol.trade/mcp`, or `/plugin marketplace add warhol-trade/warhol` then `/plugin install warhol@warhol` |
+| **ChatGPT** | Settings → Apps → Developer mode → Create app → `https://warhol.trade/mcp` |
+| **Your wallet** | [warhol.trade/app](https://warhol.trade/app): sign in with Google, X, email or a Solana wallet |
 
-### What you can ask it
+Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/USDC/USDT from six EVM chains.
 
-- "What's trending on Solana?" lists hot coins and pools with CoinGecko numbers.
-- "Chart SOL on the 1h with the 20 EMA and RSI" draws it in the chat and explains it.
-- "Long SOL with $10 at 3x" opens a Phoenix card to confirm.
-- "Buy $5 of BONK", "stake 1 SOL as JitoSOL", "lend 50 USDC on Kamino" each open a card.
-- "Launch a coin called Banana, ticker BNNA" opens a pump.fun launch card.
-- Wallet empty? The card shows how much to send, from Solana or any EVM chain, and updates by itself.
+## See it in Claude
 
-<p align="center"><img src="docs/directory/1-perp.png" width="49%" alt="Phoenix perp card"> <img src="docs/directory/3-chart.png" width="49%" alt="Chart card with indicators"></p>
+<table>
+<tr>
+<td width="50%"><b>Perp DCA, approved once</b><br><sub>"Long SOL 5x with $10 every day for a month"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/auto-dark.webp"><img src="public/showcase/auto-light.webp" alt="Perp DCA automation card"></picture></td>
+<td width="50%"><b>Trailing stop</b><br><sub>"Close my SOL long if it falls 5% from its high"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/trail-dark.webp"><img src="public/showcase/trail-light.webp" alt="Trailing stop card"></picture></td>
+</tr>
+<tr>
+<td><b>Prediction markets</b><br><sub>"Bet $5 that Bitcoin hits $150k by the end of 2027"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/pm-dark.webp"><img src="public/showcase/pm-light.webp" alt="Polymarket bet card"></picture></td>
+<td><b>Launch a coin, with a logo Claude draws</b><br><sub>"Launch a coin called Warhol, ticker WARHOL, and draw it a logo"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/logo-dark.webp"><img src="public/showcase/logo-light.webp" alt="pump.fun launch card with a custom image"></picture></td>
+</tr>
+<tr>
+<td><b>Send to anyone</b><br><sub>"Send 25 USDC to 3uoW8K…"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/send-dark.webp"><img src="public/showcase/send-light.webp" alt="Send card showing the full address"></picture></td>
+<td><b>Swap any Solana token</b><br><sub>"Buy $3 of BONK"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/swap-dark.webp"><img src="public/showcase/swap-light.webp" alt="Jupiter swap card"></picture></td>
+</tr>
+<tr>
+<td><b>DCA through Jupiter</b><br><sub>"DCA $50 into JUP, $10 a day"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/dca-dark.webp"><img src="public/showcase/dca-light.webp" alt="Jupiter DCA card"></picture></td>
+<td><b>Earn on Kamino</b><br><sub>"Put $50 of my USDC to work"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/defi-dark.webp"><img src="public/showcase/defi-light.webp" alt="Kamino lending card"></picture></td>
+</tr>
+<tr>
+<td><b>What's trending on pump.fun</b><br><sub>"What's trending on pump.fun right now?"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/coins-dark.webp"><img src="public/showcase/coins-light.webp" alt="Trending pump.fun coins card"></picture></td>
+<td><b>Launch paired with a stock</b><br><sub>"Launch Banana Nvidia, ticker BNVDA, paired with NVDAx"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/showcase/build-dark.webp"><img src="public/showcase/build-light.webp" alt="pump.fun launch paired with NVDAx"></picture></td>
+</tr>
+</table>
 
-<p align="center"><img src="docs/img/product.png" alt="Warhol cards inside the chat: a Phoenix trade, a SOL chart with indicators, and a funding card"></p>
+<p align="center"><img src="docs/directory/3-chart.png" width="49%" alt="SOL chart with EMA and RSI drawn in the chat"> <img src="docs/directory/4-funding.png" width="49%" alt="Card asking for exactly the money it needs"></p>
+<p align="center"><sub>Charts with indicators drawn in the chat · a short wallet shows exactly what to send and turns into a Confirm card when it lands</sub></p>
 
-## What it is
+### And the wallet on the web
 
-Warhol is a remote [MCP](https://modelcontextprotocol.io) server. Add it to Claude (or ChatGPT in developer mode) as a connector, sign in once, and your AI gets its own Solana wallet with limits you set.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/showcase/dashboard-dark.webp">
+    <img src="public/showcase/dashboard-light.webp" width="88%" alt="warhol.trade dashboard: balance, allocation, today's budget, recent activity">
+  </picture>
+</p>
 
-You talk; the AI prepares; **you** confirm on a card inside the chat. The model never gets a tool that signs.
+[warhol.trade/app](https://warhol.trade/app): balance and allocation, every move your AI made, running automations with a Stop button, connected AIs, approvals, which apps are switched on, and your limits.
 
-```
-you      long SOL with $10 at 3x
-claude   ▸ perp_markets  ▸ prepare_perp_order
-         ┌ Warhol · Open position ─────────── Quote valid 118 s ┐
-         │  You put in $10.00  →  Long SOL 3x ($30 position)    │
-         │  Mark $67.98 · liq $45.66 · fee $0.01                │
-         │  [ Cancel ]  [ Confirm ]                             │
-         └──────────────────────────────────────────────────────┘
-you      *taps Confirm*  → lands on Solana, Solscan link in the card
-```
+## Everything it can do
 
-## What your AI can do
+**Research** (read only, every number comes with its source and time)
 
-| Area | Tools | Under the hood |
+| Ask | Tool | Source |
 |---|---|---|
-| Wallet | `wallet`, `deposit` | Solana RPC, Jupiter prices, Relay deposit addresses |
-| Research | `trending`, `token_research`, `price` | CoinGecko + GeckoTerminal, every number sourced |
-| Charts | `chart` (SMA, EMA, Bollinger, VWAP, RSI, MACD) | Phoenix candles (CoinGecko for other coins), drawn in the chat |
-| Spot | `prepare_swap` | Jupiter (Raydium, Orca, Meteora, Pump, ...) |
-| Staking | `prepare_stake`, `prepare_unstake` | JitoSOL, JupSOL, mSOL, bSOL, INF via Jupiter |
-| Perps | `perp_markets`, `prepare_perp_order`, `prepare_close_position` | Phoenix (115+ markets: crypto, memes, stocks, gold) |
-| Lending | `lending_rates`, `prepare_lend` | Kamino main market |
-| Launches | `prepare_launch` | pump.fun official SDK |
-| Money out | `prepare_withdraw` | SOL, USDC or any token to any Solana address the user types; full address on the card, blocks mints, token accounts, programs and its own address |
-| Status | `intent_status`, `get_limits` | |
+| "What's trending?" on any chain | `trending` | CoinGecko trending + GeckoTerminal pools |
+| Any coin, any chain | `token_research`, `price` | CoinGecko |
+| "Chart SOL on the 1h with the 20 EMA and RSI" | `chart` (SMA, EMA, Bollinger, VWAP, RSI, MACD) | Phoenix candles, CoinGecko for other coins |
+| pump.fun trending, new and top coins | `pump_coins` | CoinGecko on-chain (GeckoTerminal) |
+| Perp markets, funding, open interest | `perp_markets` | Phoenix |
+| Prediction markets and odds | `prediction_markets` | Polymarket and Kalshi via Jupiter |
+| Lending rates | `lending_rates` | Kamino |
+| Wallet, positions, orders, automations | `wallet`, `positions`, `orders`, `automations`, `intent_status`, `get_limits` | Solana, Phoenix, Jupiter |
 
-Card-only tools (hidden from the model): `confirm_intent`, `cancel_intent`, `recheck_intent`.
+**Act** (each one shows a card; nothing moves until you hold Confirm)
 
-<p align="center"><img src="docs/img/life.png" alt="Life of a trade: you ask, the AI prepares, Warhol checks, a card appears, you confirm, done"></p>
+| Ask | Tool | Runs on |
+|---|---|---|
+| "Long SOL with $10 at 3x, stop at $56" / "close it" | `prepare_perp_order`, `prepare_close_position` | Phoenix: 115+ markets incl. memecoins, stocks, gold |
+| "Buy $5 of BONK" | `prepare_swap` | Jupiter (Raydium, Orca, Meteora, Pump, ...) |
+| "Stake 1 SOL as JitoSOL" | `prepare_stake`, `prepare_unstake` | JitoSOL, JupSOL, mSOL, bSOL, INF |
+| "Lend 50 USDC" | `prepare_lend` | Kamino main market |
+| "Bet $5 on YES" / "sell my bet" | `prepare_bet`, `prepare_sell_bet` | Polymarket and Kalshi via Jupiter Prediction |
+| "Buy SOL if it drops to $55" / "stop loss at $50" | `prepare_limit_order` | Jupiter limit and stop orders |
+| "DCA $10 a day into JUP" | `prepare_dca` | Jupiter DCA |
+| "Cancel that order" | `prepare_cancel_order` | Jupiter |
+| "Launch a coin called Banana, ticker BNNA" | `prepare_launch` | pump.fun, paired with SOL, USDC or a stock like NVDAx |
+| "Send 25 USDC to …" | `prepare_withdraw` | SOL, USDC or any SPL / Token-2022 token |
+| "Long SOL 5x with $10 every day", "trailing stop 5%" | `prepare_automation`, `stop_automation` | Warhol automations (below) |
+| Money in | `deposit` | Solana address + QR, or a Relay address on Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain |
+
+**Card-only tools** (the model can't see or call them): `confirm_intent`, `cancel_intent`, `recheck_intent`, `save_address`, `set_launch_image`.
+
+### Automations: research like a bank, trade like a desk, run strategies like a fund
+
+Approve once on a card, and Warhol runs each round for you. Every round is a normal Warhol action with the same limits, leverage cap and price check.
+
+- **Perp DCA:** long or short any Phoenix market with $X every 15 min, 30 min, hour, 4 h, 12 h, day or week
+- **Entries:** at a price ("short BTC 3x if it goes above $120k"), or after a move ("long ETH if it drops 8%")
+- **Exits:** stop loss or take profit by price or by PnL % ("close at +30%"), and **trailing stops** that follow the high
+- **Scheduled launches** ("launch $WARHOL at 9 pm UTC") and **recurring prediction bets**
+- A round that can't run is skipped and never leaves a card waiting. 3 skips in a row pause it. Stop any one from the chat or the website.
+- Recurring token buys use Jupiter's own DCA, so funds sit in Jupiter's vault, not with Warhol.
+
+### Coin images
+
+Claude finds an image link on the web or **draws a logo** (SVG). On the card you can also tap **Add image** and pick any photo. Warhol keeps its own 512×512 copy, so the coin's picture never breaks when the original disappears.
 
 ## Safety model
 
-- **Prepare, never sign.** Every money tool creates an *intent* and shows a card. Signing happens only through `confirm_intent`, which is hidden from the model (`_meta.ui.visibility: ["app"]`) and needs a one-time token that only the card receives.
-- **Limits, checked in order:** agent paused → app switched on → per-trade limit ($200 default) → per-day limit ($500) → CoinGecko price check (1.5% for perps, 3% for swaps) → price impact → liquidity → balance.
-- **Short wallet ≠ blocked.** If the balance is short, the card shows exactly what to send (Solana or any EVM chain via Relay) and turns into a Confirm card once the money lands.
-- **Quotes expire** after 120 s and are re-checked at confirm time.
-- **Money only leaves** to addresses the user saved on warhol.trade, never to one the model read.
-- **Disconnect** any AI from the dashboard and its access dies immediately.
+- **Prepare, never sign.** Every money tool creates an *intent* and shows a card. Signing happens only through `confirm_intent`, which is hidden from the model (`_meta.ui.visibility: ["app"]`) and needs a one-time token only the card receives.
+- **Hold to confirm.** The card shows the coin, the app, the amount, fees and your limit, and expires in about 2 minutes. Prices are checked again at confirm time.
+- **Limits, checked in order:** agent paused → app switched on → leverage cap → per-trade limit ($200 default) → per-day limit ($500) → CoinGecko price check (1.5% for perps, 3% for swaps) → price impact → liquidity → balance.
+- **Sends show the whole address** on the card, flag a first-time address, and refuse a token mint, a token account, a program or the wallet itself.
+- **Short wallet ≠ blocked.** The card shows exactly what to send (Solana or any EVM chain via Relay) and turns into a Confirm card once the money lands. No SOL needed for gas: Warhol turns a few cents of USDC into SOL when a move needs it.
+- **Disconnect** any AI from the dashboard and its access ends immediately. **Pause all agents** with one switch.
+
+<p align="center"><img src="docs/img/life.png" alt="Life of a trade: you ask, the AI prepares, Warhol checks, a card appears, you confirm, done"></p>
 
 ## Architecture
 
@@ -86,28 +149,30 @@ Card-only tools (hidden from the model): `confirm_intent`, `cancel_intent`, `rec
 ```
 Claude / ChatGPT ──MCP (Streamable HTTP + OAuth 2.1)──▶ /mcp
    ▲  card (MCP Apps, ui://warhol/card.html)              │
-   └── Confirm → app-only confirm_intent ──▶ intent engine → limits + price checks
+   └── Hold Confirm → app-only confirm_intent ──▶ intent engine → limits + price checks
                                                           │
                      per-user Solana wallet (AES-256-GCM keystore)
                                                           │ signed tx
-     Jupiter · Phoenix · Kamino · pump.fun · Relay (in) · Phoenix + CoinGecko (read)
+   Phoenix · Jupiter · Jupiter Prediction · Kamino · pump.fun · Relay (in)
+
+   scheduler (every 5 min) ──▶ automations: each round = a normal intent, confirmed by the standing approval
 ```
 
-- Next.js 16 on Vercel, Neon Postgres
-- `mcp-handler` + MCP SDK v2, MCP Apps card speaking the postMessage protocol directly
-- OAuth 2.1 authorization server built in (DCR + client ID metadata documents, PKCE S256)
+- Next.js 16, Neon Postgres
+- `mcp-handler` + MCP SDK, MCP Apps card speaking the postMessage protocol directly, light and dark
+- OAuth 2.1 authorization server built in (dynamic client registration, client ID metadata documents, PKCE S256)
 - Sign-in: Google, X, email (Privy) or any Solana wallet (signed message)
-- `@solana/kit`, Phoenix Rise SDK, Kamino klend SDK, pump.fun SDK
+- `@solana/kit`, Phoenix Rise SDK, Kamino klend SDK, pump.fun SDK, Jupiter APIs, `sharp` for coin images
 
 ## How CoinGecko is used
 
 - `trending`: CoinGecko trending searches plus trending DEX pools across every chain (GeckoTerminal), flagged when tradable as a Phoenix perp.
-- `token_research`, `price`: market data for any token on any chain, returned with source and timestamp.
+- `token_research`, `price`, `chart`: market data and candles for any token on any chain, returned with source and timestamp.
 - **Price guard:** before any perp or swap is confirmed, the venue's price is checked against CoinGecko's (`/simple/price`, `/simple/token_price/solana`). Too far apart and the trade is blocked.
 
 ## How Solana is used
 
-Every user gets a Solana wallet at sign-in. Trades, stakes, loans and launches are real mainnet transactions signed by that wallet after the user confirms: Jupiter swaps, Phoenix isolated perps, Kamino deposits, pump.fun `create_v2`. Money from other chains arrives as SOL through Relay deposit addresses.
+Every user gets a Solana wallet at sign-in. Trades, stakes, loans, bets, sends and launches are real mainnet transactions signed by that wallet after the user confirms: Jupiter swaps, limit orders and DCA, Phoenix isolated perps, Kamino deposits, Jupiter Prediction bets, pump.fun `create_v2`, SPL and Token-2022 transfers. Money from other chains arrives through Relay deposit addresses.
 
 ## Run it
 
@@ -129,7 +194,11 @@ Then add `http://localhost:4410/mcp` as a connector (Claude Code: `claude mcp ad
 | `SOLANA_RPC_URL` | Solana mainnet RPC |
 | `COINGECKO_API_KEY`, `COINGECKO_PLAN` | Optional; keyless works at a lower rate limit |
 | `PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Google, X and email sign-in |
+| `JUP_API_KEY` | Jupiter APIs (swaps, orders, prediction markets) |
+| `GAS_SPONSOR_KEY` | Optional: a funded Solana key that covers network fees and rent for users |
+| `INTERNAL_PROXY_KEY`, `CRON_SECRET` | Let the scheduler call `/api/internal/automations` |
+| `PERP_DATA_URL` | Optional extra candle source for charts |
 
 ## Status
 
-Beta. Wallets are custodial in practice (keys encrypted on the server so the chat can sign after you confirm). Keep small amounts.
+**Beta.** Wallets are custodial in practice: keys are encrypted on the server so the chat can sign after you confirm. Keep small amounts.
