@@ -4,6 +4,7 @@ import { GAS, USDT_MINT, gasTank, gasTotals, noteGasSwap, noteRepaid, noteSpend,
 import { executeSwap, SOL_MINT, JUP, jupHeaders, type Quote } from "./jupiter";
 import { getBalances, sendInstructions, solTransferIx, solscanTx, tokenBalance, USDC_MINT } from "./solana";
 import { sql } from "./db";
+import { CASH_MINT } from "./world";
 import { id } from "./crypto";
 
 const RENT_EXEMPT_SOL = 0.00089088;
@@ -11,6 +12,20 @@ const RENT_EXEMPT_SOL = 0.00089088;
 async function exactOutQuote(inputMint: string, lamports: bigint): Promise<Quote | null> {
   const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${inputMint}&outputMint=${SOL_MINT}&amount=${lamports}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store", headers: jupHeaders() });
   return r.ok ? ((await r.json()) as Quote) : null;
+}
+
+/**
+ * Jupiter has no exact-output route from CASH to SOL, only exact-input. Price the SOL off a USDC
+ * exact-output quote (CASH is 1:1), spend 2% more CASH, and keep the quote only if it really delivers `lamports`.
+ */
+export async function cashToSolQuote(lamports: bigint): Promise<Quote | null> {
+  const ref = await exactOutQuote(USDC_MINT, lamports);
+  if (!ref) return null;
+  const cashIn = BigInt(Math.ceil(Number(ref.otherAmountThreshold ?? ref.inAmount) * 1.02));
+  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${CASH_MINT}&outputMint=${SOL_MINT}&amount=${cashIn}&slippageBps=50`, { cache: "no-store", headers: jupHeaders() });
+  if (!r.ok) return null;
+  const q = (await r.json()) as Quote;
+  return BigInt(q.otherAmountThreshold ?? q.outAmount) >= lamports ? q : null;
 }
 
 /** Pay the tank back whatever it is still owed, when the wallet has the SOL. */
@@ -52,12 +67,12 @@ export async function ensureSol(userId: string, signer: KeyPairSigner, rawNeedSo
   if (bal.sol >= needSol) return;
 
   const want = BigInt(Math.ceil((needSol - bal.sol + GAS.bufferSol) * 1e9));
-  const usdt = await tokenBalance(signer.address, USDT_MINT).catch(() => 0);
-  for (const [mint, have, sym] of [[USDC_MINT, bal.usdc, "USDC"], [USDT_MINT, usdt, "USDT"]] as const) {
+  const [usdt, cash] = await Promise.all([tokenBalance(signer.address, USDT_MINT).catch(() => 0), tokenBalance(signer.address, CASH_MINT).catch(() => 0)]);
+  for (const [mint, have, sym] of [[USDC_MINT, bal.usdc, "USDC"], [CASH_MINT, cash, "CASH"], [USDT_MINT, usdt, "USDT"]] as const) {
     if (have <= 0) continue;
-    const q = await exactOutQuote(mint, want);
+    const q = mint === CASH_MINT ? await cashToSolQuote(want) : await exactOutQuote(mint, want);
     if (!q) continue;
-    const maxIn = Number(q.otherAmountThreshold ?? q.inAmount) / 1e6;
+    const maxIn = (mint === CASH_MINT ? Number(q.inAmount) : Number(q.otherAmountThreshold ?? q.inAmount)) / 1e6; // CASH quotes are exact-input
     if (have < maxIn) continue;
     // no SOL in the wallet yet, so the tank pays this swap's fee; without a tank the user's own SOL must cover it
     const sig = await executeSwap(signer, q, tank && bal.sol < GAS.feeSol ? { payer: tank } : undefined);
@@ -80,8 +95,21 @@ export const SOL_FLOOR = GAS.feeSol * 3 + GAS.ataRentSol;
  * into USDC (Jupiter, exact output), keeping SOL_FLOOR for fees, and log the conversion.
  */
 export async function ensureUsdc(userId: string, signer: KeyPairSigner, needUsd: number, parent?: Parent): Promise<void> {
-  const bal = await getBalances(signer.address);
+  let bal = await getBalances(signer.address);
   if (bal.usdc >= needUsd) return;
+  // CASH first: World winnings, 1:1 with USDC, so no SOL is sold while CASH sits idle
+  const cash = await tokenBalance(signer.address, CASH_MINT).catch(() => 0);
+  if (cash > 0.01) {
+    const want = Math.min(cash, (needUsd - bal.usdc) * 1.003 + 0.001);
+    const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${CASH_MINT}&outputMint=${USDC_MINT}&amount=${BigInt(Math.floor(want * 1e6))}&slippageBps=30`, { cache: "no-store", headers: jupHeaders() });
+    if (r.ok) {
+      const q = (await r.json()) as Quote;
+      const sig = await executeSwap(signer, q);
+      await recordConversion(userId, { from: "CASH", to: "USDC", inAmount: Number(q.inAmount) / 1e6, outAmount: Number(q.outAmount) / 1e6, usd: Number(q.outAmount) / 1e6, why: "USDC for this move, from World winnings (CASH)", signature: sig, parent }).catch(() => {});
+      bal = await getBalances(signer.address);
+      if (bal.usdc >= needUsd) return;
+    }
+  }
   const atoms = BigInt(Math.ceil((needUsd - bal.usdc) * 1.005 * 1e6));
   const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=${atoms}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store", headers: jupHeaders() });
   if (!r.ok) throw new Error("Could not turn SOL into USDC right now. Try again in a moment.");

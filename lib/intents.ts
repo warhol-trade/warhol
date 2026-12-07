@@ -20,6 +20,15 @@ import { GAS, USDT_MINT, gasTank, safeSol } from "./gas";
 import { ensureSol, ensureUsdc, SOL_FLOOR, type Parent } from "./gas-swap";
 import { USDC_MINT, tokenBalance } from "./solana";
 
+/**
+ * What the wallet can spend, as the cards count it: CASH (World's 1:1 dollar, where prediction winnings land)
+ * counts as USDC, because ensureUsdc turns CASH into USDC at confirm before it touches SOL.
+ */
+async function funds(owner: string): Promise<{ sol: number; usdc: number; cash: number; usdcOnly: number; asOf: string }> {
+  const [b, cash] = await Promise.all([getBalances(owner), tokenBalance(owner, CASH_MINT).catch(() => 0)]);
+  return { ...b, usdc: b.usdc + cash, cash, usdcOnly: b.usdc };
+}
+
 /** How long a prepared trade can be confirmed. The price guard runs again at confirm time. */
 export const INTENT_TTL_SECONDS = 120;
 /** Block when Phoenix's mark is this far from CoinGecko's spot. */
@@ -231,7 +240,7 @@ export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: 
   const [checks, guard, bal, px] = await Promise.all([
     baseChecks(acct, p.marginUsd, "phoenix"),
     priceGuard(m),
-    getBalances(acct.wallet),
+    funds(acct.wallet),
     phoenixAccount(acct.wallet).catch(() => null),
   ]);
   const maxLev = Math.min(acct.limits.maxLeverage, m.maxLeverage);
@@ -273,7 +282,7 @@ export async function preparePerpClose(userId: string, p: PerpCloseParams, agent
   const m = await findMarket(p.symbol);
   const sym = m?.symbol ?? p.symbol.toUpperCase();
   const pos = px.positions.find((x) => x.symbol === sym);
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   const checks: Check[] = [
     { name: "Agent active", ok: !acct.limits.paused, detail: acct.limits.paused ? "You paused agent trading on Warhol" : "Not paused" },
     { name: "Position", ok: Boolean(pos), detail: pos ? `${pos.side} ${pos.size} ${sym}` : `No open ${sym} position` },
@@ -316,8 +325,8 @@ export async function prepareWithdraw(userId: string, p: WithdrawParams, agent: 
     if (String(t.mint) === USDC_MINT || t.mint === SOL_MINT) return prepareWithdraw(userId, { ...p, asset: String(t.mint) === USDC_MINT ? "USDC" : "SOL", mint: undefined }, agent);
     asset = t.symbol; mint = t.mint; icon = t.icon; px = t.priceUsd ?? null;
   }
-  const bal = await getBalances(acct.wallet);
-  const have = sym === "USDC" ? bal.usdc : sym === "SOL" ? bal.sol - SOL_FEE_RESERVE : await tokenBalance(acct.wallet, mint!);
+  const bal = await funds(acct.wallet);
+  const have = sym === "USDC" ? bal.usdcOnly : sym === "SOL" ? bal.sol - SOL_FEE_RESERVE : await tokenBalance(acct.wallet, mint!);
   // the wallet shows rounded balances (6.99 for 6.9897): asking for the shown amount means "all of it"
   const dust = sym === "USDC" ? 0.01 : sym === "SOL" ? 0.0001 : have * 0.001;
   if (have > 0 && p.amount > have && p.amount - have <= dust) p = { ...p, amount: have };
@@ -416,7 +425,7 @@ export async function confirmIntent(
       }
       if (px.withdrawableUsd < p.marginUsd) {
         const toDeposit = p.marginUsd - px.withdrawableUsd + 0.01;
-        const bal = await getBalances(acct.wallet);
+        const bal = await getBalances(acct.wallet); // real USDC: ensureUsdc turns CASH or SOL into the rest
         if (bal.usdc < toDeposit) await ensureUsdc(userId, signer, toDeposit, parent); // SOL → USDC, logged in Activity
         await depositCollateral(signer, toDeposit);
       }
@@ -563,7 +572,7 @@ export type SwapQuote = {
 /** Stake SOL into an LST. A wallet without the SOL but with enough USDC stakes straight from USDC in one Jupiter swap. */
 export async function prepareStake(userId: string, solAmount: number, lst: string, agent: string | null) {
   const acct = (await getAccount(userId))!;
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   if (Math.max(0, bal.sol - SOL_KEEP) < solAmount) {
     const solPx = await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0);
     const usdc = solPx ? await tokenBalance(acct.wallet, USDC_MINT) : 0;
@@ -625,7 +634,7 @@ export async function prepareSwap(userId: string, p: SwapParams, agent: string |
   }
   checks.push(guard);
 
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   const haveRaw = tin.mint === SOL_MINT ? Math.max(0, bal.sol - SOL_KEEP) : await tokenBalance(acct.wallet, tin.mint);
   // paying with USDC but holding SOL: Warhol turns just enough SOL into USDC first, no extra question
   const solPx = tin.mint === USDC_MINT && haveRaw < inAmount ? await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0) : 0;
@@ -695,7 +704,7 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   if (pair) checks.splice(1, 0, { name: "Pair", ok: true, detail: `Priced in ${pair.symbol} (${pair.name}) instead of SOL` });
   const custom = !imgErr && !!(p.imageSvg || p.imageUrl?.trim());
   checks.splice(1, 0, { name: "Coin", ok: true, detail: `${p.name.trim()} ($${p.symbol.trim().toUpperCase()})${custom ? ", image saved by Warhol" : imgErr ? `, Warhol banana for now (${imgErr})` : ", Warhol banana as the image"}` });
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   // the dev buy, creation rent and fee are paid in SOL; Warhol turns USDC/USDT into the SOL that is missing
   const need = Math.round((p.devBuySol + GAS.launchRentSol + GAS.feeSol) * 1e4) / 1e4;
   const g = await gasCheck(acct, bal, need, 0);
@@ -725,13 +734,13 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
   const amt = p.amount === "all" ? deposited : p.amount;
   const usd = amt * tokenUsd;
   const checks = await baseChecks(acct, p.withdraw ? 0 : usd, "kamino");
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   let needUsd = 0, needSol = 0;
   let lendConvert: string | null = null;
   if (p.withdraw) {
     checks.push({ name: "Supplied", ok: deposited > 0 && amt <= deposited + 1e-9, detail: `${deposited.toPrecision(6)} ${r.symbol} supplied on Kamino` });
   } else {
-    const haveRaw = r.mint === SOL_MINT ? Math.max(0, bal.sol - SOL_KEEP) : await tokenBalance(acct.wallet, r.mint);
+    const haveRaw = r.mint === SOL_MINT ? Math.max(0, bal.sol - SOL_KEEP) : r.mint === USDC_MINT ? bal.usdc : await tokenBalance(acct.wallet, r.mint);
     const solPx = r.mint === USDC_MINT && haveRaw < amt ? await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0) : 0;
     const lendShort = Math.max(0, amt - haveRaw);
     lendConvert = lendShort > 0.005 && solPx && Math.max(0, bal.sol - SOL_FLOOR - GAS.kaminoFirstRentSol) * solPx * 0.98 >= lendShort ? `Turns about ${((lendShort * 1.01) / solPx).toFixed(4)} SOL into ${fmtUsd(lendShort)} USDC first` : null;
@@ -777,7 +786,8 @@ export const WORLD_MAX_IMPACT_PCT = 5;
  */
 async function prepareWorldBet(userId: string, p: BetParams, agent: string | null) {
   const acct = (await getAccount(userId))!;
-  const [m, bal, cash] = await Promise.all([worldMarket(p.marketId), getBalances(acct.wallet), tokenBalance(acct.wallet, CASH_MINT).catch(() => 0)]);
+  const [m, bal] = await Promise.all([worldMarket(p.marketId), funds(acct.wallet)]);
+  const cash = bal.cash;
   p = { ...p, marketId: m.marketId };
   const payWith: "CASH" | "USDC" = cash >= p.usd ? "CASH" : "USDC";
   const price = p.side === "yes" ? m.yesPrice : m.noPrice;
@@ -854,7 +864,7 @@ async function prepareWorldBetSell(userId: string, p: { marketId?: string; posit
     { name: "Agent active", ok: !acct.limits.paused, detail: acct.limits.paused ? "You paused agent trading on Warhol" : "Not paused" },
     { name: "Market", ok: m.status === "open" && !!good, detail: m.status !== "open" ? `Market is ${m.status}; winning contracts pay out in CASH by themselves when it resolves` : q instanceof Error ? q.message : "Open for selling" },
   ];
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   const g = await gasCheck(acct, bal, GAS.feeSol * 2, 0);
   checks.push(g.check);
   const value = good?.usd ?? pos.valueUsd;
@@ -933,7 +943,7 @@ export async function prepareLimitOrder(userId: string, p: LimitOrderParams, age
     const already = condition === "below" ? now <= p.priceUsd : now >= p.priceUsd;
     checks.push({ name: "Trigger", ok: true, detail: already ? `${t.symbol} is already ${condition} ${fmtUsd(p.priceUsd)} (now ${fmtUsd(now)}), so this fills right away` : `${t.symbol} is ${fmtUsd(now)} now; fills when it goes ${condition} ${fmtUsd(p.priceUsd)}` });
   }
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   const have = buy ? bal.usdc : await tokenBalance(acct.wallet, t.mint);
   checks.push({ name: "Balance", ok: have >= inAmount, funding: buy, detail: `${buy ? have.toFixed(2) + " USDC" : have.toPrecision(6) + " " + t.symbol} available, ${buy ? inAmount.toFixed(2) + " USDC" : inAmount.toPrecision(6) + " " + t.symbol} needed` });
   const gasNeedSol = GAS.feeSol * 2 + GAS.ataRentSol * 2;
@@ -972,7 +982,7 @@ export async function prepareDca(userId: string, p: DcaOrderParams, agent: strin
   const checks = await baseChecks(acct, p.usd, "jupiter");
   checks.push({ name: "Minimum", ok: per >= MIN_ORDER_USD - 0.2, detail: `${fmtUsd(per)} a round (Jupiter's minimum is ${fmtUsd(MIN_ORDER_USD)} a round)` });
   checks.push({ name: "Token", ok: t.verified || (t.liquidityUsd ?? 0) >= 50_000, detail: t.verified ? `${t.symbol} is verified on Jupiter` : `${t.symbol} is unverified with ${fmtUsd(t.liquidityUsd ?? 0)} liquidity` });
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   checks.push({ name: "Balance", ok: bal.usdc >= p.usd, funding: true, detail: `${bal.usdc.toFixed(2)} USDC available, ${p.usd.toFixed(2)} needed up front` });
   const gasNeedSol = GAS.feeSol * 2 + GAS.ataRentSol * 2;
   const g = await gasCheck(acct, bal, gasNeedSol, p.usd);
@@ -994,7 +1004,7 @@ export async function prepareCancelOrder(userId: string, orderId: string, agent:
   const o = all.find((x) => x.id === orderId);
   if (!o) throw new Error("No open order with that id. Call orders to list them.");
   const toks = await tokensByMint([o.inputMint, o.outputMint]).catch(() => ({} as Record<string, { symbol: string }>));
-  const bal = await getBalances(acct.wallet);
+  const bal = await funds(acct.wallet);
   const g = await gasCheck(acct, bal, GAS.feeSol * 2, 0);
   const checks: Check[] = [{ name: "Agent active", ok: !acct.limits.paused, detail: acct.limits.paused ? "You paused agent trading on Warhol" : "Not paused" }, g.check];
   const quote = {

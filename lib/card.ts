@@ -426,7 +426,10 @@ async function act(a,b,quiet){
  if(a==="cancel"){b.disabled=true;try{onResult(await request("tools/call",{name:"cancel_intent",arguments:{intent_id:it.id}}))}catch(e){fail(e)}return}
  if(a==="confirm"){it.status="signed";render();
   try{const r=await request("tools/call",{name:"confirm_intent",arguments:{intent_id:it.id,confirm_token:meta.confirmToken||""}});onResult(r);
-   const d=r&&r.structuredContent&&r.structuredContent.intent;if(d)request("ui/update-model-context",{content:[{type:"text",text:"Warhol intent "+d.id+" is now "+d.status+(d.signature?" (tx "+d.signature+")":"")+"."}]}).catch(()=>{})}
+   const d=r&&r.structuredContent&&r.structuredContent.intent;if(d){const line="Warhol intent "+d.id+" is now "+d.status+(d.signature?" (tx "+d.signature+")":"")+(d.error?": "+d.error:d.reason?": "+d.reason:"")+".";
+    request("ui/update-model-context",{content:[{type:"text",text:line}]}).catch(()=>{});
+    // the chat's earlier "press Confirm" text never changes by itself: post the outcome so Claude answers with what really happened
+    if(d.status==="done"||d.status==="failed"||d.status==="blocked")request("ui/message",{role:"user",content:[{type:"text",text:(d.status==="done"?"I confirmed it on the Warhol card and it went through. ":"I pressed Confirm on the Warhol card but it did not go through. ")+line+" Call intent_status for the details and tell me where it stands."}]}).catch(()=>{})}}
   catch(e){fail(e)}}}
 function fail(e){if(state&&state.intent){state.intent.status="failed";state.intent.error=e.message}render()}
 new ResizeObserver(size).observe(document.body);
