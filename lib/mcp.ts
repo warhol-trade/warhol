@@ -1,4 +1,5 @@
 import { worldEvents, worldPositions, UPDOWN_COIN_LIST } from "./world";
+import { marketGap } from "./gap";
 import { MIN_WORLD_BET_USD } from "./intents";
 import { memeCoins, type MemeList } from "./memes";
 import "server-only";
@@ -12,7 +13,7 @@ import { getBalances, solscanAccount } from "./solana";
 import { perpMarkets, findMarket, phoenixAccount } from "./phoenix";
 import { prices, searchCoin, tokenResearch, trendingCoins, trendingPools } from "./coingecko";
 import {
-  confirmIntent, getIntent, saveSendAddress, setLaunchImage, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareStake, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell, prepareLimitOrder, prepareDca, prepareCancelOrder, listOrders } from "./intents";
+  confirmIntent, getIntent, saveSendAddress, setLaunchImage, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareStake, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell, prepareCombo, prepareLimitOrder, prepareDca, prepareCancelOrder, listOrders } from "./intents";
 import { holdings, LSTS } from "./jupiter";
 import { evmDepositAddress } from "./relay";
 import { buildChart, INTERVALS, type Interval } from "./charts";
@@ -31,6 +32,7 @@ stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), lend on
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
 pump.fun: see trending, new and top coins and buy one by its address; launch a new coin, paired with SOL, USDC or a tokenized stock like NVDAx.
 Prediction markets on World (world.xyz, Solana-native): crypto up/down every 5 minutes, sports, politics, economics, culture; bet YES or NO from $1 and sell any time before the market resolves. Winning contracts pay out by themselves in CASH (World's dollar, 1:1); later bets spend CASH first, and prepare_swap turns CASH into USDC. For quick crypto bets call prediction_markets with coin and minutes.
+World vs Phoenix: market_gap puts World's up-or-down odds next to what Phoenix perps imply for the same coin and window, and shows where they disagree; prepare_combo places a World bet and a Phoenix perp on one card with one Confirm.
 Automations: perp DCA (long SOL 5x with $10 every day), entries at a price or after a % move, stop losses, take profits and trailing stops on Phoenix positions (by price or PnL %), launches at a set time, recurring prediction bets; approved once on a card, then each round runs inside the limits (prepare_automation, automations, stop_automation).
 Orders that run on their own: limit and stop orders (buy at a lower price, take profit, stop loss) and DCA (buy a token every hour, day or week), from $10; list and cancel them any time.
 Money in: Solana USDC/SOL directly, or from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain through a Relay deposit address.
@@ -77,6 +79,7 @@ function intentText(it: IntentView): string {
     : it.kind === "limit" ? `${q.stop ? "Stop" : "Limit"} order: ${q.side === "buy" ? "buy" : "sell"} ${q.side === "buy" ? "$" + Number(q.inAmount).toFixed(2) + " of " + q.symbol : Number(q.inAmount).toPrecision(6) + " " + q.symbol} when ${q.symbol} goes ${q.condition} $${q.priceUsd} (now ${q.nowUsd != null ? "$" + Number(q.nowUsd).toPrecision(6) : "unknown"}), valid until ${String(q.expiresAt).slice(0, 10)}. The money waits in Jupiter's order vault until it fills or is cancelled`
     : it.kind === "dca" ? `DCA: $${Number(q.perRoundUsd).toFixed(2)} of ${q.symbol} every ${q.every}, ${q.rounds} rounds ($${Number(q.totalUsd).toFixed(2)} total, deposited up front into Jupiter's order vault), first buy now, last around ${String(q.endsAt).slice(0, 10)}`
     : it.kind === "automate" ? `Automation: ${q.label}${q.every ? `, every ${q.every}` : ""}${q.whenLabel ? `, when ${q.whenLabel}` : ""}${q.startAt ? `, starting ${q.startAt}` : ""}, ${q.times} round${Number(q.times) > 1 ? "s" : ""}${Number(q.usdPerRound) > 0 ? ` ($${Number(q.usdPerRound).toFixed(2)} each, up to $${Number(q.totalUsd).toFixed(2)})` : ""}. Approved once, then Warhol runs each round inside the user's limits; stop any time with stop_automation${it.status === "done" && q.firstRound ? `. First round: ${(q.firstRound as { status: string }).status}${(q.firstRound as { reason?: string }).reason ? ` (${(q.firstRound as { reason?: string }).reason})` : ""}` : ""}`
+    : it.kind === "combo" ? `${q.label}: ${((q.legs as Record<string, unknown>[] | undefined) ?? []).map((l) => l.kind === "bet" ? `$${Number(l.usd).toFixed(2)} on ${String(l.side).toUpperCase()} for "${l.eventTitle || l.title}" at ${(Number(l.price) * 100).toFixed(1)}¢ (pays about $${Number(l.payoutIfWinUsd ?? 0).toFixed(2)} if it wins)` : `${String(l.side) === "long" ? "long" : "short"} ${l.market} ${l.leverage}x with $${Number(l.marginUsd).toFixed(2)} margin ($${Number(l.notionalUsd).toFixed(2)} position, liquidation about $${Number(l.estLiquidationPrice).toFixed(2)})`).join(" + ")}, $${Number(q.totalUsd).toFixed(2)} in total, one Confirm for both${it.status !== "needs_confirmation" && q.results ? `. Legs: ${(q.results as { kind: string; status: string; detail: string | null }[]).map((r) => `${r.kind === "bet" ? "World bet" : "Phoenix perp"} ${r.status}${r.detail ? ` (${r.detail})` : ""}`).join(", ")}` : ""}`
     : it.kind === "order_cancel" ? `Cancel ${q.family === "dca" ? "DCA" : "limit order"} ${q.inSymbol} → ${q.outSymbol}; unfilled money returns to the wallet`
     : `Send ${amt(q.amount)} ${q.asset}${q.usd ? ` (about $${Number(q.usd).toFixed(2)})` : ""} to ${(q.to as { address?: string } | null)?.address ?? "a saved address"}. The card shows the full address; ask the user to check it before holding Confirm`;
   if (it.kind === "launch" && it.status === "done" && q.coinUrl) return `${head}. Live: ${q.coinUrl} (mint ${q.mint}). Tx: ${it.explorer}. Its live chart: call chart with coin "${q.mint}" and interval "1m".`;
@@ -572,6 +575,49 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
     try {
       const { userId, agent } = who(ctx);
       const { intent, confirmToken } = await prepareCancelOrder(userId, order_id, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("market_gap", {
+    title: "World vs Phoenix",
+    description: "Compare what World's prediction market and Phoenix's perp market say about the same coin over the same window, and where they disagree. World: the YES price of its rolling 'up in the next N minutes?' market is the crowd's probability. Phoenix: from the perp mark against the window's opening price and recent volatility, the chance it closes higher; plus funding, premium and open interest (what perp traders lean towards). Returns both probabilities, the gap in points, and which World side (if any) looks cheap after the spread. Use for 'what does World say about BTC in the next hour vs Phoenix', 'is there a gap/arbitrage', 'where do they disagree'. The card has buttons to bet the cheap side, or bet and trade the perp together on one card (prepare_combo).",
+    inputSchema: z.object({
+      coin: z.enum(UPDOWN_COIN_LIST).describe("BTC, ETH, SOL, XRP or HYPE"),
+      minutes: z.union([z.literal(5), z.literal(15), z.literal(60)]).optional().describe("Window length, default 60"),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ coin, minutes }: { coin: string; minutes?: 5 | 15 | 60 }) => {
+    try {
+      const g = await marketGap(coin, minutes ?? 60);
+      const P = (x: number | null) => (x == null ? "n/a" : `${(x * 100).toFixed(0)}%`);
+      const c = (x: number | null) => (x == null ? "n/a" : `${(x * 100).toFixed(1)}¢`);
+      const ph = g.phoenix;
+      return text(`${g.coin} up in this ${g.minutes}-minute window (opened ${g.window.opensAt}, closes ${g.window.closesAt}, ${g.window.minutesLeft} min left).
+World [${g.world.marketId}]: UP ${P(g.world.pUp)} (YES ask ${c(g.world.yesAsk)}, NO ask ${c(g.world.noAsk)}).
+Phoenix ${ph.symbol}-PERP: mark $${ph.markPrice} vs $${ph.openPrice} at the window open (${ph.movePct >= 0 ? "+" : ""}${ph.movePct.toFixed(3)}%), moving about ${ph.sigmaPctPerMin.toFixed(3)}% a minute, so UP ${P(ph.pUp)}. Funding ${ph.fundingAnnualPct?.toFixed(1) ?? "n/a"}% a year (${ph.lean === "long" ? "longs pay shorts: traders lean long" : ph.lean === "short" ? "shorts pay longs: traders lean short" : "flat"}), perp premium ${ph.premiumPct?.toFixed(3) ?? "n/a"}% over oracle, open interest $${Math.round(ph.openInterestUsd ?? 0).toLocaleString("en-US")}.
+Gap: ${g.gapPts == null ? "n/a" : `${g.gapPts >= 0 ? "+" : ""}${g.gapPts.toFixed(0)} points (Phoenix minus World)`}. ${g.verdict}
+${g.pick ? `To act: prepare_bet market_id ${g.world.marketId} side ${g.pick.side}, or prepare_combo to add a Phoenix ${g.pick.side === "yes" ? "long" : "short"} on the same card.` : "No trade suggested."} The card shows this; keep your reply short. Sources: ${g.sources.join(", ")}, ${g.asOf}.`, { view: "gap", ...g });
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("prepare_combo", {
+    title: "Prepare a World bet and a Phoenix perp together",
+    description: "Prepare two trades on ONE card with ONE Confirm: a World prediction bet (market_id from prediction_markets or market_gap, side, usd) and a Phoenix perp (symbol, side, margin_usd, leverage). Use for 'bet YES and go long', 'back it on both', 'bet and hedge with a short'. Both legs are checked together against the user's limits (the sum counts) and each is priced again at Confirm; World runs first. The user holds Confirm once.",
+    inputSchema: z.object({
+      market_id: z.string(), bet_side: z.enum(["yes", "no"]), bet_usd: z.number().positive(),
+      symbol: z.string(), perp_side: z.enum(["long", "short"]), margin_usd: z.number().positive(), leverage: z.number().min(1).max(20),
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { market_id: string; bet_side: "yes" | "no"; bet_usd: number; symbol: string; perp_side: "long" | "short"; margin_usd: number; leverage: number }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareCombo(userId, {
+        bet: { marketId: a.market_id, side: a.bet_side, usd: a.bet_usd },
+        perp: { symbol: a.symbol, side: a.perp_side, marginUsd: a.margin_usd, leverage: a.leverage },
+      }, agent);
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });

@@ -76,6 +76,18 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 .chart{display:block;width:100%;height:auto;margin-top:8px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:2px;border-radius:2px;vertical-align:3px;margin-right:5px}
+.gp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gp .sd{background:var(--soft);border-radius:12px;padding:12px 13px;min-width:0}
+.gp .sh{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mute)}.gp .sh img{width:16px;height:16px;border-radius:50%}
+.gp .pp{font:650 28px/1.1 Inter,sans-serif;letter-spacing:-.02em;margin-top:6px}.gp .pp small{font:500 12.5px Inter,sans-serif;color:var(--mute);margin-left:5px;letter-spacing:0}
+.gp .sl{font-size:12.5px;color:var(--mute);margin-top:4px;line-height:1.4}
+.gb{position:relative;height:8px;border-radius:99px;background:var(--soft);margin:18px 2px 8px}
+.gb .fill{position:absolute;top:0;bottom:0;border-radius:99px;background:var(--yelbg);border:1px solid var(--yel)}
+.gb .mk{position:absolute;top:-5px;width:3px;height:18px;border-radius:2px;background:var(--ink)}.gb .mk.ph{background:var(--up)}
+.gl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--faint)}
+.gv{font-size:14px;line-height:1.45;margin-top:12px;color:var(--ink2)}.gv b{color:var(--ink)}
+.legs{display:grid;gap:8px;margin:12px 0 6px}.leg{display:flex;gap:10px;align-items:center;background:var(--soft);border-radius:12px;padding:10px 12px}
+.leg img{width:22px;height:22px;border-radius:50%;flex:none}.leg div{min-width:0;flex:1}.leg b{display:block;font-size:14px}.leg small{display:block;color:var(--mute);font-size:12.5px}.leg .la{font-weight:600;font-size:14px;flex:none}
 .src{font-size:11.5px;color:var(--faint);margin-top:8px}
 .pos+.pos{border-top:1px solid var(--rule)}
 .pos-h{display:flex;align-items:center;gap:8px}.pos-h img{width:24px;height:24px;border-radius:50%}.pos-h b{font-size:16px;font-weight:600}
@@ -160,7 +172,7 @@ const pill=(t,c)=>'<span class="pill '+c+'">'+esc(t)+'</span>';
 function rows(list,lines){return '<div class="rows'+(lines?" lines":"")+'">'+list.filter(Boolean).map(([k,v,cls])=>'<div class="rw"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+v+'</b></div>').join("")+'</div>'}
 function tiles(a,b){return '<div class="tiles"><div class="tile"><span>'+a[0]+'</span><b>'+a[1]+'</b><small>'+(a[2]||"&nbsp;")+'</small></div><span class="arrow">&rarr;</span><div class="tile"><span>'+b[0]+'</span><b>'+b[1]+'</b><small>'+(b[2]||"&nbsp;")+'</small></div></div>'}
 function render(){clearInterval(timer);const s=state;const root=document.getElementById("root");if(!s)return;
- root.innerHTML=s.view==="intent"?intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):s.view==="positions"?positions(s):s.view==="token"?token(s):s.view==="trending"?trending(s):s.view==="memes"?memes(s):s.view==="predict"?predict(s):s.view==="prices"?pricesView(s):s.view==="markets"?markets(s):s.view==="rates"?rates(s):s.view==="limits"?limits(s):'<div class="card">'+head("")+'</div>';
+ root.innerHTML=s.view==="intent"?intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):s.view==="positions"?positions(s):s.view==="token"?token(s):s.view==="trending"?trending(s):s.view==="memes"?memes(s):s.view==="predict"?predict(s):s.view==="gap"?gap(s):s.view==="prices"?pricesView(s):s.view==="markets"?markets(s):s.view==="rates"?rates(s):s.view==="limits"?limits(s):'<div class="card">'+head("")+'</div>';
  bind();bindHold();size();
  const it=s.view==="intent"&&s.intent;
  if(it&&it.status==="needs_confirmation")timer=setInterval(()=>{const left=Math.max(0,Math.round((new Date(it.expiresAt)-Date.now())/1000));const el=document.getElementById("left");if(el)el.textContent="Checked against your limits, valid "+left+" s";if(!left){it.status="expired";render()}},1000);
@@ -214,6 +226,21 @@ function predict(s){const ev=(s.events||[]).slice(0,5);
  return '<div class="card">'+head("Prediction markets",'<span class="r">World</span>')+'<div class="bd tight">'+ev.map(e=>'<div class="lab sec">'+esc(e.title)+'</div><div class="lst">'+(e.markets||[]).slice(0,4).map(m=>'<div class="li"><span class="nm"><b>'+esc(m.title||"Yes or no")+'</b><small>'+(m.volumeUsd!=null?cmp(m.volumeUsd)+" volume":"")+'</small></span><span class="vr"><b>'+(m.yesPrice!=null?Math.round(m.yesPrice*100)+"%":"")+'</b><small>YES '+(m.yesPrice!=null?num(m.yesPrice*100,1)+"¢":"")+'</small></span></div>').join("")+'</div>').join("")+'</div>'+srcLine(s)+'</div>'}
 function pricesView(s){const e=Object.entries(s.prices||{});
  return '<div class="card">'+head("Prices",'<span class="r">CoinGecko</span>')+'<div class="bd tight"><div class="lst">'+e.map(([k,v])=>'<div class="li">'+ico(loc(k),k)+'<span class="nm"><b>'+esc(String(k).toUpperCase())+'</b><small>'+esc(v.coingeckoId||"")+'</small></span><span class="vr"><b>'+px(v.usd)+'</b><small>'+chg(v.change24hPct)+'</small></span></div>').join("")+'</div></div>'+srcLine(s)+'</div>'}
+function gap(s){const w=s.world||{},p=s.phoenix||{};const pct=x=>x==null?"n/a":Math.round(x*100)+"%";
+ const side=s.pick?s.pick.side:(p.pUp>=(w.pUp==null?.5:w.pUp)?"yes":"no");const yes=side==="yes";const price=yes?w.yesAsk:w.noAsk;
+ const lo=Math.min(w.pUp==null?p.pUp:w.pUp,p.pUp),hi=Math.max(w.pUp==null?p.pUp:w.pUp,p.pUp);
+ const mv=p.movePct||0;const left=s.window?s.window.minutesLeft:null;
+ return '<div class="card">'+head("World vs Phoenix",'<span class="r">'+esc(s.coin)+' · '+esc(s.minutes)+' min</span>')+'<div class="bd">'+
+ '<div class="lab">Will '+esc(s.coin)+' close this window higher? '+(left!=null?Math.max(0,Math.round(left))+' min left':'')+'</div>'+
+ '<div class="gp" style="margin-top:10px"><div class="sd"><div class="sh"><img src="'+PROTO("world")+'" alt="">World market</div><div class="pp">'+pct(w.pUp)+'<small>UP</small></div><div class="sl">YES '+(w.yesAsk!=null?num(w.yesAsk*100,1)+'¢':'n/a')+' · NO '+(w.noAsk!=null?num(w.noAsk*100,1)+'¢':'n/a')+'</div></div>'+
+ '<div class="sd"><div class="sh"><img src="'+PROTO("phoenix")+'" alt="">Phoenix perps imply</div><div class="pp">'+pct(p.pUp)+'<small>UP</small></div><div class="sl">'+usd(p.markPrice)+', '+(mv>=0?"+":"")+num(mv,3)+'% since open</div></div></div>'+
+ '<div class="gb"><span class="fill" style="left:'+(lo*100)+'%;width:'+Math.max(0.6,(hi-lo)*100)+'%"></span>'+(w.pUp!=null?'<span class="mk" style="left:calc('+(w.pUp*100)+'% - 1px)" title="World"></span>':'')+'<span class="mk ph" style="left:calc('+(p.pUp*100)+'% - 1px)" title="Phoenix"></span></div>'+
+ '<div class="gl"><span>0% up</span><span>'+(s.gapPts!=null?'gap '+(s.gapPts>=0?"+":"")+num(s.gapPts,0)+' pts':'')+'</span><span>100%</span></div>'+
+ '<div class="gv">'+esc(s.verdict)+'</div>'+
+ rows([["Perp traders",(p.lean==="long"?"Lean long":p.lean==="short"?"Lean short":"Flat")+' <small class="mute">funding '+num(p.fundingAnnualPct,1)+'%/yr'+(p.premiumPct!=null?', '+(p.premiumPct>=0?"+":"")+num(p.premiumPct,3)+'% vs oracle':'')+'</small>'],p.openInterestUsd!=null&&["Open interest",cmp(p.openInterestUsd)],
+  ["Window open",usd(p.openPrice)+' <small class="mute">'+new Date(s.window.opensAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+'</small>']],true)+
+ (price!=null&&left>=1?'<div class="btns"><button class="ghost" data-act="gapbet" data-side="'+side+'">Bet '+(yes?"YES":"NO")+' $1</button><button class="key" data-act="gapboth" data-side="'+side+'">Bet + '+(yes?"long":"short")+' '+esc(s.coin)+' on Phoenix</button></div>':'')+
+ '<div class="src">'+esc((s.sources||[]).join(" · "))+', '+new Date(s.asOf).toLocaleTimeString()+'</div></div></div>'}
 function markets(s){const m=(s.markets||[]).slice(0,10);
  return '<div class="card">'+head("Perp markets",'<span class="r">Phoenix</span>')+'<div class="bd tight"><div class="lst">'+m.map(x=>'<div class="li">'+ico(x.logo,x.symbol)+'<span class="nm"><b>'+esc(x.symbol)+'</b><small>up to '+x.maxLeverage+'x'+(x.fundingAnnualPct!=null?', funding '+Number(x.fundingAnnualPct).toFixed(1)+'%/yr':'')+'</small></span><span class="vr"><b>'+px(x.markPrice)+'</b><small>'+chg(x.change24hPct)+'</small></span></div>').join("")+'</div>'+
  (s.count>m.length?'<div class="note">'+s.count+' markets in all. Ask for any by name.</div>':'')+'</div>'+srcLine(s)+'</div>'}
@@ -226,7 +253,7 @@ function limits(s){const L=s.limits||{};const used=L.perDayUsd?Math.min(1,(s.spe
  '<div class="lab">Spent today</div><div class="big">'+usd(s.spentToday||0)+' <small class="bigs mute">of '+usd(L.perDayUsd)+'</small></div><div class="meter"><i style="width:'+Math.max(used>0?2:0,used*100)+'%"></i></div>'+
  rows([["Per trade",usd(L.perActionUsd)],["Per day",usd(L.perDayUsd)],["Max leverage",esc(L.maxLeverage)+"x"],["Saved addresses",String((s.savedAddresses||[]).length)],["Price check","Always on"]],true)+
  '<div class="btns"><button class="wide" data-href="'+esc(s.changeAt||PUBLIC_URL+"/app/limits")+'">Change limits on Warhol</button></div></div></div>'}
-const ACT={automate:"Automation",perp_open:"Perp trade",perp_close:"Close position",withdraw:"Send",launch:"Launch coin",swap:"Swap",lend:"Lend",lend_withdraw:"Withdraw from Kamino",bet:"Prediction",bet_sell:"Sell prediction"};
+const ACT={combo:"World + Phoenix",automate:"Automation",perp_open:"Perp trade",perp_close:"Close position",withdraw:"Send",launch:"Launch coin",swap:"Swap",lend:"Lend",lend_withdraw:"Withdraw from Kamino",bet:"Prediction",bet_sell:"Sell prediction"};
 const SOLC="https://coin-images.coingecko.com/coins/images/4128/large/solana.png";
 const PROTO=n=>PUBLIC_URL+"/protocols/"+n+".png";
 /** every outside image goes through warhol.trade's proxy: hosts only allow a few image domains */
@@ -256,6 +283,11 @@ function spec(it,q){const k=it.kind;
    pre:'<div class="tobox"><span>How it runs</span><b class="autoh">'+esc(q.label)+'</b><small class="autos">'+sched+', '+esc(q.times)+' round'+(q.times>1?"s":"")+(q.startNow?". First round right after you confirm":"")+(a.kind==="launch"?". The coin launches from your wallet":"")+'. Each round passes your limits and Warhol&#39;s price check; stop it any time.</small></div>',
    rows:[q.usdPerRound>0&&["Up to, in total",usd(q.totalUsd)],a.kind==="perp_open"&&["Position each round",usd(rp.notionalUsd)],a.kind==="perp_open"&&rp.estLiquidationPrice!=null&&["Liquidation now, about",usd(rp.estLiquidationPrice)],
     w&&q.triggerNow!=null&&[S(w.coin)+" now",usd(q.triggerNow)],a.kind==="launch"&&a.devBuySol>0&&["First buy",esc(a.devBuySol)+" SOL"],["Rounds",esc(q.times)],["Stop","Ask Claude, any time"]]}}
+ if(k==="combo"){const wl=PROTO("world"),ph=PROTO("phoenix");const L=q.legs||[];const b=L[0]||{},f=L[1]||{};
+  const legs='<div class="legs"><div class="leg"><img src="'+wl+'" alt=""><div><b>'+(b.side==="yes"?"YES":"NO")+', '+esc(b.eventTitle||b.title||"")+'</b><small>'+(b.price!=null?num(b.price*100,1)+'¢, pays '+usd(b.payoutIfWinUsd)+' if right':'')+'</small></div><span class="la">'+usd(b.usd)+'</span></div>'+
+   '<div class="leg"><img src="'+ph+'" alt=""><div><b>'+(f.side==="long"?"Long ":"Short ")+esc(f.market)+' '+esc(f.leverage)+'x</b><small>'+usd(f.notionalUsd)+' position, liquidation about '+usd(f.estLiquidationPrice)+'</small></div><span class="la">'+usd(f.marginUsd)+'</span></div></div>';
+  return {top:'<div class="pair">'+coin(b.image||"",b.side,"c c1")+coin(f.logo||"",f.market,"c c2")+'</div>',t1:"Two trades, one Confirm",t2:[null,esc(q.label||"")],amt:usd(q.totalUsd),amt2:"World + Phoenix",app:[wl,"World + Phoenix"],
+   pre:legs,rows:[["Runs","World first, then Phoenix; each priced again"],gasr,lim]}}
  if(k==="perp_open"){const ph=PROTO("phoenix");return {top:av(q.logo||(q.market==="SOL"?SOLC:""),q.market,ph),t1:(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x",t2:[ph,"Phoenix perps"],amt:usd(q.marginUsd),amt2:usd(q.notionalUsd)+" position",app:[ph,"Phoenix"],
   rows:[["Entry, about",usd(q.markPrice)],["Liquidation, about",usd(q.estLiquidationPrice)],q.takeProfit&&["Take profit",usd(q.takeProfit),"ok"],q.stopLoss&&["Stop loss",usd(q.stopLoss),"bad"],["Phoenix fee",usd(q.feeUsd)],conv,gasr,lim]}}
  if(k==="perp_close"){const ph=PROTO("phoenix"),p=q.position||{};return {top:av(q.logo||(q.market==="SOL"?SOLC:""),q.market,ph),t1:"Close "+esc(q.market),t2:[ph,"Phoenix perps"],amt:p.unrealizedPnlUsd!=null?pnl(p.unrealizedPnlUsd):usd(q.markPrice),amt2:p.unrealizedPnlUsd!=null?"PnL, about":"mark price",amtCls:p.unrealizedPnlUsd!=null?(p.unrealizedPnlUsd>=0?"ok":"bad"):"",app:[ph,"Phoenix"],
@@ -323,6 +355,7 @@ const CHECK='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke=
 const CROSS='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 function headline(it,q){const k=it.kind;
  if(k==="automate"){const f=q.firstRound;return ["Automation on",f?(f.status==="done"?"First round done":"First round "+esc(f.status)+(f.reason?": "+esc(f.reason):"")):(q.whenLabel?"Watching: "+esc(q.whenLabel):q.startAt?"Starts "+esc(new Date(q.startAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})):"First round on schedule")]}
+ if(k==="combo"){const L=q.legs||[];return ["Both trades placed",(L[0]?(L[0].side==="yes"?"YES":"NO")+" on World":"")+(L[1]?" + "+(L[1].side==="long"?"long ":"short ")+esc(L[1].market)+" "+esc(L[1].leverage)+"x on Phoenix":"")]}
  if(k==="perp_open")return [(q.side==="long"?"Long ":"Short ")+esc(q.market)+" "+esc(q.leverage)+"x opened",usd(q.notionalUsd)+" position on "+usd(q.marginUsd)+" margin, entry about "+usd(q.markPrice)];
  if(k==="perp_close")return [esc(q.market)+" position closed",(q.position&&q.position.unrealizedPnlUsd!=null?"PnL about "+pnl(q.position.unrealizedPnlUsd)+". ":"")+"USDC is back in your wallet"];
  if(k==="swap"&&q.purpose==="stake")return ["Staked "+num(q.inAmount)+" "+esc(q.inSymbol),"Now holding about "+num(q.outAmount)+" "+esc(q.outSymbol)+(q.stakeBy?" with "+esc(q.stakeBy):"")];
@@ -340,6 +373,7 @@ function headline(it,q){const k=it.kind;
  return ["Done",""]}
 function outcome(it,q){
  if(it.status==="done"){const h=headline(it,q);return '<div class="hero ok"><span class="hico">'+CHECK+'</span><div><b>'+h[0]+'</b><small>'+h[1]+'</small></div></div>'}
+ if(it.status==="failed"&&it.kind==="combo"&&q.results&&q.results[0]&&q.results[0].status==="done")return '<div class="hero bad"><span class="hico">'+CROSS+'</span><div><b>Only the World bet went through</b><small>The Phoenix trade did not open. Your bet stands; ask again for the perp.</small></div></div>';
  if(it.status==="failed")return '<div class="hero bad"><span class="hico">'+CROSS+'</span><div><b>Did not go through</b><small>Nothing was taken from your wallet for this move.</small></div></div>';
  if(it.status==="signed"||it.status==="filling"){const steps=[["Checked limits and price",1]].concat(q.autoConvert?[["Converting "+(String(q.autoConvert).indexOf("SOL into")>-1?"SOL to USDC":"to SOL"),it.status==="signed"?2:1]]:[]).concat([["Signing in your wallet",it.status==="signed"?2:1],["Confirming on Solana",it.status==="filling"?2:0]]);
   return '<div class="steps">'+steps.map(([t,st])=>'<div class="st '+(st===1?"dn":st===2?"go":"")+'"><i>'+(st===1?CHECK:st===2?'<span class="spin"></span>':'')+'</i>'+esc(t)+'</div>').join("")+'</div>'}
@@ -420,6 +454,9 @@ async function act(a,b,quiet){
  if(a==="chart"){b.disabled=true;b.textContent="Drawing";try{onResult(await request("tools/call",{name:"chart",arguments:{coin:b.dataset.sym,interval:"1h",bars:96,indicators:["ema:20","rsi:14"]}}))}catch(e){b.disabled=false;b.textContent="Chart"}return}
  if(a==="positions"){try{onResult(await request("tools/call",{name:"positions",arguments:{symbol:b.dataset.sym}}))}catch(e){}return}
  if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
+ if(a==="gapbet"||a==="gapboth"){const g=state;b.disabled=true;b.textContent="Preparing";const side=b.dataset.side;
+  try{onResult(await request("tools/call",a==="gapbet"?{name:"prepare_bet",arguments:{market_id:g.world.marketId,side,usd:1}}
+   :{name:"prepare_combo",arguments:{market_id:g.world.marketId,bet_side:side,bet_usd:1,symbol:g.phoenix.symbol,perp_side:side==="yes"?"long":"short",margin_usd:3,leverage:3}}))}catch(e){b.disabled=false;b.textContent="Try again"}return}
  const it=state.intent;if(!it)return;
  if(a==="recheck"){if(b&&!quiet){b.disabled=true;b.textContent="Checking"}try{const r=await request("tools/call",{name:"recheck_intent",arguments:{intent_id:it.id}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&(n.status!=="needs_funding"||!quiet))onResult(r)}catch(e){if(!quiet)fail(e)}return}
  if(a==="img"){const fi=document.getElementById("imgfile");if(fi)fi.click();return}

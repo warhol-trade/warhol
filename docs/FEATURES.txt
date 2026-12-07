@@ -22,6 +22,8 @@ RESEARCH (read only, every number has source and time)
 - Trending, new and top pump.fun coins: market cap, age, % to graduation
 - Phoenix perp markets: price, funding, open interest
 - Prediction markets on World: search events, odds, volume, close times; BTC, ETH, SOL, XRP, HYPE up or down every 5, 15 and 60 minutes
+- World vs Phoenix (market_gap): World's odds that a coin closes the window up, next to what Phoenix perps imply
+  (mark vs the window's open and recent volatility), perp traders' lean (funding, premium, open interest), the gap in points and the cheap side
 - Kamino lending rates
 - Open limit orders and DCAs
 - Wallet and positions: balances, perps, bets, PnL
@@ -30,6 +32,7 @@ ACT ON SOLANA (AI prepares, you confirm)
 - Perps on Phoenix: 115+ markets (SOL, BTC, ETH, memecoins, stocks, gold), leverage, take profit, stop loss, close
 - Swap any Solana token through Jupiter (Raydium, Orca, Meteora, Pump and more), tokenized stocks too
 - Buy a brand-new pump.fun coin by its address, capped at $25
+- Two trades, one card (prepare_combo): a World bet and a Phoenix perp, one Hold to confirm; World runs first, each leg priced again
 - Prediction markets on World (world.xyz): bet YES or NO with USDC from $1, sell any time before it resolves, winnings pay out by themselves.
   One transaction: CASH or USDC in, outcome token out; the wallet signs, World Lander lands it. Bets spend CASH first, then USDC, then SOL turned into USDC
   Sells show what they actually paid (Activity shows +$ back); positions show cost, value and PnL

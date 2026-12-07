@@ -95,7 +95,9 @@ export async function worldEvents(o: { query?: string; category?: string; limit?
   const updown = o.upDown ? seriesFor(o.upDown.coins, o.upDown.minutes) : q ? upDownSeries(q) : [];
   if (updown.length) {
     // World's search does not index the rolling up-or-down markets: read their series directly
-    const lists = await Promise.all(updown.map((s) => get<{ events: RawEvent[] }>(`/events?withNestedMarkets=true&status=active&limit=3&seriesTicker=${s}&sortBy=strikeDate&sortOrder=asc`).then((r) => r.events ?? []).catch(() => [])));
+    // one retry: a blip here would read as "no market right now"
+    const one = (s: string) => get<{ events: RawEvent[] }>(`/events?withNestedMarkets=true&status=active&limit=3&seriesTicker=${s}&sortBy=strikeDate&sortOrder=asc`).then((r) => r.events ?? []);
+    const lists = await Promise.all(updown.map((s) => one(s).catch(() => new Promise((r) => setTimeout(r, 400)).then(() => one(s))).catch(() => [] as RawEvent[])));
     raw = lists.flatMap((l) => l.slice(0, 1));
   } else if (q) {
     const search = (s: string) => get<{ events: RawEvent[] }>(`/search?q=${encodeURIComponent(s)}&limit=${n * 2}&withNestedMarkets=true&status=active`).then((r) => r.events ?? []).catch(() => []);

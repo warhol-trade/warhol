@@ -94,6 +94,7 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 | pump.fun trending, new and top coins | `pump_coins` | CoinGecko on-chain (GeckoTerminal) |
 | Perp markets, funding, open interest | `perp_markets` | Phoenix |
 | Prediction markets and odds | `prediction_markets` (query, category, or `coin` + `minutes` for up/down) | World (world.xyz): BTC, ETH, SOL, XRP, HYPE up or down every 5, 15, 60 min; sports, politics, economics, culture |
+| "What does World say about BTC this hour vs Phoenix? Where do they disagree?" | `market_gap` | World up/down odds next to the chance Phoenix's perp tape implies (mark vs the window's open, recent volatility), funding lean, premium, open interest, and which side is cheap after the spread |
 | Lending rates | `lending_rates` | Kamino |
 | Wallet, positions, orders, automations | `wallet`, `positions`, `orders`, `automations`, `intent_status`, `get_limits` | Solana, Phoenix, Jupiter |
 
@@ -106,6 +107,7 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 | "Stake 1 SOL as JitoSOL" | `prepare_stake`, `prepare_unstake` | JitoSOL, JupSOL, mSOL, bSOL, INF |
 | "Lend 50 USDC" | `prepare_lend` | Kamino main market |
 | "Bet $1 that BTC is down in 15 minutes" / "sell my bet" | `prepare_bet`, `prepare_sell_bet` | World: CASH or USDC in, YES/NO contract out in one transaction, landed by World Lander. From $1; sell any time; winners pay out in CASH by themselves |
+| "Bet $1 on it and go long BTC 3x on Phoenix, one card" | `prepare_combo` | A World bet and a Phoenix perp on one card with one Confirm; the sum counts against limits, each leg is priced again at Confirm |
 | "Buy SOL if it drops to $55" / "stop loss at $50" | `prepare_limit_order` | Jupiter limit and stop orders |
 | "DCA $10 a day into JUP" | `prepare_dca` | Jupiter DCA |
 | "Cancel that order" | `prepare_cancel_order` | Jupiter |

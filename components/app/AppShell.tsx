@@ -1126,6 +1126,7 @@ function title(it: IntentView) {
     const amt = (v: unknown, sym: unknown) => (sym === "USDC" || sym === "USDT" ? Number(v).toFixed(2) : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 }));
     return `Converted ${amt(q.inAmount, q.from)} ${q.from} to ${amt(q.outAmount, q.to)} ${q.to}`;
   }
+  if (it.kind === "combo") return String(q.label ?? "World + Phoenix");
   if (it.kind === "bet") return `Bet ${usd(Number(it.usd))} on ${String(q.side ?? "").toUpperCase()}${q.title ? `: ${q.title}` : ""}`;
   if (it.kind === "bet_sell") return `Sell ${String(q.side ?? "").toUpperCase()} bet${q.title ? `: ${q.title}` : ""}`;
   if (it.kind === "limit") return `${q.stop ? "Stop loss on" : q.side === "buy" ? "Buy" : "Sell"} ${q.symbol} at ${usd(Number(q.priceUsd))}`;
@@ -1139,7 +1140,7 @@ function title(it: IntentView) {
 const KIND_LOGO: Record<string, string> = {
   perp_open: "/protocols/phoenix.png", perp_close: "/protocols/phoenix.png", swap: "/protocols/jupiter.png", stake: "/protocols/jito.png",
   lend: "/protocols/kamino.png", launch: "/protocols/pump.png", convert: "/protocols/jupiter.png",
-  bet: "/protocols/world.png", bet_sell: "/protocols/world.png", limit: "/protocols/jupiter.png", dca: "/protocols/jupiter.png", order_cancel: "/protocols/jupiter.png",
+  bet: "/protocols/world.png", bet_sell: "/protocols/world.png", combo: "/protocols/world.png", limit: "/protocols/jupiter.png", dca: "/protocols/jupiter.png", order_cancel: "/protocols/jupiter.png",
 };
 function KindMark({ it }: { it: IntentView }) {
   const q = (it.quote ?? {}) as Record<string, unknown>;

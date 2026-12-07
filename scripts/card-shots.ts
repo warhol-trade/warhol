@@ -22,7 +22,7 @@ const W = 1400, H = 897;
 type Scene = { title: string; ask: string; used: string; result: Record<string, unknown>; reply: string; recents?: string[] };
 
 /** Scenes use real tool results (ids and prices from live runs); only the expiry is moved so the card reads "valid 98 s". */
-const SCENES: Record<string, () => Scene> = {
+const SCENES: Record<string, () => Scene | Promise<Scene>> = {
   pm: () => ({
     title: "BTC 15-min bet",
     ask: "Bet $1 that BTC is down in the next 15 minutes",
@@ -57,6 +57,21 @@ const SCENES: Record<string, () => Scene> = {
       _meta: { warhol: { confirmToken: "shot" } },
     },
   }),
+  /** World vs Phoenix, live: `market_gap` for BTC over 15 minutes, computed when the shot is taken. */
+  gap: async () => {
+    const { marketGap } = await import("../lib/gap");
+    const g = await marketGap("BTC", 15);
+    return { title: "World vs Phoenix", ask: "What does World say about BTC in the next 15 minutes, and what are Phoenix perp traders doing? Where do they disagree?",
+      used: "World vs Phoenix", reply: "World and Phoenix side by side above. Tap a button to bet the side Phoenix favours, or bet and trade the perp on one card.",
+      result: { structuredContent: { view: "gap", ...g } } };
+  },
+  /** Two trades, one Confirm: a combo card built from a real prepare_combo result saved in COMBO_JSON. */
+  combo: async () => {
+    const { intent } = JSON.parse(readFileSync(process.env.COMBO_JSON!, "utf8"));
+    const it = { ...intent, status: "needs_confirmation", reason: null, quote: { ...intent.quote, funding: null }, expiresAt: new Date(Date.now() + 98_500).toISOString() };
+    return { title: "World + Phoenix", ask: "Bet $1 on it and go long BTC 3x with $3 on Phoenix, one card", used: "Prepare a World bet and a Phoenix perp together",
+      reply: "Card's ready: both trades, one Hold to confirm.", result: { structuredContent: { view: "intent", intent: it }, _meta: { warhol: { confirmToken: "shot" } } } };
+  },
 };
 
 const RECENTS = ["SOL long, 3x", "Buy BONK", "Kamino USDC", "Launch BNVDA", "", "Trending on pump.fun"];
@@ -119,8 +134,8 @@ f.srcdoc=${inline(card)};
 </script></body></html>`;
 }
 
-function shoot(key: string) {
-  const s = SCENES[key]();
+async function shoot(key: string) {
+  const s = await SCENES[key]();
   const dir = mkdtempSync(join(tmpdir(), "warhol-shot-"));
   for (const theme of ["light", "dark"] as const) {
     const html = join(dir, `${key}-${theme}.html`), png = join(dir, `${key}-${theme}.png`);
@@ -147,4 +162,4 @@ im.crop((x0, y0, x1, min(bottom + 30, 780))).save(sys.argv[2])`, png, crop]);
 }
 
 const want = process.argv[2];
-for (const key of want ? [want] : Object.keys(SCENES)) shoot(key);
+for (const key of want ? [want] : Object.keys(SCENES)) await shoot(key);

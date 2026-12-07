@@ -13,7 +13,7 @@ export const INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
 export type Interval = (typeof INTERVALS)[number];
 const MS: Record<Interval, number> = { "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 3.6e6, "4h": 1.44e7, "1d": 8.64e7 };
 
-async function phoenixCandles(symbol: string, interval: Interval, bars: number): Promise<Candle[]> {
+export async function phoenixCandles(symbol: string, interval: Interval, bars: number): Promise<Candle[]> {
   const r = await fetch(`https://perp-api.phoenix.trade/v1/candles/${encodeURIComponent(symbol)}?timeframe=${interval}&limit=${bars}&endTime=${Date.now()}`, { cache: "no-store" });
   if (!r.ok) throw new Error(`Phoenix candles ${r.status}`);
   const d = (await r.json()) as { time: number; open: number; high: number; low: number; close: number; volume: number }[];

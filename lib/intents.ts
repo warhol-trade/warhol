@@ -36,7 +36,7 @@ export const PRICE_GUARD_PCT = 1.5;
 /** Phoenix needs a little SOL for fees and one-time account rent. */
 export const MIN_SOL_FOR_TRADING = 0.02;
 
-export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert" | "bet" | "bet_sell" | "limit" | "dca" | "order_cancel" | "automate";
+export type IntentKind = "perp_open" | "perp_close" | "withdraw" | "swap" | "launch" | "lend" | "lend_withdraw" | "convert" | "bet" | "bet_sell" | "limit" | "dca" | "order_cancel" | "automate" | "combo";
 export type IntentStatus = "needs_confirmation" | "needs_funding" | "blocked" | "signed" | "filling" | "done" | "failed" | "rejected" | "expired";
 /** Swaps: block when Jupiter's route moves the price more than this. */
 export const MAX_PRICE_IMPACT_PCT = 3;
@@ -110,7 +110,7 @@ export async function setLaunchImage(userId: string, intentId: string, dataUrl: 
 }
 
 export async function listIntents(userId: string, limit = 25): Promise<IntentView[]> {
-  const rows = await sql()`select * from intents where user_id = ${userId} and coalesce(reason, '') not like 'Replaced by%' order by created_at desc limit ${limit}`;
+  const rows = await sql()`select * from intents where user_id = ${userId} and coalesce(reason, '') not like 'Replaced by%' and not (params ? 'comboId') order by created_at desc limit ${limit}`;
   return rows.map(view);
 }
 
@@ -230,6 +230,7 @@ function intentTitle(it: IntentView): string {
   if (it.kind === "dca") return `DCA into ${q.symbol}`;
   if (it.kind === "order_cancel") return `Cancel order`;
   if (it.kind === "automate") return `Automate: ${q.label}`;
+  if (it.kind === "combo") return String(q.label ?? "Two trades");
   return `Send ${q.asset ?? ""}`;
 }
 
@@ -520,6 +521,7 @@ export async function confirmIntent(
       await sql()`update intents set quote = quote || ${JSON.stringify({ orderId: r.id })}::jsonb where id = ${intentId}`;
       return setStatus(intentId, "done", { signature: r.signature });
     }
+    if (it.kind === "combo") return await runCombo(userId, it);
     if (it.kind === "automate") {
       const { startAutomation } = await import("./automations");
       const r = await startAutomation(userId, it);
@@ -894,6 +896,7 @@ export async function recheckIntent(userId: string, intentId: string) {
     : it.kind === "lend" || it.kind === "lend_withdraw" ? await prepareLend(userId, it.params as unknown as LendParams, agent)
     : it.kind === "perp_close" ? await preparePerpClose(userId, it.params as unknown as PerpCloseParams, agent)
     : it.kind === "bet" ? await prepareBet(userId, it.params as unknown as BetParams, agent)
+    : it.kind === "combo" ? await prepareCombo(userId, it.params as unknown as ComboParams, agent)
     : it.kind === "limit" ? await prepareLimitOrder(userId, it.params as unknown as LimitOrderParams, agent)
     : it.kind === "dca" ? await prepareDca(userId, it.params as unknown as DcaOrderParams, agent)
     : await prepareWithdraw(userId, it.params as unknown as WithdrawParams, agent);
@@ -1025,4 +1028,78 @@ export async function listOrders(userId: string) {
     const amt = (a: string | null) => (a && ti ? Number(a) / 10 ** ti.decimals : null);
     return { ...o, inSymbol: ti?.symbol ?? "?", outSymbol: toks[o.outputMint]?.symbol ?? "?", outIcon: toks[o.outputMint]?.icon ?? null, inAmount: amt(o.inputAtoms), remaining: amt(o.remainingAtoms) };
   });
+}
+
+
+/* ---- two trades on one card: a World bet and a Phoenix perp, one Confirm ---- */
+
+export type ComboParams = { bet: BetParams; perp: PerpOpenParams; label?: string };
+const LEG_CHECKS = new Set(["Agent active", "App", "Per action", "Today", "Balance", "Fees"]);
+
+/**
+ * Prices both legs with their own prepare functions (so every venue check is the same as for a single trade),
+ * then judges them together: both apps on, the sum within per-action and daily limits, money for both, fees for both.
+ */
+export async function prepareCombo(userId: string, p: ComboParams, agent: string | null) {
+  const acct = (await getAccount(userId))!;
+  const total = p.bet.usd + p.perp.marginUsd;
+  const [b, f] = await Promise.all([prepareBet(userId, p.bet, agent), preparePerpOpen(userId, p.perp, agent)]);
+  // the previews were only for their numbers and checks
+  await sql()`delete from intents where id = any(${[b.intent.id, f.intent.id]}) and user_id = ${userId}`;
+  const bq = (b.intent.quote ?? {}) as Record<string, unknown>, fq = (f.intent.quote ?? {}) as Record<string, unknown>;
+
+  const [base, bal, px] = await Promise.all([baseChecks(acct, total, "predict"), funds(acct.wallet), phoenixAccount(acct.wallet).catch(() => null)]);
+  if (!acct.limits.apps.phoenix) base.splice(1, 0, { name: "App", ok: false, detail: "Phoenix perps is off in your Warhol Apps" });
+  const legChecks = [
+    ...b.intent.checks.filter((c) => !LEG_CHECKS.has(c.name)).map((c) => ({ ...c, name: `World: ${c.name}` })),
+    ...f.intent.checks.filter((c) => !LEG_CHECKS.has(c.name)).map((c) => ({ ...c, name: `Phoenix: ${c.name}` })),
+  ];
+  const solPrice = await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0);
+  const gasNeedSol = Number(bq.gasNeedSol ?? GAS.feeSol * 2 + GAS.ataRentSol) + Number(fq.gasNeedSol ?? GAS.feeSol * 2);
+  const convertible = Math.max(0, bal.sol - SOL_FLOOR - gasNeedSol) * solPrice * 0.98;
+  const available = bal.usdc + (px?.withdrawableUsd ?? 0) + convertible;
+  const g = await gasCheck(acct, bal, gasNeedSol, Math.max(0, total - convertible));
+  const checks: Check[] = [
+    ...base, ...legChecks,
+    { name: "Balance", ok: available >= total, funding: true, detail: `${fmtUsd(available)} available (USDC${bal.cash ? ", CASH" : ""}${convertible > 0 ? ", SOL" : ""}${px?.withdrawableUsd ? ", Phoenix" : ""}), ${fmtUsd(total)} needed for both` },
+    g.check,
+  ];
+  const needUsd = Math.max(g.needUsd, Math.ceil((total - available + 0.5) * 100) / 100, 0);
+  const label = p.label ?? `${p.bet.side.toUpperCase()} on World + ${p.perp.side === "long" ? "long" : "short"} ${fq.market ?? p.perp.symbol} on Phoenix`;
+  const quote = {
+    venue: "World + Phoenix", label, totalUsd: total, asOf: new Date().toISOString(), source: `${bq.source}; Phoenix mark price`,
+    legs: [
+      { kind: "bet", venue: "World", title: bq.title, eventTitle: bq.eventTitle, side: bq.side, usd: p.bet.usd, price: bq.price, contracts: bq.contracts, payoutIfWinUsd: bq.payoutIfWinUsd, image: bq.image, closeTime: bq.closeTime },
+      { kind: "perp_open", venue: "Phoenix", market: fq.market, side: fq.side, leverage: fq.leverage, marginUsd: p.perp.marginUsd, notionalUsd: fq.notionalUsd, markPrice: fq.markPrice, estLiquidationPrice: fq.estLiquidationPrice, logo: fq.logo },
+    ],
+    gasNeedSol: 0, gasNote: g.check.detail,
+  };
+  return insert(acct, "combo", { ...p, label }, quote, total, checks, agent, () => fundingFor(acct, needUsd, g.needSol));
+}
+
+/** On Confirm: each leg is priced again and confirmed through the normal path (same price checks), World first. */
+async function runCombo(userId: string, it: IntentView): Promise<IntentView> {
+  const p = it.params as unknown as ComboParams;
+  await setStatus(it.id, "filling");
+  // the legs carry the spend while they run; the combo takes it back at the end, so nothing counts twice
+  await sql()`update intents set usd = 0 where id = ${it.id}`;
+  const out: { kind: string; id: string | null; status: string; signature: string | null; detail: string | null }[] = [];
+  for (const leg of ["bet", "perp"] as const) {
+    const r = leg === "bet" ? await prepareBet(userId, p.bet, it.agent) : await preparePerpOpen(userId, p.perp, it.agent);
+    await sql()`update intents set params = params || ${JSON.stringify({ comboId: it.id })}::jsonb where id = ${r.intent.id}`;
+    const done = r.intent.status === "needs_confirmation" ? await confirmIntent(userId, r.intent.id, { automation: it.id }) : r.intent;
+    out.push({ kind: leg === "bet" ? "bet" : "perp_open", id: done.id, status: done.status, signature: done.signature, detail: done.error ?? done.reason });
+    if (done.status !== "done") break;
+  }
+  const doneIds = out.filter((l) => l.status === "done").map((l) => l.id!);
+  const spent = out.length && doneIds.length ? (await sql()`select coalesce(sum(usd), 0) as s from intents where id = any(${doneIds})`)[0].s : 0;
+  await sql()`update intents set usd = 0 where id = any(${out.map((l) => l.id!)})`;
+  await sql()`update intents set usd = ${Number(spent)}, quote = quote || ${JSON.stringify({ results: out })}::jsonb where id = ${it.id}`;
+  const last = out[out.length - 1];
+  if (out.length === 2 && last.status === "done") return setStatus(it.id, "done", { signature: last.signature ?? undefined });
+  const first = out[0];
+  const msg = first.status !== "done"
+    ? `World leg ${first.status}${first.detail ? `: ${first.detail}` : ""}. Nothing was traded.`
+    : `The World bet went through, but the Phoenix leg ${last.status}${last.detail ? `: ${last.detail}` : ""}.`;
+  return setStatus(it.id, first.status === "done" ? "failed" : "blocked", first.status === "done" ? { error: msg, signature: first.signature ?? undefined } : { reason: msg });
 }
