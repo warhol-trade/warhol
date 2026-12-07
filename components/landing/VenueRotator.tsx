@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 /** The place the AI trades, cycling: logo + name slide in, one every ~2s. Only venues Warhol really trades on. */
 const VENUES: { name: string; logo: string; light?: string; tile?: boolean }[] = [
   { name: "Phoenix", logo: "/protocols/phoenix.png" },
+  { name: "World", logo: "/protocols/world.png" },
   { name: "Jupiter", logo: "/protocols/jupiter.png", tile: true },
   { name: "pump.fun", logo: "/protocols/clear/pump.png" },
   { name: "Kamino", logo: "/protocols/kamino.png", tile: true },
