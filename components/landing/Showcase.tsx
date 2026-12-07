@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 /** One wallet, every move: a list on the left, the real in-chat card on the right (Hermit-style). */
 const ITEMS = [
   { key: "perps", title: "Perps", line: "Long or short 100+ markets.", body: "SOL, BTC, memecoins, stocks and gold on Phoenix, with leverage, take-profit and stop-loss. Limits and a CoinGecko price check run before you see the card.", img: "perps", live: true },
-  { key: "pm", title: "Prediction markets", line: "Bet on what happens next.", body: "World markets, native to Solana: crypto up or down every 5 minutes, sports, politics. Buy YES or NO from $1, sell any time, and winnings pay out by themselves.", img: "pm", live: true },
+  { key: "pm", title: "Prediction markets", line: "Bet on what happens next.", body: "World markets, native to Solana: crypto up or down every 5 minutes, sports, politics. Buy YES or NO from $1, sell any time, and win here.", img: "pm", live: true },
   { key: "coins", title: "Trending coins", line: "What's pumping, right now.", body: "Trending, new and top pump.fun coins with market cap, age and how close each is to graduating. Buy one by its address, capped at $25 while it is new.", img: "coins", live: true },
   { key: "swap", title: "Swap", line: "Any Solana token, best route.", body: "Buy or sell anything through Jupiter, routed across Raydium, Orca, Meteora and Pump. No SOL needed: Warhol covers the network fee from your USDC.", img: "swap", live: true },
   { key: "build", title: "Launch", line: "A new coin, from a sentence.", body: "Name it, give it a ticker and an image, and it goes live on pump.fun. Pair it with SOL, USDC or a stock like NVDAx or TSLAx.", img: "build", live: true },
