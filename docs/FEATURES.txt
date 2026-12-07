@@ -33,6 +33,7 @@ ACT ON SOLANA (AI prepares, you confirm)
 - Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF, and unstake. Works from USDC too
 - Lend USDC or SOL on Kamino, and withdraw
 - Launch a coin on pump.fun: name, ticker, image, optional first buy. Pair it with SOL, USDC or a stock like NVDAx
+- Coin images: Claude finds one on the web or draws a logo (SVG), or the user taps Add image on the card; Warhol keeps its own 512x512 copy so the picture never breaks
 - Limit orders: buy when a coin drops to your price, take profit at a target, or set a stop loss. From $10, runs on its own for up to 90 days
 - DCA: buy a token every hour, day or week, from $10 a round. Approve once and it runs on its own
 - See open orders and cancel any time; unfilled money comes back

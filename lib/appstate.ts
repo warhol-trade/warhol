@@ -9,12 +9,13 @@ import { listIntents } from "./intents";
 import { listAgents } from "./oauth";
 import { holdings } from "./jupiter";
 import { sql } from "./db";
+import { listAutomations } from "./automations";
 
 /** Everything the dashboard shows, in one call. Each upstream degrades on its own. */
 export async function appState(userId: string) {
   const acct = await getAccount(userId);
   if (!acct) return null;
-  const [balances, phoenix, sol, spent, intents, agents, addresses, tokens, spendRows] = await Promise.all([
+  const [balances, phoenix, sol, spent, intents, agents, addresses, tokens, spendRows, automations] = await Promise.all([
     getBalances(acct.wallet).catch(() => null),
     phoenixAccount(acct.wallet).catch(() => null),
     prices(["solana"]).then((p) => p.prices.solana?.usd ?? null).catch(() => null),
@@ -25,6 +26,7 @@ export async function appState(userId: string) {
     holdings(acct.wallet).catch(() => null),
     sql()`select date_trunc('day', created_at) as d, coalesce(sum(usd), 0) as s from intents
       where user_id = ${userId} and kind <> 'convert' and status = 'done' and created_at > now() - interval '7 days' group by 1`,
+    listAutomations(userId).catch(() => []),
   ]);
   const tokenUsd = (tokens ?? []).reduce((a, t) => a + (t.valueUsd ?? 0), 0);
   const totalUsd = balances ? (tokens ? tokenUsd : balances.usdc) + (sol ? balances.sol * sol : 0) + (phoenix?.portfolioValueUsd ?? 0) : null;
@@ -46,7 +48,7 @@ export async function appState(userId: string) {
     wallet: acct.wallet, login: acct.label ?? acct.loginId, loginKind: acct.loginKind,
     me: { name: displayName(acct), avatar: avatarOf(acct.userId, acct.avatarUrl), via: acct.loginKind === "solana" ? "Solana wallet" : acct.label?.startsWith("@") ? "X" : acct.label?.includes("@") ? "Email" : "Warhol" },
     limits: acct.limits, balances, phoenix, solPriceUsd: sol, totalUsd,
-    spentToday: spent, intents, agents, addresses, tokens: tokens ?? [], series, spend7d, asOf: new Date().toISOString(),
+    spentToday: spent, intents, automations, agents, addresses, tokens: tokens ?? [], series, spend7d, asOf: new Date().toISOString(),
   };
 }
 export type AppState = NonNullable<Awaited<ReturnType<typeof appState>>>;

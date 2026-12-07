@@ -243,7 +243,7 @@ export async function runDue(limit = 8) {
 
 export async function listAutomations(userId: string) {
   const rows = await sql()`select * from automations where user_id = ${userId} and status in ('active', 'paused')
-    or (user_id = ${userId} and updated_at > now() - interval '3 days') order by created_at desc limit 30`;
+    or (user_id = ${userId} and updated_at > now() - interval '3 days') order by (status in ('active', 'paused')) desc, created_at desc limit 30`;
   return rows.map((r) => ({
     id: r.id as string, label: r.label as string, status: r.status as string,
     every: everyLabel(r.every_sec as number | null) || null, trigger: r.trigger as AutoTrigger | null, when: triggerLabel(r.trigger as AutoTrigger | null) || null,

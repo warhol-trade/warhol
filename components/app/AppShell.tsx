@@ -1033,12 +1033,68 @@ function Addresses({ s, refresh, toast }: { s: AppState; refresh: () => Promise<
 }
 
 /* -------------------------------------------------------------- Activity */
-function ActivityPage({ s }: P) {
+function Automations({ s, refresh, toast }: P) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(false);
+  // relative times only after mount, so the server and browser render the same text
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(Date.now()), []);
+  const all = s.automations ?? [];
+  const running = all.filter((a) => a.status === "active" || a.status === "paused");
+  const finished = all.filter((a) => a.status !== "active" && a.status !== "paused");
+  const list = showDone ? [...running, ...finished.slice(0, 10)] : running;
+  if (!all.length) return null;
+  const when = (a: AppState["automations"][number]) =>
+    [a.every ? `every ${a.every}` : a.times === 1 ? "once" : null, a.when ? `when ${a.when}` : null].filter(Boolean).join(", ");
+  const next = (iso: string | null) => {
+    if (!iso || now == null) return null;
+    const m = Math.round((new Date(iso).getTime() - now) / 60000);
+    return m <= 1 ? "checking now" : m < 90 ? `next check in ${m} min` : m < 36 * 60 ? `next in ${Math.round(m / 60)} h` : `next ${new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" })}`;
+  };
+  return (
+    <section style={{ marginBottom: 22 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", margin: "0 0 10px" }}>
+        <h3 className="ap-h3" style={{ fontSize: 15, fontWeight: 600 }}>Automations{running.length ? ` (${running.length} running)` : ""}</h3>
+        {finished.length > 0 && <button className="ap-link" style={{ fontSize: 13, color: "var(--ap-mute)", textDecoration: "underline", background: "none", border: 0, cursor: "pointer" }} onClick={() => setShowDone((v) => !v)}>{showDone ? "Hide finished" : `Show finished (${Math.min(finished.length, 10)})`}</button>}
+      </div>
+      {!list.length && <p style={{ fontSize: 13.5, color: "var(--ap-mute)", margin: "0 0 4px" }}>Nothing running right now.</p>}
+      {list.length > 0 && <div className="ap-table" role="table">
+        {list.map((a) => {
+          const live = a.status === "active" || a.status === "paused";
+          const last = a.lastResult?.status === "blocked" || a.lastResult?.status === "failed" ? a.lastResult.reason?.replace(/^Automation round skipped: /, "skipped: ") : null;
+          return (
+            <div key={a.id} className="ap-tr" role="row" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto" }}>
+              <span className="ap-td-a">
+                <span className="ap-t"><b className="ap-trunc">{a.label}</b><small className="ap-trunc">{[when(a), `${a.runs}/${a.times} rounds`, a.spentUsd ? `${usd(a.spentUsd)} used` : null, live ? next(a.nextRunAt) : null, last].filter(Boolean).join(" · ")}</small></span>
+              </span>
+              <span><StatusBadge status={a.status === "active" ? "auto_on" : a.status === "paused" ? "auto_paused" : a.status === "done" ? "done" : "rejected"} /></span>
+              <span className="r">{live ? (
+                <button className="ap-btn danger" disabled={busy === a.id} onClick={async () => {
+                  setBusy(a.id);
+                  const r = await fetch("/api/app/automations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: a.id }) });
+                  const j = await r.json().catch(() => ({}));
+                  setBusy(null);
+                  toast(r.ok ? `Stopped: ${a.label}` : j.error ?? "Could not stop it.", !r.ok);
+                  refresh();
+                }}>{busy === a.id ? "Stopping" : "Stop"}</button>
+              ) : null}</span>
+            </div>
+          );
+        })}
+      </div>}
+      <p style={{ marginTop: 8, fontSize: 12.5, color: "var(--ap-mute)" }}>Set up in the chat: “long SOL 2x with $10 every day”, “close my SOL long if it falls 5% from its high”. Each round runs inside your limits.</p>
+    </section>
+  );
+}
+
+function ActivityPage(props: P) {
+  const { s } = props;
   const [f, setF] = useState<"all" | "trades" | "money">("all");
   const items = s.intents.filter((i) => f === "all" || (f === "money" ? i.kind === "withdraw" : i.kind !== "withdraw"));
   return (
     <>
       <PageHead title="Activity" sub="Everything your AI prepared, including what your limits blocked." />
+      <Automations {...props} />
       <div className="ap-seg" style={{ marginBottom: 12 }}>
         {(["all", "trades", "money"] as const).map((k) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{k === "all" ? "All" : k === "trades" ? "Trades" : "Sends"}</button>)}
       </div>
@@ -1049,7 +1105,7 @@ function ActivityPage({ s }: P) {
 
 const STATUS: Record<string, [string, string]> = {
   needs_confirmation: ["Waiting", "wait"], needs_funding: ["Needs money", "wait"], blocked: ["Blocked", "down"], signed: ["Signing", "info"],
-  filling: ["Sending", "info"], done: ["Done", "up"], failed: ["Failed", "down"], rejected: ["Cancelled", "mute"], expired: ["Expired", "mute"],
+  filling: ["Sending", "info"], done: ["Done", "up"], auto_on: ["Running", "up"], auto_paused: ["Paused", "wait"], failed: ["Failed", "down"], rejected: ["Cancelled", "mute"], expired: ["Expired", "mute"],
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -1070,16 +1126,25 @@ function title(it: IntentView) {
     const amt = (v: unknown, sym: unknown) => (sym === "USDC" || sym === "USDT" ? Number(v).toFixed(2) : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 }));
     return `Converted ${amt(q.inAmount, q.from)} ${q.from} to ${amt(q.outAmount, q.to)} ${q.to}`;
   }
-  return `Send ${q.amount} ${q.asset}${q.to ? ` to ${(q.to as { label: string }).label}` : ""}`;
+  if (it.kind === "bet") return `Bet ${usd(Number(it.usd))} on ${String(q.side ?? "").toUpperCase()}${q.title ? `: ${q.title}` : ""}`;
+  if (it.kind === "bet_sell") return `Sell ${String(q.side ?? "").toUpperCase()} bet${q.title ? `: ${q.title}` : ""}`;
+  if (it.kind === "limit") return `${q.stop ? "Stop loss on" : q.side === "buy" ? "Buy" : "Sell"} ${q.symbol} at ${usd(Number(q.priceUsd))}`;
+  if (it.kind === "dca") return `DCA ${usd(Number(q.perRoundUsd))} into ${q.symbol} every ${q.every}`;
+  if (it.kind === "order_cancel") return `Cancel ${q.family === "dca" ? "DCA" : "order"} ${q.inSymbol ?? ""} to ${q.outSymbol ?? ""}`.trim();
+  if (it.kind === "automate") return `Automation: ${String(q.label ?? "")}`;
+  if (it.kind === "withdraw") return `Send ${q.amount} ${q.asset}${q.to ? ` to ${(q.to as { label: string }).label}` : ""}`;
+  return it.kind;
 }
 
 const KIND_LOGO: Record<string, string> = {
   perp_open: "/protocols/phoenix.png", perp_close: "/protocols/phoenix.png", swap: "/protocols/jupiter.png", stake: "/protocols/jito.png",
   lend: "/protocols/kamino.png", launch: "/protocols/pump.png", convert: "/protocols/jupiter.png",
+  bet: "/protocols/jupiter.png", bet_sell: "/protocols/jupiter.png", limit: "/protocols/jupiter.png", dca: "/protocols/jupiter.png", order_cancel: "/protocols/jupiter.png",
 };
 function KindMark({ it }: { it: IntentView }) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
-  const k = it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake") ? "stake" : it.kind === "lend_withdraw" ? "lend" : it.kind;
+  const venue: Record<string, string> = { Kamino: "lend", "pump.fun": "launch", "Jupiter Prediction": "bet", Phoenix: "perp_open" };
+  const k = it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake") ? "stake" : it.kind === "lend_withdraw" ? "lend" : it.kind === "automate" ? venue[String(q.venue)] ?? "perp_open" : it.kind;
   const logo = KIND_LOGO[k];
   return (
     <span className="ap-km">
