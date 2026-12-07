@@ -165,7 +165,10 @@ function render(){clearInterval(timer);const s=state;const root=document.getElem
  if(it&&it.status==="needs_funding"){let n=0;timer=setInterval(()=>{if(++n>40){clearInterval(timer);return}act("recheck",null,true)},15000)}
 }
 const pnl=n=>{if(n==null)return "n/a";const a=Math.abs(n);if(a<0.00005)return "$0.00";return (n>=0?"+$":"-$")+(a>=1?a.toFixed(2):a>=0.01?a.toFixed(3):a.toFixed(4))};
+function betsBlock(s){const bs=s.bets||[];if(!bs.length)return "";
+ return '<div class="bd tight"><div class="lab sec">Predictions on World</div><div class="lst">'+bs.map(b=>'<div class="li"><span class="nm"><b>'+esc(String(b.side).toUpperCase())+" · "+esc(b.title||b.marketId)+'</b><small>'+num(b.contracts,2)+' contracts'+(b.eventTitle?", "+esc(b.eventTitle):"")+'</small></span><span class="vr"><b>'+(b.valueUsd!=null?usd(b.valueUsd):"")+'</b><small class="'+((b.pnlUsd||0)>=0?"ok":"bad")+'">'+(b.pnlUsd!=null?pnl(b.pnlUsd):"")+'</small></span></div>').join("")+'</div></div>'}
 function positions(s){const list=s.positions||[];
+ if(!list.length&&(s.bets||[]).length)return '<div class="card">'+head("Positions",'<span class="r">World</span>')+betsBlock(s)+'</div>';
  if(!list.length)return '<div class="card">'+head("Positions",'<span class="r">Phoenix</span>')+'<div class="bd"><div class="lab">'+(s.focus?"No open "+esc(s.focus)+" position":"No open positions")+'</div><div class="note">Ask to open one, for example "long SOL with $10 at 3x".</div></div></div>';
  return '<div class="card">'+head(list.length===1?"Position":"Positions",'<span class="r">Phoenix</span>')+list.map(p=>{
   const up=(p.unrealizedPnlUsd||0)>=0;const away=p.liquidationPrice&&p.markPrice?Math.abs((p.markPrice-p.liquidationPrice)/p.markPrice)*100:null;
@@ -179,7 +182,7 @@ function positions(s){const list=s.positions||[];
    p.marginUsd!=null?["Margin",usd(p.marginUsd)]:null,
    p.fundingOwedUsd?["Funding owed",pnl(p.fundingOwedUsd)]:null,
    p.hasTpSl?["Take-profit / stop-loss","Set"]:null],true)+
-  '<div class="btns"><button class="ghost" data-href="'+PUBLIC_URL+'/app/wallet">Open Warhol</button><button class="key" data-act="close" data-sym="'+esc(p.symbol)+'">Close position</button></div></div>'}).join("")+
+  '<div class="btns"><button class="ghost" data-href="'+PUBLIC_URL+'/app/wallet">Open Warhol</button><button class="key" data-act="close" data-sym="'+esc(p.symbol)+'">Close position</button></div></div>'}).join("")+betsBlock(s)+
   '<div class="src">'+esc(s.source||"Phoenix")+', '+new Date(s.asOf||Date.now()).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+'</div></div>'}
 const cmp=n=>{if(n==null||isNaN(n))return "n/a";n=Number(n);const a=Math.abs(n);return "$"+(a>=1e12?(a/1e12).toFixed(2)+"T":a>=1e9?(a/1e9).toFixed(2)+"B":a>=1e6?(a/1e6).toFixed(1)+"M":a>=1e3?(a/1e3).toFixed(1)+"K":a.toFixed(2))};
 const chg=n=>n==null||isNaN(n)?'<span class="mute">n/a</span>':'<span class="'+(n>=0?"ok":"bad")+'">'+(n>=0?"+":"")+Number(n).toFixed(2)+'%</span>';
@@ -206,7 +209,7 @@ function memes(s){const c=(s.coins||[]).slice(0,10),t=s.list==="new"?"Just launc
  const age=m=>m==null?"":m<60?m+"m old":m<1440?Math.round(m/60)+"h old":Math.round(m/1440)+"d old";
  return '<div class="card">'+head(t,'<span class="r">pump.fun</span>')+'<div class="bd tight"><div class="lst">'+c.map((x,i)=>'<div class="li"><span class="rk">'+(i+1)+'</span>'+ico(x.image,x.symbol)+'<span class="nm"><b>$'+esc(x.symbol)+'</b><small>'+esc(x.venue==="PumpSwap"?"Graduated":(x.graduationPct!=null?Math.round(x.graduationPct)+"% to graduation":"On the curve"))+(x.pairedWith&&x.pairedWith!=="SOL"?", paired with "+esc(x.pairedWith):"")+(x.ageMinutes!=null?", "+age(x.ageMinutes):"")+'</small></span><span class="vr"><b>'+(x.marketCapUsd!=null?cmp(x.marketCapUsd):px(x.priceUsd))+'</b><small>'+chg(x.change1hPct!=null?x.change1hPct:x.change24hPct)+'</small></span></div>').join("")+'</div></div>'+srcLine(s)+'</div>'}
 function predict(s){const ev=(s.events||[]).slice(0,5);
- return '<div class="card">'+head("Prediction markets",'<span class="r">Jupiter</span>')+'<div class="bd tight">'+ev.map(e=>'<div class="lab sec">'+esc(e.title)+'</div><div class="lst">'+(e.markets||[]).slice(0,4).map(m=>'<div class="li"><span class="nm"><b>'+esc(m.title||"Yes or no")+'</b><small>'+(m.volumeUsd!=null?cmp(m.volumeUsd)+" volume":"")+'</small></span><span class="vr"><b>'+(m.yesPrice!=null?Math.round(m.yesPrice*100)+"%":"")+'</b><small>YES '+(m.yesPrice!=null?num(m.yesPrice*100,1)+"¢":"")+'</small></span></div>').join("")+'</div>').join("")+'</div>'+srcLine(s)+'</div>'}
+ return '<div class="card">'+head("Prediction markets",'<span class="r">World</span>')+'<div class="bd tight">'+ev.map(e=>'<div class="lab sec">'+esc(e.title)+'</div><div class="lst">'+(e.markets||[]).slice(0,4).map(m=>'<div class="li"><span class="nm"><b>'+esc(m.title||"Yes or no")+'</b><small>'+(m.volumeUsd!=null?cmp(m.volumeUsd)+" volume":"")+'</small></span><span class="vr"><b>'+(m.yesPrice!=null?Math.round(m.yesPrice*100)+"%":"")+'</b><small>YES '+(m.yesPrice!=null?num(m.yesPrice*100,1)+"¢":"")+'</small></span></div>').join("")+'</div>').join("")+'</div>'+srcLine(s)+'</div>'}
 function pricesView(s){const e=Object.entries(s.prices||{});
  return '<div class="card">'+head("Prices",'<span class="r">CoinGecko</span>')+'<div class="bd tight"><div class="lst">'+e.map(([k,v])=>'<div class="li">'+ico(loc(k),k)+'<span class="nm"><b>'+esc(String(k).toUpperCase())+'</b><small>'+esc(v.coingeckoId||"")+'</small></span><span class="vr"><b>'+px(v.usd)+'</b><small>'+chg(v.change24hPct)+'</small></span></div>').join("")+'</div></div>'+srcLine(s)+'</div>'}
 function markets(s){const m=(s.markets||[]).slice(0,10);
@@ -238,7 +241,7 @@ function spec(it,q){const k=it.kind;
  const lim=it.usd?['Limit',usd(it.usd)+' of '+usd(limitOf(it))]:null;
  const conv=q.autoConvert?['First',esc(q.autoConvert)]:null;
  const gasr=q.gasNote&&/turns/i.test(q.gasNote)?['Network fee','paid from your USDC']:['Network fee','about $0.001'];
- if(k==="automate"){const ph=PROTO(q.venue==="Kamino"?"kamino":q.venue==="pump.fun"?"pump":q.venue==="Jupiter Prediction"?"jupiter":"phoenix");const a=q.action||{};const w=q.when;
+ if(k==="automate"){const ph=PROTO(q.venue==="Kamino"?"kamino":q.venue==="pump.fun"?"pump":q.venue==="World"?"world":"phoenix");const a=q.action||{};const w=q.when;
   const at=q.startAt?new Date(q.startAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
   const sched=(q.every?"Every "+esc(q.every):"Once")+(at?", from "+esc(at):"")+(q.whenLabel?", when "+esc(q.whenLabel):"");
   const S=x=>esc(String(x||"").toUpperCase());
@@ -276,14 +279,14 @@ function spec(it,q){const k=it.kind;
   return {top:pair(tokIcon(q.inSymbol,null),q.inSymbol,tokIcon(q.outSymbol,null),q.outSymbol),t1:"Cancel "+(q.family==="dca"?"DCA":"order"),t2:[jp,esc(q.inSymbol)+" to "+esc(q.outSymbol)],
    amt:"",amt2:"",app:[jp,"Jupiter"],
    rows:[q.priceUsd!=null&&["Trigger",esc(q.condition||"")+" "+usd(q.priceUsd)],q.rounds!=null&&["Rounds done",(q.roundsFilled||0)+" of "+q.rounds],["Unfilled money","back to your wallet"],gasr]}}
- if(k==="bet"||k==="bet_sell"){const jp=PROTO("jupiter");const yes=q.side==="yes";const side=yes?"Yes":"No";
+ if(k==="bet"||k==="bet_sell"){const jp=PROTO("world");const yes=q.side==="yes";const side=yes?"Yes":"No";
   const top='<div class="av">'+(q.image?coin(q.image,side):'<span class="coin '+(yes?"yes":"no")+'">'+(yes?"YES":"NO")+'</span>')+'<img class="app" src="'+jp+'" alt=""></div>';
-  const venue=q.provider==="kalshi"?"Kalshi":q.provider==="polymarket"?"Polymarket":"Jupiter";
+  const venue="World";
   // the event is the question ("When will Bitcoin hit $150k?"); the market is the option ("by December 31, 2027")
   const qn=esc(q.eventTitle||q.title||"this market"),opt=q.eventTitle&&q.title?esc(q.title):"";
-  if(k==="bet")return {top,t1:qn,t2:[null,side+(opt?", "+opt:"")],amt:usd(it.usd),amt2:q.payoutIfWinUsd!=null?"pays "+usd(q.payoutIfWinUsd):"",app:[jp,"Jupiter Prediction"],
+  if(k==="bet")return {top,t1:qn,t2:[null,side+(opt?", "+opt:"")],amt:usd(it.usd),amt2:q.payoutIfWinUsd!=null?"pays "+usd(q.payoutIfWinUsd):"",app:[jp,"World"],
    rows:[["Price",q.price!=null?num(q.price*100,1)+"¢, "+num(q.impliedPct,0)+"% chance":"n/a"],["Contracts, about",num(q.contracts,2)],["Market",venue],q.closeTime&&["Closes",new Date(q.closeTime).toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"})],conv,gasr,lim]};
-  return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in USDC",app:[jp,"Jupiter Prediction"],
+  return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in USDC",app:[jp,"World"],
    rows:[["Contracts",num(q.contracts,2)],q.sellPrice!=null&&["Sell price",num(q.sellPrice*100,1)+"¢"],q.pnlUsd!=null&&["PnL, about",pnl(q.pnlUsd),q.pnlUsd>=0?"ok":"bad"],gasr]}}
  if(k==="withdraw"){const to=q.to||{};const fresh=!to.saved;
   return {top:av(tokIcon(q.asset,q.icon),q.asset,null),t1:"Send "+esc(q.asset),t2:[null,"to "+esc(to.saved?to.label:to.address?short(to.address):"a saved address")],amt:num(q.amount)+" "+esc(q.asset),amt2:q.usd?usd(q.usd):"",app:null,

@@ -1,4 +1,5 @@
-import { predictionEvents, betPositions, MIN_BET_USD } from "./predict";
+import { worldEvents, worldPositions, UPDOWN_COIN_LIST } from "./world";
+import { MIN_WORLD_BET_USD } from "./intents";
 import { memeCoins, type MemeList } from "./memes";
 import "server-only";
 import { z } from "zod";
@@ -29,7 +30,7 @@ Act on Solana: buy or sell any Solana token through Jupiter (routes across Raydi
 stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), lend on Kamino for yield, and trade perpetual futures on Phoenix
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
 pump.fun: see trending, new and top coins and buy one by its address; launch a new coin, paired with SOL, USDC or a tokenized stock like NVDAx.
-Prediction markets: Polymarket and Kalshi events through Jupiter; bet YES or NO from $5 and sell before the market resolves.
+Prediction markets on World (world.xyz, Solana-native): crypto up/down every 5 minutes, sports, politics, economics, culture; bet YES or NO from $1 and sell any time before the market resolves. Winning contracts pay out by themselves in CASH (World's dollar, 1:1); later bets spend CASH first, and prepare_swap turns CASH into USDC. For quick crypto bets call prediction_markets with coin and minutes.
 Automations: perp DCA (long SOL 5x with $10 every day), entries at a price or after a % move, stop losses, take profits and trailing stops on Phoenix positions (by price or PnL %), launches at a set time, recurring prediction bets; approved once on a card, then each round runs inside the limits (prepare_automation, automations, stop_automation).
 Orders that run on their own: limit and stop orders (buy at a lower price, take profit, stop loss) and DCA (buy a token every hour, day or week), from $10; list and cancel them any time.
 Money in: Solana USDC/SOL directly, or from Base, Ethereum, Arbitrum, Optimism, Polygon or BNB Chain through a Relay deposit address.
@@ -162,9 +163,9 @@ export function registerWarhol(server: Server) {
         return `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}: size ${p.size} ${p.symbol} (${f(p.notionalUsd)}), entry ${f(p.entryPrice, 4)}, mark ${f(p.markPrice, 4)}, unrealized PnL ${f(p.unrealizedPnlUsd)}${p.pnlPct != null ? ` (${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct.toFixed(2)}% of ${f(p.marginUsd)} margin)` : ""}, liquidation ${f(p.liquidationPrice, 4)}${away != null ? ` (${away.toFixed(1)}% from mark)` : ""}, funding owed ${f(p.fundingOwedUsd)}${p.hasTpSl ? ", take-profit/stop-loss set" : ""}.`;
       });
       const head = list.length ? lines.join(" ") : want ? `No open ${want} position on Phoenix.` : "No open Phoenix positions.";
-      const bets = want ? [] : await betPositions(acct.wallet).catch(() => []);
-      const betLine = bets.length ? " Prediction positions: " + bets.map((b) => `${b.side.toUpperCase()} on "${b.title ?? b.marketId}" [${b.marketId}], ${b.contracts.toFixed(2)} contracts${b.valueUsd != null ? `, worth about $${b.valueUsd.toFixed(2)}` : ""}${b.pnlUsd != null ? `, PnL ${b.pnlUsd >= 0 ? "+" : "-"}$${Math.abs(b.pnlUsd).toFixed(2)}` : ""}${b.claimable ? ", claimable" : ""}`).join("; ") + "." : "";
-      return text(`${head}${betLine} Source: ${px.source}${bets.length ? ", Jupiter Prediction" : ""}, ${px.asOf}.`, { view: "positions", positions: list, bets, focus: want ?? null, asOf: px.asOf, source: px.source });
+      const bets = want ? [] : await worldPositions(acct.wallet).catch(() => []);
+      const betLine = bets.length ? " Prediction positions: " + bets.map((b) => `${b.side.toUpperCase()} on "${b.title ?? b.marketId}" [${b.marketId}], ${b.contracts.toFixed(2)} contracts${b.valueUsd != null ? `, worth about $${b.valueUsd.toFixed(2)}` : ""}${b.pnlUsd != null ? `, PnL ${b.pnlUsd >= 0 ? "+" : "-"}$${Math.abs(b.pnlUsd).toFixed(2)}` : ""}${b.claimable ? ", market decided: a win pays out in CASH by itself" : ""}`).join("; ") + "." : "";
+      return text(`${head}${betLine} Source: ${px.source}${bets.length ? ", World" : ""}, ${px.asOf}.`, { view: "positions", positions: list, bets, focus: want ?? null, asOf: px.asOf, source: px.source });
     } catch (e) { return fail(e); }
   });
 
@@ -360,18 +361,21 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("prediction_markets", {
     title: "Prediction markets",
-    description: "Prediction markets (Polymarket and Kalshi events, traded on Solana through Jupiter): search by topic (\"bitcoin 150k\", \"fed rates\", \"lakers\", \"election\") or list what is trending, optionally in a category (crypto, sports, politics, economics, tech, culture, esports). Each market shows its YES and NO price in dollars, which is the implied probability, its volume and close time. To bet, call prepare_bet with a marketId from here.",
+    description: "Prediction markets on World (world.xyz), Solana-native and settled in seconds: search by topic (\"bitcoin 5 minutes\", \"bitcoin 200k\", \"fed rates\", \"la liga\", \"election\") or list the busiest right now, optionally in a category (crypto, sports, politics, economics, finance, culture). For \"is Bitcoin up in the next 5 minutes\"-style markets (rolling up-or-down for BTC, ETH, SOL, XRP, HYPE every 5, 15 and 60 minutes) pass coin and/or minutes instead of a query: YES pays if the price closes at or above where the window opened (Chainlink). Each market shows its YES and NO price in dollars, which is the implied probability, its volume and close time. To bet, call prepare_bet with a marketId (starts with WX) from here.",
     inputSchema: z.object({
       query: z.string().optional(),
-      category: z.enum(["crypto", "sports", "politics", "economics", "tech", "culture", "esports", "finance"]).optional(),
+      category: z.enum(["crypto", "sports", "politics", "economics", "finance", "culture"]).optional(),
+      coin: z.enum(UPDOWN_COIN_LIST).optional().describe("Up-or-down markets for this coin"),
+      minutes: z.union([z.literal(5), z.literal(15), z.literal(60)]).optional().describe("Up-or-down window length"),
       limit: z.number().int().min(1).max(10).optional(),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: uiMeta,
-  }, async ({ query, category, limit }: { query?: string; category?: string; limit?: number }) => {
+  }, async ({ query, category, coin, minutes, limit }: { query?: string; category?: string; coin?: string; minutes?: number; limit?: number }) => {
     try {
-      const r = await predictionEvents({ query, category, limit: limit ?? 5 });
-      const lines = r.events.map((e) => `${e.title}: ` + e.markets.map((m) => `${m.title || "Yes/No"} [${m.marketId}] YES ${m.yesPrice != null ? (m.yesPrice * 100).toFixed(1) + "¢" : "n/a"} / NO ${m.noPrice != null ? (m.noPrice * 100).toFixed(1) + "¢" : "n/a"}`).join("; "));
+      const upDown = coin || minutes ? { coins: coin ? [coin] : undefined, minutes: minutes ? [minutes] : undefined } : undefined;
+      const r = await worldEvents({ query, category, limit: limit ?? 5, upDown });
+      const lines = r.events.map((e) => `${e.title}: ` + e.markets.map((m) => `${m.title || "Yes/No"} [${m.marketId}] YES ${m.yesPrice != null ? (m.yesPrice * 100).toFixed(1) + "¢" : "n/a"} / NO ${m.noPrice != null ? (m.noPrice * 100).toFixed(1) + "¢" : "n/a"}${m.closeTime ? `, closes ${m.closeTime}` : ""}${m.volumeUsd ? `, $${Math.round(m.volumeUsd).toLocaleString("en-US")} volume` : ""}`).join("; "));
       const out = { view: "predict", ...r };
       return text(`${lines.join("\n") || "No open markets match."}\nSource: ${r.source}, ${r.asOf}.`, out);
     } catch (e) { return fail(e); }
@@ -379,7 +383,7 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("prepare_bet", {
     title: "Prepare a prediction market bet",
-    description: `Prepare buying YES or NO on one prediction market with USDC (minimum $${MIN_BET_USD}). Get the marketId from prediction_markets. A winning contract pays $1; the card shows the price, implied chance and payout. Checks limits; the user presses Confirm.`,
+    description: `Prepare buying YES or NO on one World prediction market with USDC (minimum $${MIN_WORLD_BET_USD}). Get the marketId (starts with WX) from prediction_markets. A winning contract pays $1 and pays out by itself when the market resolves; the card shows the price, contracts, implied chance and payout. Checks limits; the user presses Confirm.`,
     inputSchema: z.object({ market_id: z.string(), side: z.enum(["yes", "no"]), usd: z.number().positive() }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
@@ -573,14 +577,14 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
 
   server.registerTool("prepare_sell_bet", {
     title: "Prepare selling a prediction position",
-    description: "Prepare selling all contracts of one open prediction-market position before it resolves (by market_id, or position from positions). Shows a confirm card; the user presses Confirm.",
-    inputSchema: z.object({ market_id: z.string().optional(), position: z.string().optional() }),
+    description: "Prepare selling all contracts of one open World prediction position back to USDC before it resolves (by market_id from positions; add side when both YES and NO are held). Shows a confirm card; the user presses Confirm.",
+    inputSchema: z.object({ market_id: z.string().optional(), position: z.string().optional(), side: z.enum(["yes", "no"]).optional() }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
-  }, async ({ market_id, position }: { market_id?: string; position?: string }, ctx: Ctx) => {
+  }, async ({ market_id, position, side }: { market_id?: string; position?: string; side?: "yes" | "no" }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareBetSell(userId, { marketId: market_id, positionPubkey: position }, agent);
+      const { intent, confirmToken } = await prepareBetSell(userId, { marketId: market_id, positionPubkey: position, side }, agent);
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });

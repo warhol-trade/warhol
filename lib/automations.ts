@@ -153,7 +153,7 @@ export async function prepareAutomation(userId: string, p: AutoParams, agent: st
     times: p.times, when: p.when, whenLabel: triggerLabel(p.when), triggerNow: trigger.now, triggerSource: trigger.source,
     startAt: startAt ? startAt.toISOString() : null,
     usdPerRound: usd, totalUsd: usd * p.times, startNow: p.startNow && !p.when && !startAt,
-    logo: pq.logo ?? pq.outIcon ?? null, market: pq.market ?? null, venue: p.action.kind === "lend" ? "Kamino" : p.action.kind === "launch" ? "pump.fun" : p.action.kind === "bet" ? "Jupiter Prediction" : "Phoenix",
+    logo: pq.logo ?? pq.outIcon ?? null, market: pq.market ?? null, venue: p.action.kind === "lend" ? "Kamino" : p.action.kind === "launch" ? "pump.fun" : p.action.kind === "bet" ? "World" : "Phoenix",
     roundPreview: { kind: pre.intent.kind, quote: pq }, asOf: new Date().toISOString(), gasNeedSol: 0,
   };
   return insertIntent(acct, "automate", p, quote, 0, checks, agent);

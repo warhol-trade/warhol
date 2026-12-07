@@ -43,8 +43,8 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/trail-dark.webp"><img src="docs/img/chat/trail-light.webp" alt="Trailing stop card"></picture></td>
 </tr>
 <tr>
-<td valign="top"><b>Prediction markets</b><br><sub>"Bet $5 that Bitcoin hits $150k by the end of 2027"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/pm-dark.webp"><img src="docs/img/chat/pm-light.webp" alt="Polymarket bet card"></picture></td>
+<td valign="top"><b>Prediction markets on World</b><br><sub>"Bet $1 that Bitcoin is up in the next 5 minutes"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/pm-dark.webp"><img src="docs/img/chat/pm-light.webp" alt="Prediction bet card"></picture></td>
 <td valign="top"><b>Launch a coin, with a logo Claude draws</b><br><sub>"Launch a coin called Warhol, ticker WARHOL, and draw it a logo"</sub><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/logo-dark.webp"><img src="docs/img/chat/logo-light.webp" alt="pump.fun launch card with a custom image"></picture></td>
 </tr>
@@ -93,7 +93,7 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 | "Chart SOL on the 1h with the 20 EMA and RSI" | `chart` (SMA, EMA, Bollinger, VWAP, RSI, MACD) | Phoenix candles, CoinGecko for other coins |
 | pump.fun trending, new and top coins | `pump_coins` | CoinGecko on-chain (GeckoTerminal) |
 | Perp markets, funding, open interest | `perp_markets` | Phoenix |
-| Prediction markets and odds | `prediction_markets` | Polymarket and Kalshi via Jupiter |
+| Prediction markets and odds | `prediction_markets` | World (world.xyz): crypto up/down every 5, 15, 60 min, sports, politics, economics |
 | Lending rates | `lending_rates` | Kamino |
 | Wallet, positions, orders, automations | `wallet`, `positions`, `orders`, `automations`, `intent_status`, `get_limits` | Solana, Phoenix, Jupiter |
 
@@ -105,7 +105,7 @@ Sign in once and a Solana wallet is made for you. Send it USDC or SOL, or ETH/US
 | "Buy $5 of BONK" | `prepare_swap` | Jupiter (Raydium, Orca, Meteora, Pump, ...) |
 | "Stake 1 SOL as JitoSOL" | `prepare_stake`, `prepare_unstake` | JitoSOL, JupSOL, mSOL, bSOL, INF |
 | "Lend 50 USDC" | `prepare_lend` | Kamino main market |
-| "Bet $5 on YES" / "sell my bet" | `prepare_bet`, `prepare_sell_bet` | Polymarket and Kalshi via Jupiter Prediction |
+| "Bet $1 on YES" / "sell my bet" | `prepare_bet`, `prepare_sell_bet` | World: USDC in, YES/NO contract out in one transaction, landed by World Lander |
 | "Buy SOL if it drops to $55" / "stop loss at $50" | `prepare_limit_order` | Jupiter limit and stop orders |
 | "DCA $10 a day into JUP" | `prepare_dca` | Jupiter DCA |
 | "Cancel that order" | `prepare_cancel_order` | Jupiter |
@@ -153,7 +153,7 @@ Claude / ChatGPT ──MCP (Streamable HTTP + OAuth 2.1)──▶ /mcp
                                                           │
                      per-user Solana wallet (AES-256-GCM keystore)
                                                           │ signed tx
-   Phoenix · Jupiter · Jupiter Prediction · Kamino · pump.fun · Relay (in)
+   Phoenix · Jupiter · World · Kamino · pump.fun · Relay (in)
 
    scheduler (every 5 min) ──▶ automations: each round = a normal intent, confirmed by the standing approval
 ```
@@ -172,7 +172,7 @@ Claude / ChatGPT ──MCP (Streamable HTTP + OAuth 2.1)──▶ /mcp
 
 ## How Solana is used
 
-Every user gets a Solana wallet at sign-in. Trades, stakes, loans, bets, sends and launches are real mainnet transactions signed by that wallet after the user confirms: Jupiter swaps, limit orders and DCA, Phoenix isolated perps, Kamino deposits, Jupiter Prediction bets, pump.fun `create_v2`, SPL and Token-2022 transfers. Money from other chains arrives through Relay deposit addresses.
+Every user gets a Solana wallet at sign-in. Trades, stakes, loans, bets, sends and launches are real mainnet transactions signed by that wallet after the user confirms: Jupiter swaps, limit orders and DCA, Phoenix isolated perps, Kamino deposits, World prediction bets (Token-2022 outcome tokens, partially signed by the wallet and landed through World Lander), pump.fun `create_v2`, SPL and Token-2022 transfers. Money from other chains arrives through Relay deposit addresses.
 
 ## Run it
 
@@ -194,7 +194,8 @@ Then add `http://localhost:4410/mcp` as a connector (Claude Code: `claude mcp ad
 | `SOLANA_RPC_URL` | Solana mainnet RPC |
 | `COINGECKO_API_KEY`, `COINGECKO_PLAN` | Optional; keyless works at a lower rate limit |
 | `PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Google, X and email sign-in |
-| `JUP_API_KEY` | Jupiter APIs (swaps, orders, prediction markets) |
+| `JUP_API_KEY` | Jupiter APIs (swaps, limit orders, DCA) |
+| `WORLD_API_KEY` | World prediction markets (metadata, order and Lander APIs) |
 | `GAS_SPONSOR_KEY` | Optional: a funded Solana key that covers network fees and rent for users |
 | `INTERNAL_PROXY_KEY`, `CRON_SECRET` | Let the scheduler call `/api/internal/automations` |
 | `PERP_DATA_URL` | Optional extra candle source for charts |

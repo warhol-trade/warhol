@@ -20,7 +20,7 @@ RESEARCH (read only, every number has source and time)
 - Charts with SMA, EMA, Bollinger, VWAP, RSI, MACD, drawn in the chat
 - Trending, new and top pump.fun coins: market cap, age, % to graduation
 - Phoenix perp markets: price, funding, open interest
-- Prediction markets: search events, odds, volume
+- Prediction markets on World: search events, odds, volume; crypto up/down every 5, 15 and 60 minutes
 - Kamino lending rates
 - Open limit orders and DCAs
 - Wallet and positions: balances, perps, bets, PnL
@@ -29,7 +29,8 @@ ACT ON SOLANA (AI prepares, you confirm)
 - Perps on Phoenix: 115+ markets (SOL, BTC, ETH, memecoins, stocks, gold), leverage, take profit, stop loss, close
 - Swap any Solana token through Jupiter (Raydium, Orca, Meteora, Pump and more), tokenized stocks too
 - Buy a brand-new pump.fun coin by its address, capped at $25
-- Prediction markets: bet YES or NO on Polymarket and Kalshi markets through Jupiter, from $5, sell before it resolves
+- Prediction markets on World (world.xyz): bet YES or NO with USDC from $1, sell any time before it resolves, winnings pay out by themselves.
+  One transaction: USDC in, outcome token out; the wallet signs, World Lander lands it. Short of USDC? Warhol turns SOL into it
 - Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF, and unstake. Works from USDC too
 - Lend USDC or SOL on Kamino, and withdraw
 - Launch a coin on pump.fun: name, ticker, image, optional first buy. Pair it with SOL, USDC or a stock like NVDAx
@@ -55,11 +56,10 @@ DASHBOARD (warhol.trade/app)
 - Wallet, Activity (every move your AI made), Agents, Approvals, Apps (turn venues on/off), Limits
 
 COMING NEXT
-- World prediction markets
 - More launchpads (Bags, Meteora)
 
 BUILT ON
-Solana, Phoenix, Jupiter, Jupiter Prediction, pump.fun, Kamino, Jito, Marinade, Sanctum, BlazeStake, Raydium, Orca, Meteora, Relay, CoinGecko, Privy
+Solana, Phoenix, Jupiter, World, pump.fun, Kamino, Jito, Marinade, Sanctum, BlazeStake, Raydium, Orca, Meteora, Relay, CoinGecko, Privy
 
 Automations (approve once, Warhol runs each round inside your limits; checked every 5 minutes)
 - Phoenix perp DCA: long or short a market with $X every 15m/30m/hour/4h/12h/day/week, N rounds

@@ -897,7 +897,7 @@ const APPS = [
   { key: "staking", name: "Staking", what: "Stake SOL as JitoSOL, JupSOL, mSOL, bSOL or INF", logo: "/protocols/jito.png" },
   { key: "pump", name: "pump.fun", what: "Launch new coins", logo: "/protocols/pump.png" },
   { key: "kamino", name: "Kamino", what: "Lend USDC, SOL and more for yield", logo: "/protocols/kamino.png" },
-  { key: "predict", name: "Prediction markets", what: "Bet YES or NO on Polymarket and Kalshi markets through Jupiter", logo: "/protocols/jupiter.png" },
+  { key: "predict", name: "Prediction markets", what: "Bet YES or NO on World markets: crypto, sports, politics", logo: "/protocols/world.png" },
 ] as const;
 
 function Apps({ s, refresh, toast }: P) {
@@ -1143,7 +1143,7 @@ const KIND_LOGO: Record<string, string> = {
 };
 function KindMark({ it }: { it: IntentView }) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
-  const venue: Record<string, string> = { Kamino: "lend", "pump.fun": "launch", "Jupiter Prediction": "bet", Phoenix: "perp_open" };
+  const venue: Record<string, string> = { Kamino: "lend", "pump.fun": "launch", World: "bet", Phoenix: "perp_open" };
   const k = it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake") ? "stake" : it.kind === "lend_withdraw" ? "lend" : it.kind === "automate" ? venue[String(q.venue)] ?? "perp_open" : it.kind;
   const logo = KIND_LOGO[k];
   return (

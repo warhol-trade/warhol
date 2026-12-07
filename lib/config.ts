@@ -28,7 +28,7 @@ export const safety = {
 export const features = {
   googleLogin: false, // turns on with Privy
   appleLogin: false,
-  predictionMarkets: false, // World, next
+  predictionMarkets: true, // World
 } as const;
 
 /** The protocol wall on the site. "via" says how Warhol reaches it; soon = not wired yet. */
@@ -46,6 +46,5 @@ export const protocols = [
   { name: "Relay", what: "Deposit from any chain", via: "direct", logo: "/protocols/relay.png", href: "https://relay.link", live: true },
   { name: "CoinGecko", what: "Research, every chain", via: "direct", logo: "/protocols/coingecko.png", href: "https://www.coingecko.com", live: true },
   { name: "Kamino", what: "Lend for yield", via: "direct", logo: "/protocols/kamino.png", href: "https://kamino.finance", live: true },
-  { name: "Jupiter Prediction", what: "Polymarket and Kalshi markets", via: "direct", logo: "/protocols/jupiter.png", href: "https://jup.ag/prediction", live: true },
-  { name: "World", what: "Prediction markets", via: "next", logo: "/protocols/world.png", href: "https://world.xyz", live: false },
+  { name: "World", what: "Prediction markets", via: "direct", logo: "/protocols/world.png", href: "https://world.xyz", live: true },
 ] as const;

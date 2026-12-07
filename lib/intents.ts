@@ -1,6 +1,7 @@
 import type { KeyPairSigner } from "@solana/kit";
 import { cancelOrder, createDcaOrder, createLimitOrder, MIN_ORDER_USD, openOrders, ORDERS_SOURCE } from "./orders";
-import { predictionMarket, tradingActive, betPositions, placeBet, sellBet, MIN_BET_USD, PREDICT_SOURCE, marketImage } from "./predict";
+import { marketImage } from "./predict";
+import { isWorldMarket, worldMarket, worldPositions, worldQuoteBuy, worldQuoteSell, placeWorldBet, sellWorldBet, WORLD_SOURCE, worldMarketUrl, CASH_MINT } from "./world";
 import "server-only";
 import { sql } from "./db";
 import { id, sha256, token } from "./crypto";
@@ -476,24 +477,27 @@ export async function confirmIntent(
     }
     if (it.kind === "bet") {
       const p = it.params as unknown as BetParams;
-      const m = await predictionMarket(p.marketId);
-      const q0 = it.quote as { price?: number | null };
-      const now = p.side === "yes" ? m.yesPrice : m.noPrice;
-      if (m.status !== "open" || now == null) return setStatus(intentId, "blocked", { reason: `This market is ${m.status} now.` });
-      if (q0.price != null && now > q0.price * 1.03 + 0.005) return setStatus(intentId, "blocked", { reason: `The ${p.side.toUpperCase()} price moved from ${(q0.price * 100).toFixed(1)}¢ to ${(now * 100).toFixed(1)}¢ since the card was made. Ask again.` });
+      const q0 = it.quote as { outcomeMint?: string; minContracts?: number | null; contracts?: number | null };
+      if (!q0.outcomeMint) throw new Error("This card has no World outcome token; ask again.");
+      const inMint = (it.quote as { payWith?: string }).payWith === "CASH" ? CASH_MINT : USDC_MINT;
+      if (inMint === CASH_MINT && (await tokenBalance(signer.address, CASH_MINT).catch(() => 0)) < p.usd) return setStatus(intentId, "blocked", { reason: "The CASH this card was paying with is no longer in the wallet. Ask again." });
+      const fresh = await worldQuoteBuy(q0.outcomeMint, p.usd, inMint).catch((e: Error) => e);
+      if (fresh instanceof Error) return setStatus(intentId, "blocked", { reason: fresh.message });
+      // the card promised about N contracts; block when today's price gives 3% fewer
+      if (q0.contracts && fresh.contracts < q0.contracts * 0.97) return setStatus(intentId, "blocked", { reason: `The ${p.side.toUpperCase()} price moved: $${p.usd} now buys ${fresh.contracts.toFixed(2)} contracts, not ${q0.contracts.toFixed(2)}. Ask again.` });
       await setStatus(intentId, "filling");
-      await ensureUsdc(userId, signer, p.usd, parent);
-      const r = await placeBet(signer, p);
-      await sql()`update intents set quote = quote || ${JSON.stringify({ orderPubkey: r.orderPubkey, positionPubkey: r.positionPubkey })}::jsonb where id = ${intentId}`;
+      if (inMint === USDC_MINT) await ensureUsdc(userId, signer, p.usd, parent);
+      const r = await placeWorldBet(signer, { outcomeMint: q0.outcomeMint, usd: p.usd, inputMint: inMint });
+      await sql()`update intents set quote = quote || ${JSON.stringify({ filledContracts: r.contracts })}::jsonb where id = ${intentId}`;
       return setStatus(intentId, "done", { signature: r.signature });
     }
     if (it.kind === "bet_sell") {
-      const p = it.params as unknown as { positionPubkey: string };
+      const q0 = it.quote as { outcomeMint: string };
       await setStatus(intentId, "filling");
-      const before = await tokenBalance(signer.address, JUPUSD_MINT).catch(() => 0);
-      const r = await sellBet(signer, p.positionPubkey);
-      // Jupiter pays sales out in JupUSD; turn it back into USDC so the wallet keeps one cash balance
-      await jupusdToUsdc(signer, before).catch(() => null);
+      const have = await tokenBalance(signer.address, q0.outcomeMint);
+      if (!(have > 0)) throw new Error("No contracts of this outcome left in the wallet.");
+      const r = await sellWorldBet(signer, { outcomeMint: q0.outcomeMint, contracts: have });
+      await sql()`update intents set quote = quote || ${JSON.stringify({ filledUsd: r.usd })}::jsonb where id = ${intentId}`;
       return setStatus(intentId, "done", { signature: r.signature });
     }
     if (it.kind === "limit") {
@@ -557,16 +561,6 @@ export type SwapQuote = {
 
 /** Any token to any token on Solana through Jupiter (Raydium, Orca, Meteora, Pump...). Staking = swapping SOL into an LST. */
 /** Stake SOL into an LST. A wallet without the SOL but with enough USDC stakes straight from USDC in one Jupiter swap. */
-const JUPUSD_MINT = "JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD";
-/** Wait for a prediction sale to fill (up to ~40 s), then swap the JupUSD it paid into USDC. */
-async function jupusdToUsdc(signer: KeyPairSigner, before: number) {
-  let bal = before;
-  for (let i = 0; i < 20 && bal <= before + 0.01; i++) { await new Promise((r) => setTimeout(r, 2000)); bal = await tokenBalance(signer.address, JUPUSD_MINT).catch(() => bal); }
-  if (bal < 0.05) return null;
-  const q = await jupQuote(JUPUSD_MINT, USDC_MINT, BigInt(Math.floor(bal * 1e6)), 30);
-  return executeSwap(signer, q);
-}
-
 export async function prepareStake(userId: string, solAmount: number, lst: string, agent: string | null) {
   const acct = (await getAccount(userId))!;
   const bal = await getBalances(acct.wallet);
@@ -765,52 +759,117 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
 /** "I sent it": run the same request again. Still short = the same intent is refreshed in place; funded = it is replaced by a confirmable one. */
 export type BetParams = { marketId: string; side: "yes" | "no"; usd: number };
 
-/** Buy YES or NO on a prediction market (Jupiter Prediction: Polymarket and Kalshi markets) with USDC. */
+/** Buy YES or NO on a World prediction market with USDC. */
 export async function prepareBet(userId: string, p: BetParams, agent: string | null) {
+  if (!isWorldMarket(p.marketId)) throw new Error(`"${p.marketId}" is not a World market. Get a market id (it starts with WX) from prediction_markets.`);
+  return prepareWorldBet(userId, p, agent);
+}
+
+/** World bets can start smaller than Jupiter's. */
+export const MIN_WORLD_BET_USD = 1;
+/** World: block a buy or sale whose own size moves the price more than this. */
+export const WORLD_MAX_IMPACT_PCT = 5;
+
+/**
+ * Buy YES or NO on a World market (world.xyz) in one World-routed transaction.
+ * Pays with CASH first (World's settlement coin, where winnings land; its fastest route), else USDC,
+ * else SOL that Warhol turns into USDC at confirm.
+ */
+async function prepareWorldBet(userId: string, p: BetParams, agent: string | null) {
   const acct = (await getAccount(userId))!;
-  const [m, open, bal] = await Promise.all([predictionMarket(p.marketId), tradingActive(), getBalances(acct.wallet)]);
+  const [m, bal, cash] = await Promise.all([worldMarket(p.marketId), getBalances(acct.wallet), tokenBalance(acct.wallet, CASH_MINT).catch(() => 0)]);
+  p = { ...p, marketId: m.marketId };
+  const payWith: "CASH" | "USDC" = cash >= p.usd ? "CASH" : "USDC";
   const price = p.side === "yes" ? m.yesPrice : m.noPrice;
+  const mint = p.side === "yes" ? m.yesMint : m.noMint;
+  const q = mint && m.status === "open" && p.usd > 0 ? await worldQuoteBuy(mint, p.usd, payWith === "CASH" ? CASH_MINT : USDC_MINT).catch((e: Error) => e) : null;
+  const good = q && !(q instanceof Error) ? q : null;
   const checks = await baseChecks(acct, p.usd, "predict");
   checks.splice(1, 0,
-    { name: "Market", ok: m.status === "open" && open && price != null, detail: m.status !== "open" ? `This market is ${m.status}` : !open ? "Prediction trading is paused right now" : `${m.title || m.eventTitle || p.marketId} is open` },
-    { name: "Minimum", ok: p.usd >= MIN_BET_USD, detail: `${fmtUsd(p.usd)} of the ${fmtUsd(MIN_BET_USD)} minimum` },
+    { name: "Market", ok: m.status === "open" && !!mint && !!good, detail: m.status !== "open" ? `This market is ${m.status}` : q instanceof Error ? q.message : !good ? "World has no price for this side right now" : `${m.title || m.eventTitle || p.marketId} is open on World` },
+    { name: "Minimum", ok: p.usd >= MIN_WORLD_BET_USD, detail: `${fmtUsd(p.usd)} of the ${fmtUsd(MIN_WORLD_BET_USD)} minimum` },
   );
-  checks.push({ name: "Balance", ok: bal.usdc >= p.usd, funding: true, detail: `${fmtUsd(bal.usdc)} USDC available, ${fmtUsd(p.usd)} needed` });
-  const g = await gasCheck(acct, bal, GAS.feeSol * 2 + GAS.ataRentSol, p.usd);
+  if (good) checks.push({ name: "Price impact", ok: good.impactPct <= WORLD_MAX_IMPACT_PCT, detail: `${good.impactPct.toFixed(2)}% on World (max ${WORLD_MAX_IMPACT_PCT}%)` });
+  const gasNeedSol = GAS.feeSol * 2 + GAS.ataRentSol;
+  if (payWith === "CASH") {
+    checks.push({ name: "Balance", ok: true, detail: `${fmtUsd(cash)} CASH (World winnings) pays for it` });
+    const g = await gasCheck(acct, bal, gasNeedSol, 0);
+    checks.push(g.check);
+    return insert(acct, "bet", p, worldBetQuote(m, p, mint, good, price, { gasNeedSol, gasNote: g.check.detail, autoConvert: null, payWith }), p.usd, checks, agent, () => fundingFor(acct, g.needUsd, g.needSol));
+  }
+  // short of USDC but holding SOL: Warhol turns SOL into the missing USDC at confirm (ensureUsdc), keeping fees and rent
+  const solPx = bal.usdc < p.usd ? await prices(["solana"]).then((x) => x.prices.solana?.usd ?? 0).catch(() => 0) : 0;
+  const convertible = Math.max(0, bal.sol - SOL_FLOOR - gasNeedSol) * solPx * 0.98;
+  const short = Math.max(0, p.usd - bal.usdc);
+  const autoConvert = short > 0.005 && convertible >= short ? `Turns about ${((short * 1.01) / solPx).toFixed(4)} SOL into ${fmtUsd(short)} USDC first` : null;
+  checks.push({ name: "Balance", ok: bal.usdc >= p.usd || !!autoConvert, funding: true, detail: autoConvert ? `${fmtUsd(bal.usdc)} USDC; ${autoConvert[0].toLowerCase() + autoConvert.slice(1)}` : `${fmtUsd(bal.usdc)} USDC available, ${fmtUsd(p.usd)} needed` });
+  const g = autoConvert
+    ? { check: { name: "Fees", ok: true, detail: `${bal.sol.toFixed(4)} SOL covers the conversion, network fees and the outcome token account` } as Check, needUsd: 0, needSol: 0 }
+    : await gasCheck(acct, bal, gasNeedSol, p.usd);
   checks.push(g.check);
-  const needUsd = Math.max(g.needUsd, Math.ceil((p.usd - bal.usdc + 0.05) * 100) / 100, 0);
-  const contracts = price ? p.usd / price : null;
-  const quote = {
-    venue: "Jupiter Prediction", provider: m.provider, marketId: m.marketId, title: m.title, eventTitle: m.eventTitle, side: p.side, image: marketImage(m.image, m.eventTitle, m.title),
-    price, impliedPct: price != null ? price * 100 : null, contracts, payoutIfWinUsd: contracts, profitIfWinUsd: contracts != null ? contracts - p.usd : null,
-    closeTime: m.closeTime, rules: m.rules?.slice(0, 400) ?? null, gasNeedSol: GAS.feeSol * 2 + GAS.ataRentSol,
-    gasNote: g.check.detail, source: PREDICT_SOURCE, asOf: new Date().toISOString(),
-  };
+  const needUsd = autoConvert ? 0 : Math.max(g.needUsd, Math.ceil((p.usd - bal.usdc + 0.05) * 100) / 100, 0);
+  const quote = worldBetQuote(m, p, mint, good, price, { gasNeedSol: autoConvert ? 0 : gasNeedSol, gasNote: g.check.detail, autoConvert, payWith });
   return insert(acct, "bet", p, quote, p.usd, checks, agent, () => fundingFor(acct, needUsd, g.needSol));
 }
 
-/** Sell every contract of one prediction position back to the market. */
-export async function prepareBetSell(userId: string, p: { marketId?: string; positionPubkey?: string }, agent: string | null) {
+function worldBetQuote(m: Awaited<ReturnType<typeof worldMarket>>, p: BetParams, mint: string | null, good: { contracts: number; minContracts: number; impactPct: number } | null, price: number | null,
+  x: { gasNeedSol: number; gasNote: string; autoConvert: string | null; payWith: "CASH" | "USDC" }) {
+  const contracts = good?.contracts ?? (price ? p.usd / price : null);
+  const avg = contracts ? p.usd / contracts : price;
+  return {
+    venue: "World", provider: "world", marketId: m.marketId, eventTicker: m.eventTicker, title: m.title, eventTitle: m.eventTitle, side: p.side,
+    image: marketImage(m.image, m.eventTitle, m.title), outcomeMint: mint, price: avg, impliedPct: avg != null ? avg * 100 : null,
+    contracts, minContracts: good?.minContracts ?? null, payoutIfWinUsd: contracts, profitIfWinUsd: contracts != null ? contracts - p.usd : null,
+    impactPct: good?.impactPct ?? null, closeTime: m.closeTime, rules: m.rules?.slice(0, 400) ?? null, url: worldMarketUrl(m.eventTicker),
+    payWith: x.payWith, gasNeedSol: x.gasNeedSol, gasNote: x.gasNote, autoConvert: x.autoConvert, source: WORLD_SOURCE, asOf: new Date().toISOString(),
+  };
+}
+
+/** Sell every contract of one World position back to USDC. */
+async function prepareWorldBetSell(userId: string, p: { marketId?: string; positionPubkey?: string; side?: "yes" | "no" }, agent: string | null) {
   const acct = (await getAccount(userId))!;
-  const all = await betPositions(acct.wallet);
-  const pos = all.find((x) => x.pubkey === p.positionPubkey) ?? all.find((x) => x.marketId === p.marketId && !x.claimed);
-  if (!pos) throw new Error("No open prediction position matches. Call positions to see them.");
-  const m = await predictionMarket(pos.marketId).catch(() => null);
-  const sellPrice = pos.side === "yes" ? m?.yesSell : m?.noSell;
-  const value = sellPrice != null ? sellPrice * pos.contracts : pos.valueUsd;
+  const all = await worldPositions(acct.wallet).catch(() => []);
+  const want = p.marketId ? p.marketId.replace(/^world:/i, "").toUpperCase() : null;
+  let pos = all.find((x) => x.pubkey === p.positionPubkey || x.mint === p.positionPubkey) ?? all.find((x) => x.marketId === want && (!p.side || x.side === p.side));
+  // the positions index can lag a fresh buy by a few seconds: fall back to the wallet's own outcome tokens
+  const m = await worldMarket(pos?.marketId ?? want ?? "").catch(() => null);
+  if (!pos && m) {
+    for (const side of (p.side ? [p.side] : ["yes", "no"]) as ("yes" | "no")[]) {
+      const mint = side === "yes" ? m.yesMint : m.noMint;
+      const have = mint ? await tokenBalance(acct.wallet, mint).catch(() => 0) : 0;
+      if (have > 0 && mint) {
+        pos = { pubkey: mint, mint, marketId: m.marketId, eventTicker: m.eventTicker, side, contracts: have, costUsd: null, valueUsd: null, pnlUsd: null, pnlPct: null, avgPrice: null, markPrice: null,
+          claimable: false, claimed: false, status: "active", title: m.title, eventTitle: m.eventTitle, image: m.image, venue: "World" };
+        break;
+      }
+    }
+  }
+  if (!pos || !m) throw new Error("No open World position matches. Call positions to see them.");
+  const mint = pos.mint ?? (pos.side === "yes" ? m.yesMint : m.noMint);
+  if (!mint) throw new Error("World did not return this outcome's token.");
+  const contracts = await tokenBalance(acct.wallet, mint).catch(() => pos!.contracts);
+  const q = await worldQuoteSell(mint, contracts).catch((e: Error) => e);
+  const good = q instanceof Error ? null : q;
   const checks: Check[] = [
     { name: "Agent active", ok: !acct.limits.paused, detail: acct.limits.paused ? "You paused agent trading on Warhol" : "Not paused" },
-    { name: "Market", ok: !m || m.status === "open", detail: m && m.status !== "open" ? `Market is ${m.status}${pos.claimable ? "; the position can be claimed instead" : ""}` : "Open for selling" },
+    { name: "Market", ok: m.status === "open" && !!good, detail: m.status !== "open" ? `Market is ${m.status}; winning contracts pay out in CASH by themselves when it resolves` : q instanceof Error ? q.message : "Open for selling" },
   ];
   const bal = await getBalances(acct.wallet);
   const g = await gasCheck(acct, bal, GAS.feeSol * 2, 0);
   checks.push(g.check);
+  const value = good?.usd ?? pos.valueUsd;
   const quote = {
-    venue: "Jupiter Prediction", marketId: pos.marketId, positionPubkey: pos.pubkey, title: pos.title ?? m?.title, eventTitle: pos.eventTitle ?? m?.eventTitle ?? null,
-    side: pos.side, contracts: pos.contracts, sellPrice, valueUsd: value, costUsd: pos.costUsd, pnlUsd: value != null && pos.costUsd != null ? value - pos.costUsd : pos.pnlUsd,
-    gasNeedSol: GAS.feeSol * 2, source: PREDICT_SOURCE, asOf: new Date().toISOString(),
+    venue: "World", provider: "world", marketId: m.marketId, eventTicker: m.eventTicker, positionPubkey: mint, outcomeMint: mint, title: pos.title ?? m.title, eventTitle: pos.eventTitle ?? m.eventTitle,
+    image: marketImage(m.image, m.eventTitle, m.title), side: pos.side, contracts, sellPrice: good && contracts ? good.usd / contracts : (pos.side === "yes" ? m.yesSell : m.noSell),
+    valueUsd: value, minUsd: good?.minUsd ?? null, costUsd: pos.costUsd, pnlUsd: value != null && pos.costUsd != null ? value - pos.costUsd : pos.pnlUsd,
+    url: worldMarketUrl(m.eventTicker), gasNeedSol: GAS.feeSol * 2, source: WORLD_SOURCE, asOf: new Date().toISOString(),
   };
-  return insert(acct, "bet_sell", { positionPubkey: pos.pubkey, marketId: pos.marketId }, quote, 0, checks, agent, () => fundingFor(acct, g.needUsd, g.needSol));
+  return insert(acct, "bet_sell", { positionPubkey: mint, marketId: m.marketId }, quote, 0, checks, agent, () => fundingFor(acct, g.needUsd, g.needSol));
+}
+
+/** Sell every contract of one World position back to USDC. */
+export async function prepareBetSell(userId: string, p: { marketId?: string; positionPubkey?: string; side?: "yes" | "no" }, agent: string | null) {
+  return prepareWorldBetSell(userId, p, agent);
 }
 
 export async function recheckIntent(userId: string, intentId: string) {
