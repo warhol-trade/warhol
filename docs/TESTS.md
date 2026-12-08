@@ -6,10 +6,14 @@
 | Bet $1 on NO | card quoted 1.722 contracts; filled 1.7288 (partially signed by the wallet, landed by World Lander) | 2V2XqrZcrSYFCR9JNuHhhGmGnmHTxmbDyviZJUpti6sB3ahRbSAz6cwWnkFhbmMmL2MAX13vNvYcTLBKbGTbRxQw |
 | Sell the position | card estimated $0.79; paid $0.87 USDC | 2iYCXaeikU5RMKUVXbGjLpN3j1Ct5SkPF5t7qwW5cTro1e8hPNMffFkhay8J2gKdu8YyXfFtDcM9Dzvcr688Ez2x |
 
+| Swap $2 USDC into CASH (World's settlement coin) | 2.0004 CASH through Jupiter | 3jk2pEhi3vHBHfipsmtv66xegAiuJYPJvw7bbZ4uUocExUBXg4Q3XG3RS3T7R4mQ9b9XL5QdiEu6inKqULKPKF76 |
+| Bet $1 on NO from the World vs Phoenix card, paid with CASH | card: "$2.00 CASH pays for it"; on chain −1.000 CASH, +1.2173 NO, no USDC touched | Kb61x5CsSesnmxMckeR9VQdEpFWAgGrYhBn3cCHwRDaHdCEUy3ek7vRXeMR8e1o3B3d3RrzUh1mX5Px2hRMEmci |
+| World bet + Phoenix long on one card (`prepare_combo`) | one Confirm; World YES filled 8.03 contracts, then Phoenix BTC long 3x opened | 42usfNzKCb3Rho8TiQXPiSFdLfGhEQsK4122ysKuS94hSPbsHfSZ2YhDJr3YihF8vt29V22iohUwWMhXh1X7Nd3Z, 4qXByi4oCYDPM8RF4DkyQpAdYSXaCxozPkuuJSJhGeiicYRrmuD1NheBEcHH31cv3kLWfM2z6uXxMs9XU2wr7pXf |
+
 Also checked: a World-built $1 USDC→YES transaction simulates cleanly on mainnet; positions parse from World's
 documented schema (raw 6-decimal units); search for "will the lakers win", "fed rates", "bitcoin 200k"; up/down by
 series for every coin and window; CASH→USDC (2.006 → 2.0056) and CASH→SOL quotes on Jupiter.
-Not yet run live: a bet paid with CASH, and a CASH-only wallet topping up its own gas.
+Not yet run live: a CASH-only wallet topping up its own gas (CASH→SOL is quoted, not yet executed).
 
 
 ## Limit orders and DCA (6 Dec 2026, mainnet, through warhol.trade/mcp)
