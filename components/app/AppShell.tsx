@@ -400,6 +400,8 @@ function Allocation({ s }: { s: AppState }) {
   }
   parts = parts.filter((p) => p.usd > 0.009);
   const total = parts.reduce((a, p) => a + p.usd, 0);
+  // the headline matches Total balance; slices under a cent are hidden, not subtracted
+  const shown = s.totalUsd ?? total;
   let acc = 0;
   const C = 2 * Math.PI * 42;
   return (
@@ -431,7 +433,7 @@ function Allocation({ s }: { s: AppState }) {
               return el;
             })}
             <text x="50" y="47" textAnchor="middle" className="ap-donut-l">Total</text>
-            <text x="50" y="60" textAnchor="middle" className="ap-donut-v">{total >= 1000 ? "$" + compact(total) : usd(total)}</text>
+            <text x="50" y="60" textAnchor="middle" className="ap-donut-v">{shown >= 1000 ? "$" + compact(shown) : usd(shown)}</text>
           </svg>
           <ul className="ap-legend">
             {parts.map((p, i) => (
