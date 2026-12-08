@@ -321,8 +321,8 @@ function spec(it,q){const k=it.kind;
   const qn=esc(q.eventTitle||q.title||"this market"),opt=q.eventTitle&&q.title?esc(q.title):"";
   if(k==="bet")return {top,t1:qn,t2:[null,side+(opt?", "+opt:"")],amt:usd(it.usd),amt2:q.payoutIfWinUsd!=null?"pays "+usd(q.payoutIfWinUsd):"",app:[jp,"World"],
    rows:[["Price",q.price!=null?num(q.price*100,1)+"¢, "+num(q.impliedPct,0)+"% chance":"n/a"],["Contracts, about",num(q.contracts,2)],["Market",venue],q.closeTime&&["Closes",closes(q.closeTime)],conv,gasr,lim]};
-  return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in USDC",app:[jp,"World"],
-   rows:[["Contracts",num(q.contracts,2)],q.sellPrice!=null&&["Sell price",num(q.sellPrice*100,1)+"¢"],q.pnlUsd!=null&&["PnL, about",pnl(q.pnlUsd),q.pnlUsd>=0?"ok":"bad"],gasr]}}
+  return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in "+(q.payOut==="CASH"?"CASH (World)":"USDC"),app:[jp,"World"],
+   rows:[["Contracts",num(q.contracts,2)],q.sellPrice!=null&&["Sell price",num(q.sellPrice*100,1)+"¢"],q.holdNote&&["Or hold",esc(q.holdNote)],q.pnlUsd!=null&&["PnL, about",pnl(q.pnlUsd),q.pnlUsd>=0?"ok":"bad"],gasr]}}
  if(k==="withdraw"){const to=q.to||{};const fresh=!to.saved;
   return {top:av(tokIcon(q.asset,q.icon),q.asset,null),t1:"Send "+esc(q.asset),t2:[null,"to "+esc(to.saved?to.label:to.address?short(to.address):"a saved address")],amt:num(q.amount)+" "+esc(q.asset),amt2:q.usd?usd(q.usd):"",app:null,
   pre:'<div class="tobox"><span>To'+(to.saved?" "+esc(to.label)+", saved":"")+'</span><code>'+esc(to.address||"")+'</code>'+(fresh?"<small>New address. Check every character: sends can't be undone.</small>":"")+'</div>',
@@ -366,7 +366,7 @@ function headline(it,q){const k=it.kind;
  if(k==="lend_withdraw")return ["Withdrew "+num(q.amount)+" "+esc(q.symbol)+" from Kamino","Back in your wallet"];
  if(k==="launch")return ["$"+esc(q.symbol)+" is live on pump.fun",esc(q.name)+(q.pairedWith?", paired with "+esc(q.pairedWith.symbol):"")+(q.devBuySol?", you bought "+num(q.devBuySol,3)+" SOL of it":"")];
  if(k==="bet")return ["You bet "+usd(it.usd)+" on "+(q.side==="yes"?"YES":"NO"),esc(q.title||q.eventTitle||"")+(q.payoutIfWinUsd!=null?", pays "+usd(q.payoutIfWinUsd)+" if it wins":"")];
- if(k==="bet_sell")return ["Sold your "+esc(String(q.side||"").toUpperCase())+" position",q.filledUsd!=null?usd(q.filledUsd)+" back in USDC":q.valueUsd!=null?"About "+usd(q.valueUsd)+" back in USDC":""];
+ if(k==="bet_sell")return ["Sold your "+esc(String(q.side||"").toUpperCase())+" position",q.filledUsd!=null?usd(q.filledUsd)+" back in "+(q.payOut==="CASH"?"CASH":"USDC"):q.valueUsd!=null?"About "+usd(q.valueUsd)+" back in "+(q.payOut==="CASH"?"CASH":"USDC"):""];
  if(k==="withdraw")return ["Sent "+num(q.amount)+" "+esc(q.asset),q.to?"to "+esc(q.to.saved?q.to.label:short(q.to.address)):""];
  if(k==="limit")return [(q.stop?"Stop":"Limit")+" order is live","Runs on its own: "+(q.side==="buy"?"buys":"sells")+" "+esc(q.symbol)+" when it goes "+esc(q.condition)+" "+usd(q.priceUsd)];
  if(k==="dca")return ["DCA into "+esc(q.symbol)+" is running",usd(q.perRoundUsd)+" every "+esc(q.every)+", "+q.rounds+" buys. The first one goes now"];

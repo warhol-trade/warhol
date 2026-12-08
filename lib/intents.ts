@@ -510,7 +510,10 @@ export async function confirmIntent(
       await setStatus(intentId, "filling");
       const have = await tokenBalance(signer.address, q0.outcomeMint);
       if (!(have > 0)) throw new Error("No contracts of this outcome left in the wallet.");
-      const r = await sellWorldBet(signer, { outcomeMint: q0.outcomeMint, contracts: have });
+      // same payout coin the card showed; if USDC has lost its route since, CASH (World's own coin) still sells
+      const want = (it.quote as { payOut?: "USDC" | "CASH" }).payOut ?? "USDC";
+      const r = await sellWorldBet(signer, { outcomeMint: q0.outcomeMint, contracts: have, payOut: want })
+        .catch((e: Error) => (want === "USDC" && /trade with|route/i.test(e.message) ? sellWorldBet(signer, { outcomeMint: q0.outcomeMint, contracts: have, payOut: "CASH" }) : Promise.reject(e)));
       await sql()`update intents set quote = quote || ${JSON.stringify({ filledUsd: r.usd })}::jsonb where id = ${intentId}`;
       return setStatus(intentId, "done", { signature: r.signature });
     }
@@ -886,7 +889,9 @@ async function prepareWorldBetSell(userId: string, p: { marketId?: string; posit
   const quote = {
     venue: "World", provider: "world", marketId: m.marketId, eventTicker: m.eventTicker, positionPubkey: mint, outcomeMint: mint, title: pos.title ?? m.title, eventTitle: pos.eventTitle ?? m.eventTitle,
     image: marketImage(m.image, m.eventTitle, m.title), side: pos.side, contracts, sellPrice: good && contracts ? good.usd / contracts : (pos.side === "yes" ? m.yesSell : m.noSell),
-    valueUsd: value, minUsd: good?.minUsd ?? null, costUsd: pos.costUsd, pnlUsd: value != null && pos.costUsd != null ? value - pos.costUsd : pos.pnlUsd,
+    valueUsd: value, minUsd: good?.minUsd ?? null, payOut: good?.payOut ?? "USDC", costUsd: pos.costUsd,
+    // nearly decided in the user's favour: holding pays the full $1 a contract by itself
+    holdNote: good && contracts && good.usd / contracts >= 0.95 && m.closeTime ? `If it holds, it pays ${fmtUsd(contracts)} in CASH by itself when the market closes` : null, pnlUsd: value != null && pos.costUsd != null ? value - pos.costUsd : pos.pnlUsd,
     url: worldMarketUrl(m.eventTicker), gasNeedSol: GAS.feeSol * 2, source: WORLD_SOURCE, asOf: new Date().toISOString(),
   };
   return insert(acct, "bet_sell", { positionPubkey: mint, marketId: m.marketId }, quote, 0, checks, agent, () => fundingFor(acct, g.needUsd, g.needSol));

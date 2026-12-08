@@ -1012,6 +1012,11 @@ function Limits({ s, refresh, toast }: P) {
           <span className="ap-badge2">Always on</span>
         </div>
         <div className="ap-li static">
+          <span className="ap-gi"><img src="/protocols/world.png" alt="" style={{ width: 18, height: 18, borderRadius: "50%" }} /></span>
+          <span className="ap-t"><b>Prediction market guard</b><small>No World bet when the market closes within 2 minutes, or when a side costs more than 97¢ or less than 3¢</small></span>
+          <span className="ap-badge2">Always on</span>
+        </div>
+        <div className="ap-li static">
           <span className="ap-gi"><I d="M7 5v14M17 5v14" /></span>
           <span className="ap-t"><b>Pause all agents</b><small>Every connected AI is blocked until you turn this off</small></span>
           <Switch on={s.limits.paused} label="Pause all agents" onChange={(v) => save({ paused: v })} />

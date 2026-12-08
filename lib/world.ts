@@ -196,7 +196,7 @@ async function order(q: Record<string, string>): Promise<WorldOrder> {
   if (!r.ok) {
     const e = body as { code?: string; msg?: string; message?: string; error?: string };
     const why: Record<string, string> = {
-      route_not_found: "World found no route for this market right now (no sellers at that size).",
+      route_not_found: "World has no one to trade with at that size right now.",
       price_impact_too_high: "This size moves World's price too much. Try a smaller amount.",
       wallet_restricted: "World does not allow this wallet or region to trade.",
       leg_price_at_limit: "This side is priced at its limit (almost certain), so World won't fill it.",
@@ -212,9 +212,18 @@ export async function worldQuoteBuy(outcomeMint: string, usd: number, inputMint:
   const o = await order({ inputMint, outputMint: outcomeMint, amount: String(Math.floor(usd * DEC)), slippageBps: "auto" });
   return { contracts: Number(o.outAmount) / DEC, minContracts: Number(o.minOutAmount ?? o.otherAmountThreshold) / DEC, impactPct: Math.abs(Number(o.priceImpactPct) * 100), raw: o };
 }
+/**
+ * Price a sale. World trades in CASH; the extra CASH→USDC hop sometimes has no route (seen for a near-certain NO),
+ * so USDC is tried first and CASH, which always routes when there is a buyer, second.
+ */
 export async function worldQuoteSell(outcomeMint: string, contracts: number) {
-  const o = await order({ inputMint: outcomeMint, outputMint: USDC_MINT, amount: String(Math.floor(contracts * DEC)), slippageBps: "auto" });
-  return { usd: Number(o.outAmount) / DEC, minUsd: Number(o.minOutAmount ?? o.otherAmountThreshold) / DEC, impactPct: Math.abs(Number(o.priceImpactPct) * 100) };
+  const amount = String(Math.floor(contracts * DEC));
+  for (const out of [USDC_MINT, CASH_MINT] as const) {
+    const o = await order({ inputMint: outcomeMint, outputMint: out, amount, slippageBps: "auto" }).catch((e: Error) => e);
+    if (o instanceof Error) { if (out === CASH_MINT) throw o; continue; }
+    return { usd: Number(o.outAmount) / DEC, minUsd: Number(o.minOutAmount ?? o.otherAmountThreshold) / DEC, impactPct: Math.abs(Number(o.priceImpactPct) * 100), payOut: out === USDC_MINT ? "USDC" as const : "CASH" as const };
+  }
+  throw new Error("World has no one to trade with at that size right now.");
 }
 
 /** Lander implements sendTransaction only; reads and confirmation go to our own RPC. */
@@ -245,8 +254,8 @@ export async function placeWorldBet(signer: KeyPairSigner, p: { outcomeMint: str
 }
 
 /** Sell contracts back to USDC. */
-export async function sellWorldBet(signer: KeyPairSigner, p: { outcomeMint: string; contracts: number }) {
-  const r = await execute(signer, { inputMint: p.outcomeMint, outputMint: USDC_MINT, amount: String(Math.floor(p.contracts * DEC)) });
+export async function sellWorldBet(signer: KeyPairSigner, p: { outcomeMint: string; contracts: number; payOut?: "USDC" | "CASH" }) {
+  const r = await execute(signer, { inputMint: p.outcomeMint, outputMint: p.payOut === "CASH" ? CASH_MINT : USDC_MINT, amount: String(Math.floor(p.contracts * DEC)) });
   return { signature: r.signature, usd: Number(r.order.outAmount) / DEC };
 }
 
