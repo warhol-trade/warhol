@@ -20,6 +20,8 @@ export type Gap = {
   gapPts: number | null;
   /** Set when the window is in its last stretch: its odds are nearly decided, so they say nothing about the next one. */
   settling: { nextOpensAt: string; minutesToNext: number } | null;
+  /** Set when the asked-for window was one-sided at its end and a shorter live window is shown instead. */
+  instead: { minutes: number; pUp: number | null; yesAsk: number | null; noAsk: number | null; closesAt: string; minutesLeft: number; nextOpensAt: string } | null;
   pick: { side: "yes" | "no"; price: number; fair: number; edgePts: number } | null;
   verdict: string;
 };
@@ -45,6 +47,19 @@ export const settlingMinutes = (minutes: number) => Math.max(2, minutes * 0.15);
 const WAIT_FOR_NEXT_MS = 75_000;
 
 export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60, waited = false): Promise<Gap> {
+  const g = await readWindow(coinIn, minutes, waited);
+  if (!g.settling) return g;
+  // the asked-for window is nearly decided and one-sided: show the shortest window that is still live, and say why
+  for (const m of ([15, 5] as const).filter((x) => x < minutes)) {
+    const live = await readWindow(g.coin, m, true).catch(() => null);
+    if (live && !live.settling) {
+      return { ...live, instead: { minutes, pUp: g.world.pUp, yesAsk: g.world.yesAsk, noAsk: g.world.noAsk, closesAt: g.window.closesAt, minutesLeft: g.window.minutesLeft, nextOpensAt: g.settling.nextOpensAt } };
+    }
+  }
+  return g;
+}
+
+async function readWindow(coinIn: string, minutes: 5 | 15 | 60, waited: boolean): Promise<Gap> {
   const coin = coinIn.trim().toUpperCase().replace(/^BITCOIN$/, "BTC").replace(/^SOLANA$/, "SOL").replace(/^ETHEREUM$/, "ETH");
   if (!(UPDOWN_COIN_LIST as readonly string[]).includes(coin)) throw new Error(`World runs up-or-down markets for ${UPDOWN_COIN_LIST.join(", ")}; not ${coin}.`);
   const [ev, perp] = await Promise.all([worldEvents({ upDown: { coins: [coin], minutes: [minutes] }, limit: 1 }), findMarket(coin)]);
@@ -60,7 +75,7 @@ export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60, waite
   if (!waited && left < settlingMinutes(minutes) && closes - Date.now() <= WAIT_FOR_NEXT_MS) {
     await new Promise((r) => setTimeout(r, Math.max(0, closes - Date.now()) + 4_000));
     for (let i = 0; i < 4; i++) {
-      const next = await marketGap(coin, minutes, true).catch(() => null);
+      const next = await readWindow(coin, minutes, true).catch(() => null);
       if (next && Date.parse(next.window.closesAt) > closes) return next;
       await new Promise((r) => setTimeout(r, 3_000));
     }
@@ -105,7 +120,7 @@ export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60, waite
       symbol: perp.symbol, logo: perp.logo, markPrice: mark, openPrice, movePct: (mark / openPrice - 1) * 100, sigmaPctPerMin: sigma * 100, pUp: pPhx,
       fundingAnnualPct: f, premiumPct: premium, openInterestUsd: perp.openInterestUsd, change24hPct: perp.change24hPct, lean,
     },
-    gapPts, pick, verdict, settling,
+    gapPts, pick, verdict, settling, instead: null,
   };
 }
 
