@@ -18,6 +18,8 @@ export type Gap = {
     fundingAnnualPct: number | null; premiumPct: number | null; openInterestUsd: number | null; change24hPct: number | null; lean: "long" | "short" | "flat";
   };
   gapPts: number | null;
+  /** Set when the window is in its last stretch: its odds are nearly decided, so they say nothing about the next one. */
+  settling: { nextOpensAt: string; minutesToNext: number } | null;
   pick: { side: "yes" | "no"; price: number; fair: number; edgePts: number } | null;
   verdict: string;
 };
@@ -37,7 +39,12 @@ async function markCandles(symbol: string, bars: number): Promise<MarkCandle[]> 
   return ((await r.json()) as MarkCandle[]).filter((k) => k.markOpen > 0 && k.markClose > 0).sort((a, b) => a.time - b.time);
 }
 
-export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60): Promise<Gap> {
+/** The last stretch of a window, when its odds mostly reflect a result that is nearly in: 15% of it, at least 2 minutes. */
+export const settlingMinutes = (minutes: number) => Math.max(2, minutes * 0.15);
+/** If the next window opens this soon, wait for it instead of reading the one that is settling. */
+const WAIT_FOR_NEXT_MS = 75_000;
+
+export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60, waited = false): Promise<Gap> {
   const coin = coinIn.trim().toUpperCase().replace(/^BITCOIN$/, "BTC").replace(/^SOLANA$/, "SOL").replace(/^ETHEREUM$/, "ETH");
   if (!(UPDOWN_COIN_LIST as readonly string[]).includes(coin)) throw new Error(`World runs up-or-down markets for ${UPDOWN_COIN_LIST.join(", ")}; not ${coin}.`);
   const [ev, perp] = await Promise.all([worldEvents({ upDown: { coins: [coin], minutes: [minutes] }, limit: 1 }), findMarket(coin)]);
@@ -49,10 +56,21 @@ export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60): Prom
   const closes = Date.parse(wm.closeTime ?? "");
   const opens = closes - minutes * 60_000;
   const left = Math.max(0, (closes - Date.now()) / 60_000);
+  // windows end on the hour (and every 5 or 15 minutes): near the end, read the next one as soon as it opens
+  if (!waited && left < settlingMinutes(minutes) && closes - Date.now() <= WAIT_FOR_NEXT_MS) {
+    await new Promise((r) => setTimeout(r, Math.max(0, closes - Date.now()) + 4_000));
+    for (let i = 0; i < 4; i++) {
+      const next = await marketGap(coin, minutes, true).catch(() => null);
+      if (next && Date.parse(next.window.closesAt) > closes) return next;
+      await new Promise((r) => setTimeout(r, 3_000));
+    }
+  }
+  const settling = left < settlingMinutes(minutes) ? { nextOpensAt: new Date(closes).toISOString(), minutesToNext: Math.round(left * 10) / 10 } : null;
   const candles = await markCandles(perp.symbol, Math.min(DAY_MIN, Math.ceil((Date.now() - opens) / 60_000) + 120));
   // the window's opening price: the mark at the minute it opened (World settles on Chainlink's TWAP there; Phoenix's mark tracks the same oracle)
-  const atOpen = candles.find((k) => k.time >= opens - 30_000) ?? candles[0];
-  const openPrice = atOpen?.markOpen ?? perp.markPrice;
+  // seconds into a window there is no candle for it yet: the last price before the open is the open
+  const atOpen = candles.find((k) => k.time >= opens - 30_000);
+  const openPrice = atOpen ? atOpen.markOpen : candles.filter((k) => k.time < opens).pop()?.markClose ?? perp.markPrice;
   const mark = perp.markPrice;
   // how much it moves a minute: stdev of 1-minute log returns over the last two hours
   const rets = candles.slice(-120).map((k) => Math.log(k.markClose / k.markOpen)).filter((x) => Number.isFinite(x));
@@ -73,9 +91,11 @@ export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60): Prom
   ].filter(Boolean) as NonNullable<Gap["pick"]>[];
   const best = edges.sort((a, b) => b.edgePts - a.edgePts)[0] ?? null;
   // same rules as a bet: not within 2 minutes of the close, not priced above 97¢ or below 3¢
-  const pick = best && best.edgePts >= 3 && left >= 2 && best.price >= 0.03 && best.price <= 0.97 ? best : null;
+  const pick = best && !settling && best.edgePts >= 3 && left >= 2 && best.price >= 0.03 && best.price <= 0.97 ? best : null;
   const gapPts = mid != null ? (pPhx - mid) * 100 : null;
-  const verdict = verdictOf({ coin, mid, pUp: pPhx, pick, minutesLeft: left, yesAsk: wm.yesPrice, noAsk: wm.noPrice, movePct: (mark / openPrice - 1) * 100 });
+  const verdict = settling
+    ? `This ${minutes === 60 ? "hour" : `${minutes}-minute window`} is nearly decided: ${coin} ${mark >= openPrice ? "+" : ""}${((mark / openPrice - 1) * 100).toFixed(2)}% with ${Math.ceil(left)} min left. The next one opens at ${new Date(closes).toISOString().slice(11, 16)} UTC; ask again then.`
+    : verdictOf({ coin, mid, pUp: pPhx, pick, minutesLeft: left, yesAsk: wm.yesPrice, noAsk: wm.noPrice, movePct: (mark / openPrice - 1) * 100 });
 
   return {
     coin, minutes, asOf: new Date().toISOString(), sources: [WORLD_SOURCE, PHOENIX_SOURCE],
@@ -85,7 +105,7 @@ export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60): Prom
       symbol: perp.symbol, logo: perp.logo, markPrice: mark, openPrice, movePct: (mark / openPrice - 1) * 100, sigmaPctPerMin: sigma * 100, pUp: pPhx,
       fundingAnnualPct: f, premiumPct: premium, openInterestUsd: perp.openInterestUsd, change24hPct: perp.change24hPct, lean,
     },
-    gapPts, pick, verdict,
+    gapPts, pick, verdict, settling,
   };
 }
 

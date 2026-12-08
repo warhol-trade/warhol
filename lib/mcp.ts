@@ -585,7 +585,7 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
     description: "Compare what World's prediction market and Phoenix's perp market say about the same coin over the same window, and where they disagree. World: the YES price of its rolling 'up in the next N minutes?' market is the crowd's probability. Phoenix: from the perp mark against the window's opening price and recent volatility, the chance it closes higher; plus funding, premium and open interest (what perp traders lean towards). Returns both probabilities, the gap in points, and which World side (if any) looks cheap after the spread. Use for 'what does World say about BTC in the next hour vs Phoenix', 'is there a gap/arbitrage', 'where do they disagree'. It already includes Phoenix's price, funding and open interest and World's odds: call it alone, not with perp_markets, prediction_markets or chart. The card has buttons to bet the cheap side, or bet and trade the perp together on one card (prepare_combo).",
     inputSchema: z.object({
       coin: z.enum(UPDOWN_COIN_LIST).describe("BTC, ETH, SOL, XRP or HYPE"),
-      minutes: z.union([z.literal(5), z.literal(15), z.literal(60)]).optional().describe("Window length, default 60"),
+      minutes: z.union([z.literal(5), z.literal(15), z.literal(60)]).optional().describe("Window length: World runs 5, 15 and 60 minute windows only. Default 60 (\"the next hour\")"),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: uiMeta,
@@ -596,8 +596,9 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
       const c = (x: number | null) => (x == null ? "n/a" : `${(x * 100).toFixed(1)}¢`);
       const ph = g.phoenix;
       const lean = ph.lean === "long" ? "leaning long" : ph.lean === "short" ? "leaning short" : "flat";
+      if (g.settling) return text(`${g.verdict} Its odds now (World UP ${P(g.world.pUp)}, Phoenix-implied ${P(ph.pUp)}) only reflect a result that is nearly in, so they are not a read on the next ${g.minutes === 60 ? "hour" : "window"}. Say this in one sentence; no other tool calls. Sources: World, Phoenix, ${g.asOf}.`, { view: "gap", ...g });
       return text(`${g.coin}, ${g.minutes}-min window, ${g.window.minutesLeft} min left. World UP ${P(g.world.pUp)} (YES ${c(g.world.yesAsk)}, NO ${c(g.world.noAsk)}) [${g.world.marketId}]. Phoenix implies UP ${P(ph.pUp)}: mark $${ph.markPrice} vs $${ph.openPrice} at the open (${ph.movePct >= 0 ? "+" : ""}${ph.movePct.toFixed(2)}%). Perp traders ${lean} (funding ${ph.fundingAnnualPct?.toFixed(1) ?? "n/a"}%/yr, OI $${Math.round((ph.openInterestUsd ?? 0) / 1e5) / 10}M). Gap ${g.gapPts == null ? "n/a" : `${g.gapPts >= 0 ? "+" : ""}${g.gapPts.toFixed(0)} pts`}. ${g.pick ? `Cheap side: ${g.pick.side.toUpperCase()} at ${c(g.pick.price)} (Phoenix fair ${c(g.pick.fair)}); to act: prepare_bet, or prepare_combo to add a Phoenix ${g.pick.side === "yes" ? "long" : "short"}.` : "No side is cheap after World's spread."} Sources: World, Phoenix, ${g.asOf}.
-The card shows all of this with a gap bar and buttons. Reply in at most two short sentences: who says what and whether there is a trade. No extra tool calls.`, { view: "gap", ...g });
+The card shows all of this with a gap bar and buttons. Reply in two or three short sentences: World's odds against Phoenix's, what perp traders are doing (funding lean, open interest), and whether there is a trade. No extra tool calls.`, { view: "gap", ...g });
     } catch (e) { return fail(e); }
   });
 

@@ -1,12 +1,12 @@
 <p align="center"><a href="https://warhol.trade"><img src="docs/img/banner.png" alt="Warhol: give your AI a wallet"></a></p>
 
 <p align="center">
-  <a href="https://warhol.trade"><img alt="Live at warhol.trade" src="https://img.shields.io/badge/Live-warhol.trade-FFC800?style=flat-square&labelColor=111111"></a>
-  <a href="https://warhol.trade/mcp"><img alt="MCP connector" src="https://img.shields.io/badge/MCP-warhol.trade%2Fmcp-111111?style=flat-square&logo=anthropic&logoColor=white"></a>
-  <a href="https://warhol.trade/app"><img alt="Open the wallet" src="https://img.shields.io/badge/Wallet-Open%20app-E2683C?style=flat-square"></a>
-  <a href="#status"><img alt="Status: beta" src="https://img.shields.io/badge/Status-Beta-FFC800?style=flat-square&labelColor=111111"></a>
-  <a href="#how-solana-is-used"><img alt="Solana mainnet" src="https://img.shields.io/badge/Solana-mainnet-9945FF?style=flat-square&logo=solana&logoColor=white"></a>
-  <a href="#how-coingecko-is-used"><img alt="Data by CoinGecko" src="https://img.shields.io/badge/Data-CoinGecko-8DC63F?style=flat-square&logo=coingecko&logoColor=white"></a>
+  <a href="https://warhol.trade"><img alt="Live at warhol.trade" src="docs/img/badges/live.svg"></a>
+  <a href="https://warhol.trade/mcp"><img alt="MCP connector" src="docs/img/badges/mcp.svg"></a>
+  <a href="https://warhol.trade/app"><img alt="Open the wallet" src="docs/img/badges/wallet.svg"></a>
+  <a href="#status"><img alt="Status: beta" src="docs/img/badges/beta.svg"></a>
+  <a href="#how-solana-is-used"><img alt="Solana mainnet" src="docs/img/badges/solana.svg"></a>
+  <a href="#how-coingecko-is-used"><img alt="Data by CoinGecko" src="docs/img/badges/coingecko.svg"></a>
 </p>
 
 <h3 align="center">A Solana wallet for Claude and ChatGPT.</h3>
