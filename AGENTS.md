@@ -11,7 +11,7 @@ The assistant can research any coin on any chain and act on Solana mainnet: Phoe
 ## How a move works
 
 1. The assistant calls a `prepare_*` tool. Warhol creates an **intent**: the exact trade, a fresh quote, and the result of every check.
-2. Checks run in order: agent paused, app switched on, per-trade limit ($200 default), 24-hour limit ($500), leverage cap, price check against CoinGecko (1.5% for perps, 3% for swaps), price impact, liquidity, balance and network fees. World bets also need 2+ minutes before the market closes and a price between 3¢ and 97¢.
+2. Checks run in order: agent paused, app switched on, per-trade limit ($200 default), 24-hour limit ($500), leverage cap, price check against CoinGecko (1.5% for perps, 3% for swaps), price impact, liquidity, balance and network fees. World bets also need 2+ minutes before the market closes and a price between 3¢ and 97¢ (the prediction market guard: on by default, the user can switch it off under Limits).
 3. A card renders in the chat (MCP Apps, `ui://warhol/card.html`). If the wallet is short, the card says exactly what to send and turns into a Confirm card once the money lands.
 4. The user holds Confirm. Only the card can call `confirm_intent`: the tool is hidden from the model (`_meta.ui.visibility: ["app"]`) and needs a one-time token that only the card receives. Quotes expire after 120 seconds, and prices are checked again at confirm time.
 5. The wallet signs and sends the transaction, and the card shows the outcome with Solscan links. It also passes the result to the assistant's context (`ui/update-model-context`), silently, so its next answer reflects what actually happened.

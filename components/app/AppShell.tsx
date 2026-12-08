@@ -993,7 +993,7 @@ function Limits({ s, refresh, toast }: P) {
     if (!r.ok) return toast("Could not save limits", true);
     const { limits } = await r.json();
     setF({ perActionUsd: limits.perActionUsd, perDayUsd: limits.perDayUsd, maxLeverage: limits.maxLeverage });
-    toast(extra.paused === true ? "Agents paused." : extra.paused === false ? "Agents back on." : "Limits saved.");
+    toast(extra.paused === true ? "Agents paused." : extra.paused === false ? "Agents back on." : extra.worldGuard === false ? "Prediction market guard off: late and extreme-price bets are allowed." : extra.worldGuard === true ? "Prediction market guard on." : "Limits saved.");
     refresh();
   };
   return (
@@ -1014,7 +1014,7 @@ function Limits({ s, refresh, toast }: P) {
         <div className="ap-li static">
           <span className="ap-gi"><img src="/protocols/world.png" alt="" style={{ width: 18, height: 18, borderRadius: "50%" }} /></span>
           <span className="ap-t"><b>Prediction market guard</b><small>No World bet when the market closes within 2 minutes, or when a side costs more than 97¢ or less than 3¢</small></span>
-          <span className="ap-badge2">Always on</span>
+          <Switch on={s.limits.worldGuard} label="Prediction market guard" onChange={(v) => save({ worldGuard: v })} />
         </div>
         <div className="ap-li static">
           <span className="ap-gi"><I d="M7 5v14M17 5v14" /></span>

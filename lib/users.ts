@@ -5,7 +5,8 @@ import { newKeypairBytes, signerFromBytes } from "./solana";
 import { getAddressDecoder } from "@solana/kit";
 
 export type AppKey = "phoenix" | "jupiter" | "staking" | "pump" | "kamino" | "predict";
-export type Limits = { perActionUsd: number; perDayUsd: number; maxLeverage: number; paused: boolean; apps: Record<AppKey, boolean> };
+/** worldGuard: no World bet within 2 minutes of the close or outside 3–97¢. On unless the user turns it off. */
+export type Limits = { perActionUsd: number; perDayUsd: number; maxLeverage: number; paused: boolean; worldGuard: boolean; apps: Record<AppKey, boolean> };
 export const APP_KEYS: AppKey[] = ["phoenix", "jupiter", "staking", "pump", "kamino", "predict"];
 export type Account = { userId: string; loginKind: string; loginId: string; label: string | null; name: string | null; avatarUrl: string | null; wallet: string; limits: Limits; phoenixRegistered: boolean };
 
@@ -49,6 +50,7 @@ export async function getAccount(userId: string): Promise<Account | null> {
       perDayUsd: Number(r.per_day_usd),
       maxLeverage: Number(r.max_leverage),
       paused: r.paused,
+      worldGuard: (r.apps ?? {}).worldGuard !== false,
       apps: Object.fromEntries(APP_KEYS.map((k) => [k, (r.apps ?? {})[k] !== false])) as Record<AppKey, boolean>,
     },
   };
@@ -81,7 +83,7 @@ export async function setLimits(userId: string, l: Partial<Limits>) {
   n.perDayUsd = clamp(Math.max(n.perDayUsd, n.perActionUsd), 1, 50_000);
   n.maxLeverage = clamp(n.maxLeverage, 1, 20);
   await sql()`update limits set per_action_usd = ${n.perActionUsd}, per_day_usd = ${n.perDayUsd},
-    max_leverage = ${n.maxLeverage}, paused = ${n.paused}, updated_at = now() where user_id = ${userId}`;
+    max_leverage = ${n.maxLeverage}, paused = ${n.paused}, apps = apps || ${JSON.stringify({ worldGuard: n.worldGuard })}::jsonb, updated_at = now() where user_id = ${userId}`;
   return n;
 }
 

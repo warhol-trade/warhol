@@ -13,7 +13,7 @@ Warhol is in beta: keys are encrypted on Warhol's server so the chat can sign af
 
 ## How a move works
 
-- A `prepare_*` tool creates an intent: the exact trade, a fresh quote, and every check (agent paused, app on, $200 per trade and $500 per day by default, leverage cap, price check against CoinGecko, price impact, liquidity, balance, fees; World bets also need 2+ minutes before the close and a price between 3¢ and 97¢).
+- A `prepare_*` tool creates an intent: the exact trade, a fresh quote, and every check (agent paused, app on, $200 per trade and $500 per day by default, leverage cap, price check against CoinGecko, price impact, liquidity, balance, fees; World bets also need 2+ minutes before the close and a price between 3¢ and 97¢, unless the user switches that guard off).
 - A card appears in the chat. Only the card can confirm, with a one-time token the model never sees. Quotes last 120 seconds and are checked again at confirm.
 - The wallet signs and sends; the card shows the outcome with Solscan links.
 

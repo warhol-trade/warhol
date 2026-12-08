@@ -11,6 +11,7 @@ export async function POST(req: Request) {
     ...(pick("perDayUsd") !== undefined ? { perDayUsd: pick("perDayUsd") } : {}),
     ...(pick("maxLeverage") !== undefined ? { maxLeverage: pick("maxLeverage") } : {}),
     ...(typeof b.paused === "boolean" ? { paused: b.paused } : {}),
+    ...(typeof b.worldGuard === "boolean" ? { worldGuard: b.worldGuard } : {}),
   });
   return Response.json({ limits: next });
 }
