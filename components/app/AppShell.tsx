@@ -386,13 +386,16 @@ function Allocation({ s }: { s: AppState }) {
   const posParts = positions.map((p) => ({ label: `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}`, usd: Math.max(0, (p.marginUsd ?? 0) + (p.unrealizedPnlUsd ?? 0)) }));
   const posUsd = posParts.reduce((a, x) => a + x.usd, 0);
   const CASHLIKE = ["USDC", "USDT", "CASH"];
-  const stables = s.tokens.filter((t) => CASHLIKE.includes(t.symbol)).reduce((a, t) => a + (t.valueUsd ?? 0), 0) || (s.balances?.usdc ?? 0);
+  // each stablecoin by its own name: USDC, USDT, and CASH (World's settlement coin, where prediction winnings land)
+  const STABLE_LABEL: Record<string, string> = { USDC: "USDC", USDT: "USDT", CASH: "CASH (World)" };
+  const stableParts = s.tokens.filter((t) => CASHLIKE.includes(t.symbol)).map((t) => ({ label: STABLE_LABEL[t.symbol], usd: t.valueUsd ?? t.amount }));
+  if (!stableParts.length && s.balances?.usdc) stableParts.push({ label: "USDC", usd: s.balances.usdc });
   const tokens = s.tokens.filter((t) => !CASHLIKE.includes(t.symbol) && (t.valueUsd ?? 0) > 0.009);
   const betParts = (s.bets ?? []).map((b) => ({ label: `${b.side.toUpperCase()} · ${b.eventTitle ?? b.title ?? b.marketId}`, usd: b.valueUsd ?? 0 }));
   let parts: { label: string; usd: number }[];
   if (by === "asset") {
-    const base = [{ label: "Cash", usd: stables }, { label: "SOL", usd: solUsd }, ...posParts, ...betParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
-    if (pxTotal - posUsd > 0.009) base.push({ label: "Phoenix cash", usd: pxTotal - posUsd });
+    const base = [...stableParts, { label: "SOL", usd: solUsd }, ...posParts, ...betParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
+    if (pxTotal - posUsd > 0.009) base.push({ label: "USDC on Phoenix", usd: pxTotal - posUsd });
     base.sort((a, b) => b.usd - a.usd);
     parts = base.length > 6 ? [...base.slice(0, 5), { label: "Other", usd: base.slice(5).reduce((a, b) => a + b.usd, 0) }] : base;
   } else {
@@ -417,7 +420,7 @@ function Allocation({ s }: { s: AppState }) {
         <div className="ap-alloc">
           <Ring ratio={0} label="$0" sub="total" size={112} />
           <ul className="ap-legend">
-            {[["Cash", PALETTE[0]], ["SOL", PALETTE[1]], ["Positions", PALETTE[2]]].map(([l, c]) => (
+            {[["USDC", PALETTE[0]], ["SOL", PALETTE[1]], ["Positions", PALETTE[2]]].map(([l, c]) => (
               <li key={l}><i style={{ background: c, opacity: 0.35 }} /><span className="ap-trunc">{l}</span><b className="num">$0.00</b><em className="num">0%</em></li>
             ))}
           </ul>
@@ -656,7 +659,7 @@ function WalletPage({ s, deposit, privy, toast, refresh }: P) {
     <>
       <PageHead title="Wallet" sub="One Solana wallet. Money from any chain arrives here." />
       <div className="ap-list">
-        <Item wide icon={<span className="ap-logos"><img src="/tokens/usdc.png" alt="" /><img src="/tokens/usdt.png" alt="" /></span>} title="Cash" sub={`USDC${usdt ? ` ${num4(usdc?.amount ?? s.balances?.usdc ?? 0)} · USDT ${num4(usdt.amount)}` : " and USDT, used for trades"}`} right={usd((usdc?.valueUsd ?? s.balances?.usdc ?? 0) + (usdt?.valueUsd ?? 0))} />
+        <Item wide icon={<span className="ap-logos"><img src="/tokens/usdc.png" alt="" /><img src="/tokens/usdt.png" alt="" /></span>} title={usdt ? "USDC and USDT" : "USDC"} sub={usdt ? `USDC ${num4(usdc?.amount ?? s.balances?.usdc ?? 0)} · USDT ${num4(usdt.amount)}` : `${num4(usdc?.amount ?? s.balances?.usdc ?? 0)} USDC, used for trades`} right={usd((usdc?.valueUsd ?? s.balances?.usdc ?? 0) + (usdt?.valueUsd ?? 0))} />
         <Item icon={<img src="/protocols/solana.png" alt="" />} title="Solana" sub={`${(s.balances?.sol ?? 0).toLocaleString("en-US", { maximumFractionDigits: 4 })} SOL`} right={solUsd != null ? usd(solUsd) : ""} />
         {others.map((t) => (
           <Item key={t.mint} icon={t.icon ? <img src={t.icon} alt="" /> : <b>{t.symbol.slice(0, 2)}</b>} title={t.name} sub={`${t.amount.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${t.symbol}`} right={t.valueUsd != null ? usd(t.valueUsd) : "No price"} />
