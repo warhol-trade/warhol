@@ -50,12 +50,11 @@ export async function marketGap(coinIn: string, minutes: 5 | 15 | 60 = 60, waite
   const g = await readWindow(coinIn, minutes, waited);
   if (!g.settling) return g;
   // the asked-for window is nearly decided and one-sided: show the shortest window that is still live, and say why
-  for (const m of ([15, 5] as const).filter((x) => x < minutes)) {
-    const live = await readWindow(g.coin, m, true).catch(() => null);
-    if (live && !live.settling) {
-      return { ...live, instead: { minutes, pUp: g.world.pUp, yesAsk: g.world.yesAsk, noAsk: g.world.noAsk, closesAt: g.window.closesAt, minutesLeft: g.window.minutesLeft, nextOpensAt: g.settling.nextOpensAt } };
-    }
-  }
+  // of the shorter windows still open, the one closest to a coin flip says the most (a big move can decide them all)
+  const lives = (await Promise.all(([15, 5] as const).filter((x) => x < minutes).map((m) => readWindow(g.coin, m, true).catch(() => null))))
+    .filter((x): x is Gap => !!x && !x.settling && x.world.pUp != null);
+  const live = lives.sort((a, b) => Math.abs(a.world.pUp! - 0.5) - Math.abs(b.world.pUp! - 0.5))[0];
+  if (live) return { ...live, instead: { minutes, pUp: g.world.pUp, yesAsk: g.world.yesAsk, noAsk: g.world.noAsk, closesAt: g.window.closesAt, minutesLeft: g.window.minutesLeft, nextOpensAt: g.settling.nextOpensAt } };
   return g;
 }
 
