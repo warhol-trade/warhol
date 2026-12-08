@@ -157,7 +157,7 @@ Claude finds an image link on the web or **draws a logo** (SVG). On the card you
 - **Sends show the whole address** on the card, flag a first-time address, and refuse a token mint, a token account, a program or the wallet itself.
 - **Short wallet ≠ blocked.** The card shows exactly what to send (Solana or any EVM chain via Relay) and turns into a Confirm card once the money lands. No SOL needed for gas: Warhol turns a few cents of USDC (or CASH) into SOL when a move needs it.
 - **CASH counts as dollars.** World winnings land as CASH (1:1 with USDC). Cards count it as USDC, and at confirm Warhol turns just enough CASH into USDC before it ever sells SOL. Every conversion is its own row in Activity.
-- **The card is the source of truth.** It shows every number and updates itself on Confirm, then posts the real outcome (what filled, what came back) to the chat. Claude keeps its own reply to one line, because chat text cannot change after it is written.
+- **The card is the source of truth.** It shows every number and updates itself on Confirm (what filled, what came back, the Solscan links), and quietly tells Claude the outcome so its next answer is right. One Confirm, no extra prompts. Claude keeps its own reply to one line, because chat text cannot change after it is written.
 - **Disconnect** any AI from the dashboard and its access ends immediately. **Pause all agents** with one switch.
 
 <p align="center"><img src="docs/img/life.png" alt="Life of a trade: you ask, the AI prepares, Warhol checks, a card appears, you confirm, done"></p>

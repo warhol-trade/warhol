@@ -88,6 +88,7 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 .gv{font-size:14px;line-height:1.45;margin-top:12px;color:var(--ink2)}.gv b{color:var(--ink)}
 .legs{display:grid;gap:8px;margin:12px 0 6px}.leg{display:flex;gap:10px;align-items:center;background:var(--soft);border-radius:12px;padding:10px 12px}
 .leg img{width:22px;height:22px;border-radius:50%;flex:none}.leg div{min-width:0;flex:1}.leg b{display:block;font-size:14px}.leg small{display:block;color:var(--mute);font-size:12.5px}.leg .la{font-weight:600;font-size:14px;flex:none}
+.stackgap{height:12px;background:var(--soft)}
 .src{font-size:11.5px;color:var(--faint);margin-top:8px}
 .pos+.pos{border-top:1px solid var(--rule)}
 .pos-h{display:flex;align-items:center;gap:8px}.pos-h img{width:24px;height:24px;border-radius:50%}.pos-h b{font-size:16px;font-weight:600}
@@ -158,7 +159,7 @@ window.addEventListener("message",e=>{const m=e.data;if(!m||m.jsonrpc!=="2.0")re
  if(m.id!=null&&m.method)send({jsonrpc:"2.0",id:m.id,result:{}});
 });
 function theme(ctx){const t=ctx&&ctx.theme;if(t)document.documentElement.dataset.theme=t==="dark"?"dark":"light"}
-function onResult(r){if(!r)return;state=r.structuredContent||state;meta=Object.assign({},meta,(r._meta&&r._meta.warhol)||{});render()}
+function onResult(r){if(!r)return;const keep=state&&state.parentGap;state=r.structuredContent||state;if(keep&&state&&state.view==="intent"&&!state.parentGap)state.parentGap=keep;meta=Object.assign({},meta,(r._meta&&r._meta.warhol)||{});render()}
 function size(){const r=document.getElementById("root");const h=Math.ceil(Math.max(r?r.getBoundingClientRect().bottom:0,document.body.scrollHeight));notify("ui/notifications/size-changed",{width:document.documentElement.clientWidth,height:h})}
 function openLink(url){request("ui/open-link",{url}).catch(()=>window.open(url,"_blank"))}
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -172,7 +173,7 @@ const pill=(t,c)=>'<span class="pill '+c+'">'+esc(t)+'</span>';
 function rows(list,lines){return '<div class="rows'+(lines?" lines":"")+'">'+list.filter(Boolean).map(([k,v,cls])=>'<div class="rw"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+v+'</b></div>').join("")+'</div>'}
 function tiles(a,b){return '<div class="tiles"><div class="tile"><span>'+a[0]+'</span><b>'+a[1]+'</b><small>'+(a[2]||"&nbsp;")+'</small></div><span class="arrow">&rarr;</span><div class="tile"><span>'+b[0]+'</span><b>'+b[1]+'</b><small>'+(b[2]||"&nbsp;")+'</small></div></div>'}
 function render(){clearInterval(timer);const s=state;const root=document.getElementById("root");if(!s)return;
- root.innerHTML=s.view==="intent"?intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):s.view==="positions"?positions(s):s.view==="token"?token(s):s.view==="trending"?trending(s):s.view==="memes"?memes(s):s.view==="predict"?predict(s):s.view==="gap"?gap(s):s.view==="prices"?pricesView(s):s.view==="markets"?markets(s):s.view==="rates"?rates(s):s.view==="limits"?limits(s):'<div class="card">'+head("")+'</div>';
+ root.innerHTML=s.view==="intent"?(s.parentGap?gap(s.parentGap,true)+'<div class="stackgap"></div>':'')+intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):s.view==="positions"?positions(s):s.view==="token"?token(s):s.view==="trending"?trending(s):s.view==="memes"?memes(s):s.view==="predict"?predict(s):s.view==="gap"?gap(s):s.view==="prices"?pricesView(s):s.view==="markets"?markets(s):s.view==="rates"?rates(s):s.view==="limits"?limits(s):'<div class="card">'+head("")+'</div>';
  bind();bindHold();size();
  const it=s.view==="intent"&&s.intent;
  if(it&&it.status==="needs_confirmation")timer=setInterval(()=>{const left=Math.max(0,Math.round((new Date(it.expiresAt)-Date.now())/1000));const el=document.getElementById("left");if(el)el.textContent="Checked against your limits, valid "+left+" s";if(!left){it.status="expired";render()}},1000);
@@ -226,7 +227,7 @@ function predict(s){const ev=(s.events||[]).slice(0,5);
  return '<div class="card">'+head("Prediction markets",'<span class="r">World</span>')+'<div class="bd tight">'+ev.map(e=>'<div class="lab sec">'+esc(e.title)+'</div><div class="lst">'+(e.markets||[]).slice(0,4).map(m=>'<div class="li"><span class="nm"><b>'+esc(m.title||"Yes or no")+'</b><small>'+(m.volumeUsd!=null?cmp(m.volumeUsd)+" volume":"")+'</small></span><span class="vr"><b>'+(m.yesPrice!=null?Math.round(m.yesPrice*100)+"%":"")+'</b><small>YES '+(m.yesPrice!=null?num(m.yesPrice*100,1)+"¢":"")+'</small></span></div>').join("")+'</div>').join("")+'</div>'+srcLine(s)+'</div>'}
 function pricesView(s){const e=Object.entries(s.prices||{});
  return '<div class="card">'+head("Prices",'<span class="r">CoinGecko</span>')+'<div class="bd tight"><div class="lst">'+e.map(([k,v])=>'<div class="li">'+ico(loc(k),k)+'<span class="nm"><b>'+esc(String(k).toUpperCase())+'</b><small>'+esc(v.coingeckoId||"")+'</small></span><span class="vr"><b>'+px(v.usd)+'</b><small>'+chg(v.change24hPct)+'</small></span></div>').join("")+'</div></div>'+srcLine(s)+'</div>'}
-function gap(s){const w=s.world||{},p=s.phoenix||{};const pct=x=>x==null?"n/a":Math.round(x*100)+"%";
+function gap(s,done){const w=s.world||{},p=s.phoenix||{};const pct=x=>x==null?"n/a":Math.round(x*100)+"%";
  const side=s.pick?s.pick.side:(p.pUp>=(w.pUp==null?.5:w.pUp)?"yes":"no");const yes=side==="yes";const price=yes?w.yesAsk:w.noAsk;
  const lo=Math.min(w.pUp==null?p.pUp:w.pUp,p.pUp),hi=Math.max(w.pUp==null?p.pUp:w.pUp,p.pUp);
  const mv=p.movePct||0;const left=s.window?s.window.minutesLeft:null;
@@ -239,7 +240,7 @@ function gap(s){const w=s.world||{},p=s.phoenix||{};const pct=x=>x==null?"n/a":M
  '<div class="gl"><span>0% up</span><span>'+(s.gapPts!=null?'gap '+(s.gapPts>=0?"+":"")+num(s.gapPts,0)+' pts':'')+'</span><span>100%</span></div>'+
  '<div class="gv">'+esc(s.verdict)+'</div>'+
  rows([["Perp traders",(p.lean==="long"?"Lean long":p.lean==="short"?"Lean short":"Flat")+' <small class="mute">funding '+num(p.fundingAnnualPct,1)+'%/yr'+(p.premiumPct!=null?', '+(p.premiumPct>=0?"+":"")+num(p.premiumPct,3)+'% vs oracle':'')+'</small>'],p.openInterestUsd!=null&&["Open interest",cmp(p.openInterestUsd)]],true)+
- (!s.settling&&price!=null&&left>=2&&price>=0.03&&price<=0.97?'<div class="btns"><button class="ghost" data-act="gapbet" data-side="'+side+'">Bet '+(yes?"YES":"NO")+' $1</button><button class="key" data-act="gapboth" data-side="'+side+'">Bet + '+(yes?"long":"short")+' '+esc(s.coin)+' on Phoenix</button></div>':'')+
+ (!done&&!s.settling&&price!=null&&left>=2&&price>=0.03&&price<=0.97?'<div class="btns"><button class="ghost" data-act="gapbet" data-side="'+side+'">Bet '+(yes?"YES":"NO")+' $1</button><button class="key" data-act="gapboth" data-side="'+side+'">Bet + '+(yes?"long":"short")+' '+esc(s.coin)+' on Phoenix</button></div>':'')+
  '<div class="src">'+esc((s.sources||[]).join(" · "))+', '+new Date(s.asOf).toLocaleTimeString()+'</div></div></div>'}
 function markets(s){const m=(s.markets||[]).slice(0,10);
  return '<div class="card">'+head("Perp markets",'<span class="r">Phoenix</span>')+'<div class="bd tight"><div class="lst">'+m.map(x=>'<div class="li">'+ico(x.logo,x.symbol)+'<span class="nm"><b>'+esc(x.symbol)+'</b><small>up to '+x.maxLeverage+'x'+(x.fundingAnnualPct!=null?', funding '+Number(x.fundingAnnualPct).toFixed(1)+'%/yr':'')+'</small></span><span class="vr"><b>'+px(x.markPrice)+'</b><small>'+chg(x.change24hPct)+'</small></span></div>').join("")+'</div>'+
@@ -458,8 +459,8 @@ async function act(a,b,quiet){
  if(a==="positions"){try{onResult(await request("tools/call",{name:"positions",arguments:{symbol:b.dataset.sym}}))}catch(e){}return}
  if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
  if(a==="gapbet"||a==="gapboth"){const g=state;b.disabled=true;b.textContent="Preparing";const side=b.dataset.side;
-  try{onResult(await request("tools/call",a==="gapbet"?{name:"prepare_bet",arguments:{market_id:g.world.marketId,side,usd:1}}
-   :{name:"prepare_combo",arguments:{market_id:g.world.marketId,bet_side:side,bet_usd:1,symbol:g.phoenix.symbol,perp_side:side==="yes"?"long":"short",margin_usd:3,leverage:3}}))}catch(e){b.disabled=false;b.textContent="Try again"}return}
+  try{const prev=state;onResult(await request("tools/call",a==="gapbet"?{name:"prepare_bet",arguments:{market_id:g.world.marketId,side,usd:1}}
+   :{name:"prepare_combo",arguments:{market_id:g.world.marketId,bet_side:side,bet_usd:1,symbol:g.phoenix.symbol,perp_side:side==="yes"?"long":"short",margin_usd:3,leverage:3}}));if(state&&state.view==="intent"){state.parentGap=prev;render()}}catch(e){b.disabled=false;b.textContent="Try again"}return}
  const it=state.intent;if(!it)return;
  if(a==="recheck"){if(b&&!quiet){b.disabled=true;b.textContent="Checking"}try{const r=await request("tools/call",{name:"recheck_intent",arguments:{intent_id:it.id}});const n=r&&r.structuredContent&&r.structuredContent.intent;if(n&&(n.status!=="needs_funding"||!quiet))onResult(r)}catch(e){if(!quiet)fail(e)}return}
  if(a==="img"){const fi=document.getElementById("imgfile");if(fi)fi.click();return}
@@ -468,15 +469,13 @@ async function act(a,b,quiet){
  if(a==="cancel"){b.disabled=true;try{onResult(await request("tools/call",{name:"cancel_intent",arguments:{intent_id:it.id}}))}catch(e){fail(e)}return}
  if(a==="confirm"){it.status="signed";render();
   try{const r=await request("tools/call",{name:"confirm_intent",arguments:{intent_id:it.id,confirm_token:meta.confirmToken||""}});onResult(r);
-   const d=r&&r.structuredContent&&r.structuredContent.intent;if(d){const line="Warhol intent "+d.id+" is now "+d.status+(d.signature?" (tx "+d.signature+")":"")+(d.error?": "+d.error:d.reason?": "+d.reason:"")+".";
-    request("ui/update-model-context",{content:[{type:"text",text:line}]}).catch(()=>{});
-    // the chat's earlier "press Confirm" text never changes by itself: post the outcome so Claude answers with what really happened
-    if(d.status==="done"||d.status==="failed"||d.status==="blocked")request("ui/message",{role:"user",content:[{type:"text",text:result(d)}]}).catch(()=>{})}}
+   // the outcome goes to Claude's context quietly (no chat message: hosts ask the user to approve those), so its next answer knows what happened
+   const d=r&&r.structuredContent&&r.structuredContent.intent;if(d)request("ui/update-model-context",{content:[{type:"text",text:result(d)}]}).catch(()=>{})}
   catch(e){fail(e)}}}
 function result(d){const q=d.quote||{};const h=d.status==="done"?headline(d,q):null;
  const tx=d.kind==="combo"?(q.results||[]).filter(r=>r.signature).map(r=>(r.kind==="bet"?"World":"Phoenix")+" https://solscan.io/tx/"+r.signature).join(", "):d.signature?"https://solscan.io/tx/"+d.signature:"";
  const what=h?h[0].replace(/<[^>]+>/g,"")+(h[1]?" ("+String(h[1]).replace(/<[^>]+>/g,"")+")":""):(d.kind==="combo"?"The two trades":"It")+" did not go through: "+(d.error||d.reason||d.status);
- return "I held Confirm on the Warhol card. "+what+"."+(tx?" "+tx:"")+" Just confirm that back to me in one line."}
+ return "Warhol intent "+d.id+": the user held Confirm on the card. "+what+"."+(tx?" Transactions: "+tx:"")}
 function fail(e){if(state&&state.intent){state.intent.status="failed";state.intent.error=e.message}render()}
 new ResizeObserver(size).observe(document.body);
 request("ui/initialize",{appInfo:{name:"Warhol",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(r=>{theme(r&&r.hostContext);notify("ui/notifications/initialized",{});size()}).catch(()=>{});

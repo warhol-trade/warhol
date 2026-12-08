@@ -69,6 +69,15 @@ const SCENES: Record<string, () => Scene | Promise<Scene>> = {
       reply: `World <b>${Math.round((g.world.pUp ?? 0) * 100)}%</b> up, Phoenix <b>${Math.round(g.phoenix.pUp * 100)}%</b>: ${g.pick ? `${g.pick.side.toUpperCase()} looks cheap at ${Math.round(g.pick.price * 100)}¢.` : "a gap, but World's spread eats it."}`,
       result: { structuredContent: { view: "gap", ...g } } };
   },
+  /** A button on the World vs Phoenix card keeps the comparison and adds the trade card under it. */
+  stack: async () => {
+    const gap = await import("../lib/gap");
+    const { gap: g, intent } = JSON.parse(readFileSync(process.env.COMBO_JSON!, "utf8"));
+    g.verdict = gap.verdictOf({ coin: g.coin, mid: g.world.pUp, pUp: g.phoenix.pUp, pick: g.pick, minutesLeft: g.window.minutesLeft, yesAsk: g.world.yesAsk, noAsk: g.world.noAsk, movePct: g.phoenix.movePct });
+    const it = { ...intent, status: "needs_confirmation", reason: null, quote: { ...intent.quote, funding: null }, expiresAt: new Date(Date.now() + 98_500).toISOString() };
+    return { title: "World vs Phoenix", ask: "World vs Phoenix on BTC this window", used: "World vs Phoenix", reply: "",
+      result: { structuredContent: { view: "intent", intent: it, parentGap: { view: "gap", ...g } }, _meta: { warhol: { confirmToken: "shot" } } } };
+  },
   /** Two trades, one Confirm: a combo card built from a real prepare_combo result saved in COMBO_JSON. */
   combo: async () => {
     const { intent } = JSON.parse(readFileSync(process.env.COMBO_JSON!, "utf8"));

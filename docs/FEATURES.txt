@@ -50,7 +50,8 @@ ACT ON SOLANA (AI prepares, you confirm)
 SAFETY
 - The AI can never sign. It only prepares. You confirm on the card
 - Hold-to-confirm card: shows coin, app and chain, amount, fees, limits, expires in about 2 minutes
-- After Confirm the card posts the real outcome to the chat; Claude keeps its own text to one line while a card is up
+- After Confirm the card shows the outcome and quietly tells Claude, with no extra prompt; Claude keeps its own text to one line while a card is up
+- Buttons on the World vs Phoenix card keep the comparison on top and add the bet or combo card under it
 - Limits: $200 per action, $500 per day, max leverage, per-app on/off, pause all agents
 - Price check vs CoinGecko before you see the card and again when you confirm
 - Swap protection: price impact cap, minimum you will get, new-coin cap
