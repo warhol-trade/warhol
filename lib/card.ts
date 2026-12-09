@@ -110,6 +110,11 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 .chip.up{color:var(--up);background:var(--grnbg)}.chip.dn{color:var(--down);background:var(--redbg)}
 .bd.tight{padding:8px 8px 10px}.lab.sec{padding:8px 8px 4px;font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--faint)}
 .lst{display:grid}.li{display:flex;align-items:center;gap:10px;padding:8px;border-radius:9px;min-width:0}.li:hover{background:var(--soft)}
+.pmr{cursor:pointer}.pmr.on{background:var(--soft)}.pmr:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.pmx{padding:6px 8px 12px;display:flex;flex-direction:column;gap:8px}.pma{display:flex;gap:6px}.pmb{display:flex;gap:8px}
+.pmx button.pmamt{height:30px;padding:0 12px;font-size:13px;border-radius:8px;flex:none}.pmx button.pmamt.on{background:var(--key);color:var(--keyink);border-color:var(--key)}
+.pmx .pmb button{flex:1;height:38px;font-size:14px}.pmx button.pmyes{background:var(--grnbg);color:var(--up);border-color:transparent}.pmx button.pmno{background:var(--redbg);color:var(--down);border-color:transparent}
+.pmx button:disabled{opacity:.45;cursor:default}.pmh{font-size:11.5px;color:var(--faint)}
 .rk{width:16px;font-size:12px;color:var(--faint);text-align:center;flex:none;font-variant-numeric:tabular-nums}
 .ti{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;background:var(--soft)}.tl{display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--ink2)}
 .nm{min-width:0;flex:1}.nm b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nm small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -148,7 +153,7 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 <div id="root"><div class="card"><div class="hd">${MARK}<b>Warhol</b><span class="beta">Beta</span><span class="act">Loading</span></div></div></div>
 <script>
 const PUBLIC_URL=${JSON.stringify(publicUrl)};
-let nextId=1;const pending=new Map();let state=null,meta={},timer=null,tab="solana";
+let nextId=1;const pending=new Map();let state=null,meta={},timer=null,tab="solana",pmSel=null,pmAmt=1;
 function send(m){window.parent.postMessage(m,"*")}
 function request(method,params){const id=nextId++;send({jsonrpc:"2.0",id,method,params});return new Promise((res,rej)=>{pending.set(id,{res,rej});setTimeout(()=>{if(pending.has(id)){pending.delete(id);rej(new Error("No answer from the app"))}},120000)})}
 function notify(method,params){send({jsonrpc:"2.0",method,params})}
@@ -159,7 +164,7 @@ window.addEventListener("message",e=>{const m=e.data;if(!m||m.jsonrpc!=="2.0")re
  if(m.id!=null&&m.method)send({jsonrpc:"2.0",id:m.id,result:{}});
 });
 function theme(ctx){const t=ctx&&ctx.theme;if(t)document.documentElement.dataset.theme=t==="dark"?"dark":"light"}
-function onResult(r){if(!r)return;const keep=state&&state.parentGap;state=r.structuredContent||state;if(keep&&state&&state.view==="intent"&&!state.parentGap)state.parentGap=keep;meta=Object.assign({},meta,(r._meta&&r._meta.warhol)||{});render()}
+function onResult(r){if(!r)return;const keep=state&&state.parentGap,keepL=state&&state.parentList;state=r.structuredContent||state;if(keep&&state&&state.view==="intent"&&!state.parentGap)state.parentGap=keep;if(keepL&&state&&state.view==="intent"&&!state.parentList)state.parentList=keepL;meta=Object.assign({},meta,(r._meta&&r._meta.warhol)||{});render()}
 function size(){const r=document.getElementById("root");const h=Math.ceil(Math.max(r?r.getBoundingClientRect().bottom:0,document.body.scrollHeight));notify("ui/notifications/size-changed",{width:document.documentElement.clientWidth,height:h})}
 function openLink(url){request("ui/open-link",{url}).catch(()=>window.open(url,"_blank"))}
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -173,7 +178,7 @@ const pill=(t,c)=>'<span class="pill '+c+'">'+esc(t)+'</span>';
 function rows(list,lines){return '<div class="rows'+(lines?" lines":"")+'">'+list.filter(Boolean).map(([k,v,cls])=>'<div class="rw"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+v+'</b></div>').join("")+'</div>'}
 function tiles(a,b){return '<div class="tiles"><div class="tile"><span>'+a[0]+'</span><b>'+a[1]+'</b><small>'+(a[2]||"&nbsp;")+'</small></div><span class="arrow">&rarr;</span><div class="tile"><span>'+b[0]+'</span><b>'+b[1]+'</b><small>'+(b[2]||"&nbsp;")+'</small></div></div>'}
 function render(){clearInterval(timer);const s=state;const root=document.getElementById("root");if(!s)return;
- root.innerHTML=s.view==="intent"?(s.parentGap?gap(s.parentGap,true)+'<div class="stackgap"></div>':'')+intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):s.view==="positions"?positions(s):s.view==="token"?token(s):s.view==="trending"?trending(s):s.view==="memes"?memes(s):s.view==="predict"?predict(s):s.view==="gap"?gap(s):s.view==="prices"?pricesView(s):s.view==="markets"?markets(s):s.view==="rates"?rates(s):s.view==="limits"?limits(s):'<div class="card">'+head("")+'</div>';
+ root.innerHTML=s.view==="intent"?(s.parentGap?gap(s.parentGap,true)+'<div class="stackgap"></div>':s.parentList?predict(s.parentList)+'<div class="stackgap"></div>':'')+intent(s.intent):s.view==="wallet"?wallet(s):s.view==="deposit"?deposit(s):s.view==="chart"?chart(s):s.view==="positions"?positions(s):s.view==="token"?token(s):s.view==="trending"?trending(s):s.view==="memes"?memes(s):s.view==="predict"?predict(s):s.view==="gap"?gap(s):s.view==="prices"?pricesView(s):s.view==="markets"?markets(s):s.view==="rates"?rates(s):s.view==="limits"?limits(s):'<div class="card">'+head("")+'</div>';
  bind();bindHold();size();
  const it=s.view==="intent"&&s.intent;
  if(it&&it.status==="needs_confirmation")timer=setInterval(()=>{const left=Math.max(0,Math.round((new Date(it.expiresAt)-Date.now())/1000));const el=document.getElementById("left");if(el)el.textContent="Checked against your limits, valid "+left+" s";if(!left){it.status="expired";render()}},1000);
@@ -224,7 +229,11 @@ function memes(s){const c=(s.coins||[]).slice(0,10),t=s.list==="new"?"Just launc
  const age=m=>m==null?"":m<60?m+"m old":m<1440?Math.round(m/60)+"h old":Math.round(m/1440)+"d old";
  return '<div class="card">'+head(t,'<span class="r">pump.fun</span>')+'<div class="bd tight"><div class="lst">'+c.map((x,i)=>'<div class="li"><span class="rk">'+(i+1)+'</span>'+ico(x.image,x.symbol)+'<span class="nm"><b>$'+esc(x.symbol)+'</b><small>'+esc(x.venue==="PumpSwap"?"Graduated":(x.graduationPct!=null?Math.round(x.graduationPct)+"% to graduation":"On the curve"))+(x.pairedWith&&x.pairedWith!=="SOL"?", paired with "+esc(x.pairedWith):"")+(x.ageMinutes!=null?", "+age(x.ageMinutes):"")+'</small></span><span class="vr"><b>'+(x.marketCapUsd!=null?cmp(x.marketCapUsd):px(x.priceUsd))+'</b><small>'+chg(x.change1hPct!=null?x.change1hPct:x.change24hPct)+'</small></span></div>').join("")+'</div></div>'+srcLine(s)+'</div>'}
 function predict(s){const ev=(s.events||[]).slice(0,5);
- return '<div class="card">'+head("Prediction markets",'<span class="r">World</span>')+'<div class="bd tight">'+ev.map(e=>'<div class="lab sec">'+esc(e.title)+'</div><div class="lst">'+(e.markets||[]).slice(0,4).map(m=>'<div class="li"><span class="nm"><b>'+esc(m.title||"Yes or no")+'</b><small>'+(m.volumeUsd!=null?cmp(m.volumeUsd)+" volume":"")+'</small></span><span class="vr"><b>'+(m.yesPrice!=null?Math.round(m.yesPrice*100)+"%":"")+'</b><small>YES '+(m.yesPrice!=null?num(m.yesPrice*100,1)+"¢":"")+'</small></span></div>').join("")+'</div>').join("")+'</div>'+srcLine(s)+'</div>'}
+ return '<div class="card">'+head("Prediction markets",'<span class="r">World</span>')+'<div class="bd tight">'+ev.map(e=>'<div class="lab sec">'+esc(e.title)+'</div><div class="lst">'+(e.markets||[]).slice(0,4).map(m=>{const on=pmSel===m.marketId;const ok=p=>p!=null&&p>=0.01&&p<=0.99;
+  return '<div class="li pmr'+(on?' on':'')+'" data-act="pmsel" data-id="'+esc(m.marketId)+'" role="button" tabindex="0" aria-expanded="'+on+'"><span class="nm"><b>'+esc(m.title||"Yes or no")+'</b><small>'+(m.volumeUsd!=null?cmp(m.volumeUsd)+" volume":"")+'</small></span><span class="vr"><b>'+(m.yesPrice!=null?Math.round(m.yesPrice*100)+"%":"")+'</b><small>YES '+(m.yesPrice!=null?num(m.yesPrice*100,1)+"¢":"")+'</small></span></div>'+
+  (on?'<div class="pmx"><div class="pma">'+[1,5,10,25].map(v=>'<button class="pmamt'+(pmAmt===v?' on':'')+'" data-act="pmamt" data-v="'+v+'">$'+v+'</button>').join("")+'</div><div class="pmb">'+
+   '<button class="pmyes" data-act="pmbet" data-side="yes" data-id="'+esc(m.marketId)+'"'+(ok(m.yesPrice)?'':' disabled')+'>Buy YES'+(m.yesPrice!=null?' '+num(m.yesPrice*100,1)+'¢':'')+'</button>'+
+   '<button class="pmno" data-act="pmbet" data-side="no" data-id="'+esc(m.marketId)+'"'+(ok(m.noPrice)?'':' disabled')+'>Buy NO'+(m.noPrice!=null?' '+num(m.noPrice*100,1)+'¢':'')+'</button></div><small class="pmh">Shows a card to check; nothing moves until you hold Confirm.</small></div>':'')}).join("")+'</div>').join("")+'</div>'+srcLine(s)+'</div>'}
 function pricesView(s){const e=Object.entries(s.prices||{});
  return '<div class="card">'+head("Prices",'<span class="r">CoinGecko</span>')+'<div class="bd tight"><div class="lst">'+e.map(([k,v])=>'<div class="li">'+ico(loc(k),k)+'<span class="nm"><b>'+esc(String(k).toUpperCase())+'</b><small>'+esc(v.coingeckoId||"")+'</small></span><span class="vr"><b>'+px(v.usd)+'</b><small>'+chg(v.change24hPct)+'</small></span></div>').join("")+'</div></div>'+srcLine(s)+'</div>'}
 function gap(s,done){const w=s.world||{},p=s.phoenix||{};const pct=x=>x==null?"n/a":Math.round(x*100)+"%";
@@ -449,7 +458,7 @@ async function pickImage(fi){const f=fi.files&&fi.files[0];if(!f)return;const b=
   const r=await request("tools/call",{name:"set_launch_image",arguments:{intent_id:state.intent.id,data_url:c.toDataURL("image/png")}});
   if(r&&r.isError)throw new Error((r.content&&r.content[0]&&r.content[0].text)||"Could not save the image");onResult(r)}
  catch(e){if(b){b.disabled=false;b.textContent="Add image"}say(e.message||"Could not save the image")}}
-function bind(){document.querySelectorAll("[data-href]").forEach(a=>a.onclick=e=>{e.preventDefault();openLink(a.dataset.href)});document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b));const fi=document.getElementById("imgfile");if(fi)fi.onchange=()=>pickImage(fi);const sv=document.getElementById("svname");if(sv)sv.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();act("save",document.querySelector("[data-act=save]"))}}}
+function bind(){document.querySelectorAll("[data-href]").forEach(a=>a.onclick=e=>{e.preventDefault();openLink(a.dataset.href)});document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b));document.querySelectorAll(".pmr").forEach(r=>r.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();act("pmsel",r)}});const fi=document.getElementById("imgfile");if(fi)fi.onchange=()=>pickImage(fi);const sv=document.getElementById("svname");if(sv)sv.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();act("save",document.querySelector("[data-act=save]"))}}}
 async function act(a,b,quiet){
  if(a==="copy"){const v=(b&&b.dataset.copy)||state.address;try{await navigator.clipboard.writeText(v);b.textContent="Copied"}catch{b.textContent="Select it above"}return}
  if(a==="tab-solana"||a==="tab-any"){tab=a==="tab-any"?"any":"solana";render();return}
@@ -458,6 +467,13 @@ async function act(a,b,quiet){
  if(a==="chart"){b.disabled=true;b.textContent="Drawing";try{onResult(await request("tools/call",{name:"chart",arguments:{coin:b.dataset.sym,interval:"1h",bars:96,indicators:["ema:20","rsi:14"]}}))}catch(e){b.disabled=false;b.textContent="Chart"}return}
  if(a==="positions"){try{onResult(await request("tools/call",{name:"positions",arguments:{symbol:b.dataset.sym}}))}catch(e){}return}
  if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
+ if(a==="pmsel"){const id=b.dataset.id;pmSel=pmSel===id?null:id;render();return}
+ if(a==="pmamt"){pmAmt=Number(b.dataset.v)||1;render();return}
+ if(a==="pmbet"){const list=state.view==="predict"?state:state.parentList;b.disabled=true;b.textContent="Preparing";
+  try{const r=await request("tools/call",{name:"prepare_bet",arguments:{market_id:b.dataset.id,side:b.dataset.side,usd:pmAmt}});
+   if(r&&r.isError)throw new Error((r.content&&r.content[0]&&r.content[0].text)||"Could not prepare");
+   if(state){state.parentList=null;state.parentGap=null}pmSel=null;onResult(r);if(state&&state.view==="intent"&&list){state.parentList=list;render()}}
+  catch(e){b.disabled=false;b.textContent="Try again";const h=document.querySelector(".pmh");if(h)h.textContent=e.message||"Could not prepare the bet"}return}
  if(a==="gapbet"||a==="gapboth"){const g=state;b.disabled=true;b.textContent="Preparing";const side=b.dataset.side;
   try{const prev=state;onResult(await request("tools/call",a==="gapbet"?{name:"prepare_bet",arguments:{market_id:g.world.marketId,side,usd:1}}
    :{name:"prepare_combo",arguments:{market_id:g.world.marketId,bet_side:side,bet_usd:1,symbol:g.phoenix.symbol,perp_side:side==="yes"?"long":"short",margin_usd:3,leverage:3}}));if(state&&state.view==="intent"){state.parentGap=prev;render()}}catch(e){b.disabled=false;b.textContent="Try again"}return}

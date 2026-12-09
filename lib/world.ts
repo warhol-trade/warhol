@@ -125,9 +125,32 @@ function upDownSeries(q: string): string[] {
   const asks = /\bup\b.*\bdown\b|\bup or down\b|\b(5|15|60)\s*-?\s*m(in(ute)?s?)?\b|\bminutes?\b|\bhour(ly)?\b|\b1h\b/i.test(q);
   if (!asks) return [];
   const coins = UPDOWN_COINS.filter(([re]) => re.test(q)).map(([, c]) => c);
+  // "anthropic up or down" names something else (World has up-or-down series beyond these coins): let search find it
+  if (!coins.length && q.toLowerCase().split(/[^a-z0-9$]+/).some((w) => w.length >= 3 && !STOP.has(w) && !UPDOWN_WORDS.has(w))) return [];
   const iv = /\b5\s*-?\s*m(in(ute)?s?)?\b/i.test(q) ? ["5M"] : /\b15\s*-?\s*m(in(ute)?s?)?\b/i.test(q) ? ["15M"] : /\b(60\s*-?\s*m(in(ute)?s?)?|hour(ly)?|1h)\b/i.test(q) ? ["60M"] : ["5M", "15M", "60M"];
   return (coins.length ? coins : ["BTC", "ETH", "SOL"]).flatMap((c) => iv.map((i) => `WX${c}${i}`));
 }
+const UPDOWN_WORDS = new Set(["down", "minute", "minutes", "min", "mins", "hour", "hourly", "crypto", "coin", "coins", "5m", "15m", "60m", "1h"]);
+
+/**
+ * One market from the user's own words ("anthropic up", "bitcoin 5 minutes", "lakers"), so a bet the user already
+ * named takes one tool call and one card. Picks the market whose event and title name the most of the telling words;
+ * a tie between different markets is ambiguous and lists them instead of guessing.
+ */
+export async function findWorldMarket(text: string): Promise<string> {
+  const r = await worldEvents({ query: text, limit: 6, marketsPerEvent: 12 });
+  const words = text.toLowerCase().split(/[^a-z0-9$]+/).filter((w) => w.length >= 2 && !STOP.has(w) && !PICK_STOP.has(w));
+  const all = r.events.flatMap((e) => e.markets.map((m) => ({ e, m, hay: `${e.title} ${m.title ?? ""}`.toLowerCase() })));
+  if (!all.length) throw new Error(`No open World market matches "${text}". Call prediction_markets to search, then prepare_bet with its marketId.`);
+  const score = (h: string) => words.filter((w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[^a-z0-9]/g, "")}`).test(h)).length;
+  const ranked = all.map((x) => ({ ...x, s: score(x.hay) })).sort((a, b) => b.s - a.s);
+  const top = ranked.filter((x) => x.s === ranked[0].s);
+  if (top.length === 1 || all.length === 1) return ranked[0].m.marketId;
+  const opts = top.slice(0, 6).map((x) => `${x.e.title}: ${x.m.title || "Yes/No"} [${x.m.marketId}]`).join("; ");
+  throw new Error(`Several World markets match "${text}": ${opts}. Ask the user which one in one short line (no card was made), then call prepare_bet with that marketId.`);
+}
+const PICK_STOP = new Set(["buy", "sell", "yes", "no", "of", "on", "in", "from", "usd", "dollar", "dollars", "put", "place", "or", "go", "my", "me", "it", "to", "a"]);
+
 function seriesFor(coins?: string[], minutes?: number[]): string[] {
   const cs = (coins?.length ? coins : ["BTC", "ETH", "SOL"]).map((c) => c.toUpperCase()).filter((c) => (UPDOWN_COIN_LIST as readonly string[]).includes(c));
   const ms = (minutes?.length ? minutes : [5, 15, 60]).filter((m) => (UPDOWN_MINUTES as readonly number[]).includes(m));

@@ -4,34 +4,145 @@
 
 Warhol is in beta: keys are encrypted on Warhol's server so the chat can sign after the user confirms. Keep small amounts.
 
-## Connect
+## For reviewers: what to look at
 
-- Claude: Settings → Connectors → Add custom connector → https://warhol.trade/mcp
-- Claude Code: `claude mcp add --transport http warhol https://warhol.trade/mcp`
-- ChatGPT: Settings → Apps → Developer mode → Create app → https://warhol.trade/mcp
-- Dashboard: https://warhol.trade/app (sign in with Google, X, email or a Solana wallet; a Solana wallet is made for you)
+| Question | Where the answer is |
+|---|---|
+| Is it real and live? | `https://warhol.trade/mcp` is the production connector. [docs/TESTS.md](https://github.com/warhol-trade/warhol/blob/main/docs/TESTS.md) lists mainnet transactions made through Claude: World bets and sells, a CASH-paid bet, a World + Phoenix combo on one Confirm, limit orders, DCA, cancels. |
+| Who is it for, what problem? | People who already ask Claude or ChatGPT about markets and want it to act. An AI can read every chart and still can't place a trade; giving it your keys is worse. Warhol lets it act while the user keeps the last word. |
+| Why Solana? | A chat moves at chat speed, so settlement has to as well. Solana confirms in about a second for a fraction of a cent, which makes a $1 bet or a $3 perp worth placing. Phoenix, World, Jupiter, Kamino and pump.fun all live on one chain, so one card can place a World bet and a Phoenix perp together. |
+| What is new here? | (1) A wallet that lives inside the chat, with signing reachable only from a card the model cannot call. (2) `market_gap`: World's crowd odds next to the probability implied by Phoenix's perp market for the same coin and window. (3) `prepare_combo`: a World bet and a Phoenix perp on one card with one Confirm. (4) Automations approved once and run inside the user's limits. |
+| How safe is it? | See Safety model (below). The model only prepares; limits, a CoinGecko price check and a hold-to-confirm card sit between the model and the money. |
+| What was built during the hackathons? | All of it, from 3 to 8 December 2026. The repository history starts with the MCP server itself. The tag `hackathon-2026-12-08` marks the code as it stood at the Solana Perps & Prediction Markets deadline. |
+
+### Try it in two minutes
+
+1. In Claude: Settings → Connectors → Add custom connector → `https://warhol.trade/mcp`. Sign in with Google, X, email or a Solana wallet (Phantom, Solflare). A wallet is made for you.
+2. Ask, in plain words:
+   - "What's trending on Solana right now?" → sourced CoinGecko list
+   - "Chart SOL on the 1h with the 20 EMA and RSI" → candles drawn in the chat
+   - "What does World say about BTC this hour vs Phoenix?" → the World vs Phoenix card
+   - "Buy $1 of Anthropic up on World" → one bet card, nothing else
+   - "Long SOL with $5 at 3x on Phoenix, stop at $120" → a perp card
+   - "Bet $1 BTC is up in 15 minutes and go long BTC 2x with $5, one card" → a combo card
+3. Hold Confirm on the card. The card shows what filled and the Solscan link, and Claude's next answer knows the outcome.
+
+With an empty wallet the card says exactly what to send and where (Solana, or Base, Ethereum, Arbitrum, Optimism, Polygon and BNB Chain through Relay), then turns into a Confirm card once the money lands.
+
+## Everything it does
+
+### Research (read only; every number comes with its source and time)
+
+| Ask | Tool | Source |
+|---|---|---|
+| "What's trending?" on any chain | `trending` | CoinGecko trending coins + trending DEX pools |
+| Any coin, any chain | `token_research`, `price` | CoinGecko |
+| Charts with SMA, EMA, Bollinger, VWAP, RSI, MACD, drawn in the chat | `chart` | Phoenix candles; CoinGecko on-chain OHLCV for other coins |
+| pump.fun trending, new and top coins: market cap, age, % to graduation, what it is paired with | `pump_coins` | CoinGecko on-chain |
+| Perp markets, mark price, funding, open interest | `perp_markets` | Phoenix |
+| Prediction markets: search any topic, or the rolling up-or-down markets for BTC, ETH, SOL, XRP and HYPE every 5, 15 and 60 minutes | `prediction_markets` | World (world.xyz) |
+| World vs Phoenix for the same coin and window, the gap in points, the cheap side after the spread | `market_gap` | World + Phoenix |
+| Lending rates | `lending_rates` | Kamino |
+| Wallet, positions with PnL, open orders, automations, limits, the status of any move | `wallet`, `positions`, `orders`, `automations`, `get_limits`, `intent_status` | Solana RPC, Phoenix, World, Jupiter |
+
+### Act on Solana (each shows a card; nothing moves until the user holds Confirm)
+
+| Ask | Tool | Runs on |
+|---|---|---|
+| "Long SOL with $10 at 3x, stop at $56" / "close it" | `prepare_perp_order`, `prepare_close_position` | Phoenix: 115+ markets incl. memecoins, stocks and gold; leverage, take profit, stop loss |
+| "Bet $1 that BTC is down in 15 minutes" / "sell my bet" | `prepare_bet`, `prepare_sell_bet` | World: CASH or USDC in, YES/NO contract out in one transaction, landed by World Lander. From $1, sell any time before it resolves, winners pay out by themselves in CASH |
+| "Bet on it and go long on Phoenix, one card" | `prepare_combo` | World bet + Phoenix perp, one Confirm; the sum counts against the limits, each leg is priced again at Confirm, World runs first |
+| "Buy $5 of BONK", any token by name or mint | `prepare_swap` | Jupiter (Raydium, Orca, Meteora, Pump and more), tokenized stocks too; new pump.fun coins capped at $25 |
+| "Buy SOL if it drops to $55" / "stop loss at $50" | `prepare_limit_order` | Jupiter limit and stop orders, from $10, up to 90 days |
+| "DCA $10 a day into JUP" | `prepare_dca` | Jupiter DCA, from $10 a round |
+| "Cancel that order" | `prepare_cancel_order` | Jupiter; unfilled money comes back |
+| "Stake 1 SOL as JitoSOL" | `prepare_stake`, `prepare_unstake` | JitoSOL, JupSOL, mSOL, bSOL, INF; works from USDC too |
+| "Lend 50 USDC" | `prepare_lend` | Kamino main market; withdraw any time |
+| "Launch a coin called Banana, ticker BNNA" | `prepare_launch` | pump.fun, paired with SOL, USDC or a stock like NVDAx; optional first buy |
+| "Send 25 USDC to …" | `prepare_withdraw` | SOL, USDC or any SPL / Token-2022 token to any Solana address |
+| "Long SOL 5x with $10 every day", "trailing stop 5%" | `prepare_automation`, `stop_automation` | Warhol automations (below) |
+| Money in | `deposit` | Solana address + QR, or a Relay address on six EVM chains; card or Apple Pay through Privy |
+
+**Card-only tools** (hidden from the model): `confirm_intent`, `cancel_intent`, `recheck_intent`, `save_address`, `set_launch_image`.
+
+### World vs Phoenix
+
+- `market_gap` puts World's odds that a coin closes a 5, 15 or 60 minute window higher next to the chance implied by Phoenix's perp market. That chance comes from the mark price against the window's opening price and recent volatility. It also shows funding, premium and open interest (where perp traders lean), the gap in points, and which World side, if any, is cheap after the spread. When the window asked about is nearly over and one-sided, it shows the live shorter window closest to a coin flip and says so.
+- The card has buttons to bet the cheap side, or to bet and trade the perp together (`prepare_combo`). The comparison stays on top and the trade card stacks under it.
+
+### Automations
+
+Approve once on a card; Warhol runs each round inside the user's limits. A scheduler calls `/api/internal/automations` every 5 minutes.
+
+- Perp DCA: long or short any Phoenix market with $X every 15 min, 30 min, hour, 4 h, 12 h, day or week, for N rounds
+- Entries at a price, or after a % move ("long ETH if it drops 8%")
+- Exits by price or by PnL %, and trailing stops that follow the high
+- Coin launches at a set time, recurring prediction bets, Kamino lending rounds
+- A round that can't run is skipped and never leaves a card waiting; 3 skips in a row pause it. Stop any one from the chat or the dashboard.
+- Recurring token buys stay on Jupiter's own DCA, so those funds sit in Jupiter's vault, not with Warhol.
+
+### Coin images
+
+Claude finds an image link on the web or draws a logo (SVG); on the card the user can also tap Add image and pick a photo. Warhol keeps its own 512×512 PNG copy (SSRF-guarded download, SVG sanitised), so the coin's picture never breaks.
+
+### Dashboard (`/app`)
+
+Home (balance, allocation by coin, today's budget, open positions), Wallet, Activity (every move an AI made, with running automations and a Stop button), Agents (connected AIs; disconnect ends access at once), Approvals, Apps (switch each venue on or off) and Limits (per trade, per day, leverage, the prediction market guard, pause all agents). Light and dark themes.
 
 ## How a move works
 
-- A `prepare_*` tool creates an intent: the exact trade, a fresh quote, and every check (agent paused, app on, $200 per trade and $500 per day by default, leverage cap, price check against CoinGecko, price impact, liquidity, balance, fees; World bets also need 2+ minutes before the close and a price between 3¢ and 97¢, unless the user switches that guard off).
-- A card appears in the chat. Only the card can confirm, with a one-time token the model never sees. Quotes last 120 seconds and are checked again at confirm.
-- The wallet signs and sends; the card shows the outcome with Solscan links.
+1. The assistant calls a `prepare_*` tool. Warhol creates an **intent**: the exact trade, a fresh quote, and the result of every check.
+2. Checks run in order: agent paused, app switched on, per-trade limit ($200 default), 24-hour limit ($500), leverage cap, price check against CoinGecko (1.5% for perps, 3% for swaps), price impact, liquidity, balance and network fees. World bets also need 2+ minutes before the market closes and a price between 3¢ and 97¢ (the prediction market guard: on by default, the user can switch it off under Limits).
+3. A card renders in the chat (MCP Apps, `ui://warhol/card.html`). If the wallet is short, the card says exactly what to send and turns into a Confirm card once the money lands.
+4. The user holds Confirm. Only the card can call `confirm_intent`: the tool is hidden from the model (`_meta.ui.visibility: ["app"]`) and needs a one-time token that only the card receives. Quotes expire after 120 seconds, and prices are checked again at confirm time.
+5. The wallet signs and sends the transaction, and the card shows the outcome with Solscan links. It also passes the result to the assistant's context (`ui/update-model-context`), silently, so its next answer reflects what actually happened. While a card is up, the assistant keeps its own reply to one short line: the card carries the numbers and updates itself.
 
-## What it can do
+## Safety model
 
-- Research: trending coins and pools on any chain, token data, prices, candlestick charts with SMA, EMA, Bollinger, VWAP, RSI and MACD (CoinGecko, Phoenix)
-- Perps: 115+ Phoenix markets (crypto, memecoins, stocks, gold) with leverage, take profit and stop loss
-- Prediction markets: World (world.xyz), including BTC, ETH, SOL, XRP and HYPE up or down every 5, 15 and 60 minutes; bet from $1, sell any time, winners pay out in CASH
-- World vs Phoenix (`market_gap`): World's odds next to the chance Phoenix's perp market implies for the same coin and window, the gap, and the cheap side
-- Two trades, one Confirm (`prepare_combo`): a World bet and a Phoenix perp on one card
-- Swaps, limit and stop orders, and DCA through Jupiter; liquid staking (JitoSOL, JupSOL, mSOL, bSOL, INF); Kamino lending
-- pump.fun: trending, new and top coins; launch a coin with an image
-- Automations: perp DCA, price or % move entries, stop loss, take profit and trailing stops, scheduled launches, recurring bets
-- Money in from Solana or six EVM chains (Relay); sends to any Solana address, shown in full on the card
+- **Prepare, never sign.** No tool the model can see moves money. Signing lives only in `confirmIntent` (`lib/intents.ts`).
+- **Limits and a price check** before the card appears and again at Confirm.
+- **Untrusted text never picks a destination on its own.** Sends show the whole address on the card, flag a first-time address, and refuse a token mint, a token account, a program or the wallet itself.
+- **Users never hit a fee or rent error.** No SOL needed for gas: Warhol turns a few cents of USDC (or CASH) into SOL when a move needs it, with headroom for account rent.
+- **CASH counts as dollars.** World winnings land as CASH (1:1 with USDC); Warhol spends CASH first and converts only what a move needs.
+- **Keys:** one Solana keypair per user, encrypted with AES-256-GCM under a master key held only in the deployment's secrets. Disconnect any AI or pause all agents from the dashboard.
+- **Honest status:** beta, custodial in practice (the server signs after the user confirms). Keep small amounts.
 
-## Docs
+## Hackathon fit
 
-- [README](https://github.com/warhol-trade/warhol#readme): features, safety model, architecture, how CoinGecko and Solana are used, setup
-- [AGENTS.md](https://github.com/warhol-trade/warhol/blob/main/AGENTS.md): how Warhol works and where each part lives in the code
-- [Live tests](https://github.com/warhol-trade/warhol/blob/main/docs/TESTS.md): mainnet runs with transaction links
-- [Features](https://github.com/warhol-trade/warhol/blob/main/docs/FEATURES.txt)
+- **Solana Perps & Prediction Markets** (Phoenix, World, Solflare): Phoenix perps and World prediction markets are the two venues the product was built around, end to end through chat, plus the two tools that join them (`market_gap`, `prepare_combo`). Solflare and Phantom sign-in on the site.
+- **CoinGecko × Superteam Long Tail, AI Agents:** CoinGecko is the research layer and the price guard. Trending coins and pools, token data, on-chain OHLCV for charts and pump.fun lists, and the reference price every perp and swap is checked against before the card shows and again at Confirm. Every number names its source and time. Real Solana transactions in [docs/TESTS.md](https://github.com/warhol-trade/warhol/blob/main/docs/TESTS.md); `.env.example` lists every key.
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `lib/mcp.ts` | Every MCP tool, the server instructions, and the text the model sees |
+| `lib/intents.ts` | The intent engine: prepare functions, checks, limits, `confirmIntent` (the only signing path), combos |
+| `lib/card.ts` | The in-chat card (one HTML page, MCP Apps), its views and hold-to-confirm |
+| `lib/world.ts` | World prediction markets: search, up-or-down series, finding a market from the user's words, Order API, Lander submission, positions |
+| `lib/gap.ts` | World vs Phoenix: the implied probability and the verdict |
+| `lib/phoenix.ts`, `lib/jupiter.ts`, `lib/orders.ts`, `lib/kamino.ts`, `lib/pump.ts`, `lib/relay.ts` | One file per venue |
+| `lib/images.ts` | Coin images: safe download, SVG checks, the 512px copy |
+| `lib/gas.ts`, `lib/gas-swap.ts` | Fees without SOL: Warhol turns a little USDC (or CASH) into SOL when a move needs it |
+| `lib/automations.ts` | Approve once, run each round inside the limits; a scheduler calls `/api/internal/automations` every 5 minutes |
+| `lib/crypto.ts`, `lib/users.ts` | Per-user Solana keypairs, encrypted with AES-256-GCM |
+| `app/` | The site, the dashboard (`/app`), OAuth (`/oauth`), the MCP route (`/mcp`) and APIs |
+| `db/schema.sql` | Postgres schema (users, wallets, intents, automations, coin images, snapshots) |
+| `scripts/card-shots.ts` | Renders the real card inside a Claude-style window for the screenshots |
+| `docs/TESTS.md` | Live mainnet runs with transaction links |
+
+## Data sources
+
+CoinGecko (prices, trending coins and pools, on-chain OHLCV, token data), Phoenix (perp markets, funding, candles), World (prediction markets, order books, positions), Jupiter (swap routes, token prices, orders), Kamino (rates), Relay (deposits from other chains) and Solana RPC (balances). Every tool result names its source and time.
+
+## Working on the code
+
+```bash
+npm install
+cp .env.example .env.local      # fill in your own keys
+npm run dev                     # http://localhost:4410
+npx tsc --noEmit -p .           # type check
+claude mcp add --transport http warhol-dev http://localhost:4410/mcp
+```
+
+Ground rules: the model must never get a path to sign. New money actions go through a `prepare_*` function that returns checks, and execution belongs only in `confirmIntent`. Every number shown to a user needs a source and a time. Keys and `.env*` files never go in git.

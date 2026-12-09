@@ -1,4 +1,4 @@
-import { worldEvents, worldPositions, UPDOWN_COIN_LIST } from "./world";
+import { worldEvents, worldPositions, findWorldMarket, UPDOWN_COIN_LIST } from "./world";
 import { marketGap } from "./gap";
 import { MIN_WORLD_BET_USD } from "./intents";
 import { memeCoins, type MemeList } from "./memes";
@@ -31,7 +31,7 @@ Act on Solana: buy or sell any Solana token through Jupiter (routes across Raydi
 stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), lend on Kamino for yield, and trade perpetual futures on Phoenix
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
 pump.fun: see trending, new and top coins and buy one by its address; launch a new coin, paired with SOL, USDC or a tokenized stock like NVDAx.
-Prediction markets on World (world.xyz, Solana-native): crypto up/down every 5 minutes, sports, politics, economics, culture; bet YES or NO from $1 and sell any time before the market resolves. Winning contracts pay out by themselves in CASH (World's dollar, 1:1); later bets spend CASH first, and prepare_swap turns CASH into USDC. For quick crypto bets call prediction_markets with coin and minutes.
+Prediction markets on World (world.xyz, Solana-native): crypto up/down every 5 minutes, sports, politics, economics, culture; bet YES or NO from $1 and sell any time before the market resolves. Winning contracts pay out by themselves in CASH (World's dollar, 1:1); later bets spend CASH first, and prepare_swap turns CASH into USDC. When the user names the market to bet on, call prepare_bet straight away with market set to their words (one card, no list first); use prediction_markets to browse or when they ask what is out there.
 World vs Phoenix: market_gap puts World's up-or-down odds next to what Phoenix perps imply for the same coin and window, and shows where they disagree; prepare_combo places a World bet and a Phoenix perp on one card with one Confirm.
 Automations: perp DCA (long SOL 5x with $10 every day), entries at a price or after a % move, stop losses, take profits and trailing stops on Phoenix positions (by price or PnL %), launches at a set time, recurring prediction bets; approved once on a card, then each round runs inside the limits (prepare_automation, automations, stop_automation).
 Orders that run on their own: limit and stop orders (buy at a lower price, take profit, stop loss) and DCA (buy a token every hour, day or week), from $10; list and cancel them any time.
@@ -88,7 +88,7 @@ function intentText(it: IntentView): string {
     return `${head}. The wallet needs money first: send ${f?.solana.send} to the Warhol wallet ${f?.solana.address} on Solana${f?.anyChain ? `, or send ETH/USDC from ${f.anyChain.chains.join(", ")} to ${f.anyChain.address} (Relay delivers it as USDC)` : ""}. The card shows the addresses and QR and checks the balance by itself; once the money lands it turns into a Confirm card. Tell the user how much to send and where, not that it was blocked.`;
   }
   if (it.status === "needs_confirmation")
-    return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}. The card already shows every number and the checks, and it updates itself after Confirm, but your chat text cannot change later. So reply with ONE short line, for example "Card's ready: hold Confirm." Do not restate the numbers, checks, expiry or link, and never write that it is not placed or not done yet. When the card reports the outcome, answer that in a line or two.`;
+    return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}. The card already shows every number and the checks, and it updates itself after Confirm, but your chat text cannot change later. So your whole reply is ONE short sentence of at most ten words, for example "Card's ready: hold Confirm." Do not restate the market, side, numbers, checks, time left, expiry or link, and never write that it is not placed or not done yet. When the card reports the outcome, answer that in a line or two.`;
   if (it.status === "blocked") return `${head}. BLOCKED by Warhol's checks: ${it.reason}. Nothing was sent. Tell the user why; they can change limits at ${env.publicUrl}/app.`;
   if (it.status === "done" && it.kind === "combo") return `${head}. Both done on Solana: ${((q.results as { kind: string; signature: string | null }[] | undefined) ?? []).filter((r) => r.signature).map((r) => `${r.kind === "bet" ? "World bet" : "Phoenix perp"} https://solscan.io/tx/${r.signature}`).join("; ")}`;
   if (it.status === "done") return it.explorer ? `${head}. Done on Solana: ${it.explorer}` : `${head}.`;
@@ -382,20 +382,26 @@ export function registerWarhol(server: Server) {
       const r = await worldEvents({ query, category, limit: limit ?? 5, upDown });
       const lines = r.events.map((e) => `${e.title}: ` + e.markets.map((m) => `${m.title || "Yes/No"} [${m.marketId}] YES ${m.yesPrice != null ? (m.yesPrice * 100).toFixed(1) + "¢" : "n/a"} / NO ${m.noPrice != null ? (m.noPrice * 100).toFixed(1) + "¢" : "n/a"}${m.closeTime ? `, closes ${m.closeTime}` : ""}${m.volumeUsd ? `, $${Math.round(m.volumeUsd).toLocaleString("en-US")} volume` : ""}`).join("; "));
       const out = { view: "predict", ...r };
-      return text(`${lines.join("\n") || "No open markets match."}\nSource: ${r.source}, ${r.asOf}.`, out);
+      return text(`${lines.join("\n") || "No open markets match."}\nSource: ${r.source}, ${r.asOf}.${lines.length ? "\nThe card lists these markets and the user can tap any one to pick YES or NO and an amount, which opens a bet card. Do not repeat the list; reply in one or two short lines (at most the one or two markets that answer their question)." : ""}`, out);
     } catch (e) { return fail(e); }
   });
 
   server.registerTool("prepare_bet", {
     title: "Prepare a prediction market bet",
-    description: `Prepare buying YES or NO on one World prediction market with USDC (minimum $${MIN_WORLD_BET_USD}). Get the marketId (starts with WX) from prediction_markets. A winning contract pays $1 and pays out by itself when the market resolves; the card shows the price, contracts, implied chance and payout. Checks limits; the user presses Confirm.`,
-    inputSchema: z.object({ market_id: z.string(), side: z.enum(["yes", "no"]), usd: z.number().positive() }),
+    description: `Prepare buying YES or NO on one World prediction market with USDC (minimum $${MIN_WORLD_BET_USD}). When the user already names the market ("buy $1 of Anthropic up", "$5 NO on the Lakers", "bitcoin up in 5 minutes"), call this tool straight away with market set to their words, without calling prediction_markets first, so the chat shows just this one card. Otherwise pass market_id (starts with WX) from prediction_markets or market_gap. "Up" means YES and "down" means NO on an up-or-down market. A winning contract pays $1 and pays out by itself when the market resolves; the card shows the price, contracts, implied chance and payout. Checks limits; the user presses Confirm.`,
+    inputSchema: z.object({
+      market_id: z.string().optional().describe("Market id (starts with WX) from prediction_markets or market_gap"),
+      market: z.string().optional().describe("Or the market in the user's words, e.g. \"anthropic up 5 minutes\"; Warhol finds it"),
+      side: z.enum(["yes", "no"]), usd: z.number().positive(),
+    }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
-  }, async ({ market_id, side, usd }: { market_id: string; side: "yes" | "no"; usd: number }, ctx: Ctx) => {
+  }, async ({ market_id, market, side, usd }: { market_id?: string; market?: string; side: "yes" | "no"; usd: number }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareBet(userId, { marketId: market_id, side, usd }, agent);
+      const id = market_id?.trim() || (market?.trim() ? await findWorldMarket(market) : null);
+      if (!id) throw new Error("Give market (the user's words) or market_id from prediction_markets.");
+      const { intent, confirmToken } = await prepareBet(userId, { marketId: id, side, usd }, agent);
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
