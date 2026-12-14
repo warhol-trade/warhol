@@ -17,7 +17,7 @@ import { evmDepositAddress } from "./relay";
 import { CHAINS, chainKeyOf, explorerTx, type EvmChainKey } from "./chains/registry";
 import { isEvmSend, prepareEvmSend, runEvmSend } from "./evm-intents";
 import { isEvmSwap, planBring, prepareEvmSwap, prepareSolanaOut, runBring, runEvmSwap, runSolanaOut, type BringLeg } from "./relay-swap";
-import { isAaveLend, prepareAave, runAave } from "./aave";
+import { isAaveForkLend, isAaveLend, prepareAave, runAave } from "./aave";
 import { isVenusLend, prepareVenus, runVenus } from "./venus";
 import { bnbPerpVenue, prepareBnbPerpClose, prepareBnbPerpOpen, runBnbPerp } from "./bnb-perps";
 import { isListaLend, prepareLista, runLista } from "./lista-lend";
@@ -523,7 +523,7 @@ export async function confirmIntent(
       await setStatus(intentId, "filling");
       return setStatus(intentId, "done", { signature: await runVenus(userId, it) });
     }
-    if ((it.kind === "lend" || it.kind === "lend_withdraw") && (it.quote as { venue?: string } | null)?.venue === "Aave") {
+    if ((it.kind === "lend" || it.kind === "lend_withdraw") && ((it.quote as { venue?: string } | null)?.venue === "Aave" || Boolean((it.quote as { aavePool?: string } | null)?.aavePool))) {
       await setStatus(intentId, "filling");
       return setStatus(intentId, "done", { signature: await runAave(userId, it) });
     }
@@ -842,6 +842,7 @@ export async function prepareLend(userId: string, p: LendParams, agent: string |
   if (isVaultLend(p)) return prepareVault(userId, p, agent);
   if (isVenusLend(p)) return prepareVenus(userId, p, agent);
   if (isListaLend(p)) return prepareLista(userId, p, agent);
+  if (isAaveForkLend(p)) return prepareAave(userId, p, agent);
   if (isAaveLend(p)) return prepareAave(userId, p, agent);
   const acct = (await getAccount(userId))!;
   const r = await findKaminoReserve(p.symbol);

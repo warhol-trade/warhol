@@ -316,6 +316,34 @@ for (const name of ["sUSDat", "USDat"]) {
   const an = await call("agent_identity", { agent_id: "999999999999" });
   ok("agent_identity: unknown id says so", an.structuredContent?.found === false);
 }
+// ---- lane D: the whole BNB Chain map, Aave v3 forks (Kinza), tokens and US stocks by name ----
+{
+  type Bp = { name: string; warhol?: string; warholActions?: string[] };
+  const bw = await call("bnb_projects", { warhol_only: true, limit: 25 });
+  const bwl: Bp[] = bw.structuredContent?.projects ?? [];
+  ok("bnb_projects: 25 projects Warhol can act on", bwl.length === 25 && bwl.every((p) => p.warhol && p.warholActions?.some((a) => a !== "read only")), bwl.slice(0, 6).map((p) => `${p.name}: ${p.warholActions?.join("/")}`).join("; "));
+  ok("bnb_projects: matches many projects with an action", Number(bw.structuredContent?.matched) >= 60, `matched ${bw.structuredContent?.matched}`);
+  const ball = await call("bnb_projects", { group: "Exchanges (CEX)", limit: 5 });
+  const bal: Bp[] = ball.structuredContent?.projects ?? [];
+  ok("bnb_projects: read-only entries say why", bal.length > 0 && bal.every((p) => typeof p.warhol === "string" && p.warhol.length > 10), bal[0]?.warhol ?? "");
+  const bv = await call("bnb_projects", { query: "Venus Core Pool", limit: 1 });
+  ok("bnb_projects: Venus says lend", (bv.structuredContent?.projects?.[0]?.warholActions ?? []).includes("lend"), bv.structuredContent?.projects?.[0]?.warhol);
+
+  // Kinza Finance (Aave v3 fork): an empty wallet's card is blocked on Balance; Kinza's frozen markets block deposits too
+  const kz = await call("prepare_lend", { symbol: "USDT", amount: 5, venue: "kinza" });
+  const kzq = kz.structuredContent?.intent?.quote, kzc = kz.structuredContent?.intent?.checks ?? [];
+  ok("Kinza: lend card, blocked on Balance", kzq?.venue === "Kinza" && kzq?.chainId === 56 && /^0x/i.test(kzq?.aavePool ?? "") && kzc.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok), `${kz.structuredContent?.intent?.status ?? kz.content?.[0]?.text?.slice(0, 160)} ${kzc.filter((c: { ok: boolean }) => !c.ok).map((c: { name: string; detail: string }) => c.name + ": " + c.detail).join("; ")}`);
+  const kw = await call("prepare_lend", { symbol: "USDT", amount: "all", withdraw: true, venue: "kinza" });
+  ok("Kinza: withdraw card, nothing supplied", kw.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Supplied" && !c.ok), kw.structuredContent?.intent?.status ?? kw.content?.[0]?.text?.slice(0, 160));
+
+  // tokens by name that resolved wrong before (short tickers, shared tickers), and US stocks as tokens
+  for (const [name, sym] of [["ID", "ID"], ["Four", "FORM"], ["NVDA stock", "NVDAB"], ["Tesla stock", "TSLAB"]] as const) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const t = await call("prepare_swap", { from: "USDT", to: name, amount: 5, chain: "bnb" });
+    const tq = t.structuredContent?.intent?.quote;
+    ok(`swap USDT to ${name} by name`, tq?.outSymbol?.toUpperCase() === sym.toUpperCase() && tq?.outAmount > 0 && (!name.includes("stock") || Boolean(tq?.stock)), `${tq?.outAmount} ${tq?.outSymbol} ${tq?.stock ?? ""} ${t.structuredContent?.intent?.status ?? t.content?.[0]?.text?.slice(0, 140)}`);
+  }
+}
 
 // partners and points
 const pr =await call("partners", { name: "renaiss" });

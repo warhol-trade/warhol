@@ -13,6 +13,8 @@ import { evmClient } from "./evm";
 import { resolveToken, SOL_MINT } from "./jupiter";
 import { getBalances, jsonInstruction, sendInstructions, tokenBalance } from "./solana";
 import { prices, tokenOnPlatform } from "./coingecko";
+import { logoByAddress, pickByName } from "./token-names";
+import { bnbStock, parseStockQuery } from "./bnb-stocks";
 import { GAS } from "./gas";
 import { fees } from "./config";
 import { curveAmount, curveCalls, curveOf, curveQuote, type CurveInfo } from "./bnb-curve";
@@ -29,7 +31,7 @@ export const EVM_NEW_TOKEN_MAX_USD = 25;
 
 export type EvmSwapParams = { from: string; to: string; amount: number; amountIn: "token" | "usd"; chain: string; toChain?: string; slippageBps?: number };
 
-type Cur = { chain: ChainKey; address: string; symbol: string; name: string; decimals: number; logo: string | null; verified: boolean };
+type Cur = { chain: ChainKey; address: string; symbol: string; name: string; decimals: number; logo: string | null; verified: boolean; stock?: string };
 
 /** Relay's API; RELAY_API_KEY lifts its keyless rate limit. A rate-limited call is tried once more after a pause. */
 async function relay<T>(path: string, body: unknown, retry = true): Promise<T> {
@@ -43,7 +45,7 @@ async function relay<T>(path: string, body: unknown, retry = true): Promise<T> {
 
 /** A token on a chain, by symbol (gas coin, stablecoin, or Relay's list) or by contract address. */
 /** Partner tokens on EVM chains, by symbol: checked on chain (Lista's slisBNB StakeManager reports this token). */
-const KNOWN_TOKENS: Partial<Record<EvmChainKey, Record<string, { address: string; symbol: string; name: string; logo: string | null }>>> = {
+export const KNOWN_TOKENS: Partial<Record<EvmChainKey, Record<string, { address: string; symbol: string; name: string; logo: string | null }>>> = {
   bnb: {
     SLISBNB: { address: "0xB0b84D294e0C75A6abe60171b70edEb2EFd14A1B", symbol: "slisBNB", name: "Lista Staked BNB", logo: "/partners/lista.png" },
     LISTA: { address: "0xFceB31A79F71AC9CBDCF853519c1b12D379EdC46", symbol: "LISTA", name: "Lista DAO", logo: "/partners/lista.png" },
@@ -98,6 +100,24 @@ export async function relayToken(k: ChainKey, q: string): Promise<Cur | null> {
   }).catch(() => []);
   const exact = list.filter((x) => isEvmAddress(s) ? x.address.toLowerCase() === s.toLowerCase() : x.symbol.toLowerCase() === s.toLowerCase());
   let pick = exact.find((x) => x.metadata?.verified) ?? exact[0];
+  // by name: the listed coin with the most money behind it wins over tokens that reuse its ticker (token-names.ts)
+  if (!isEvmAddress(s)) {
+    const best = await pickByName(s, c.cgPlatform, exact.map((x) => x.address)).catch(() => null);
+    // a US stock by ticker or name on BNB Chain ("NVDA stock", "Tesla"): its tokenized version (bnb-stocks.ts)
+    if (k === "bnb") {
+      const sq = parseStockQuery(s);
+      const stk = sq.explicit || !best || best.marketCapUsd < 5_000_000 ? await bnbStock(s).catch(() => null) : null;
+      if (stk && (sq.explicit || !best || stk.marketCapUsd > best.marketCapUsd)) {
+        const info = await erc20Info("bnb", stk.address).catch(() => null);
+        if (info) return { chain: k, address: getAddress(stk.address), symbol: info.symbol, name: `${stk.name}, tracks the ${stk.ticker} share price`, decimals: info.decimals, logo: stk.logo, verified: stk.marketCapUsd >= 5_000_000, stock: `Tokenized ${stk.ticker} by ${stk.issuer}: tracks the share price; it is not the share itself` };
+      }
+    }
+    if (best && (best.marketCapUsd > 0 || !pick?.metadata?.verified)) {
+      const rp = exact.find((x) => x.address.toLowerCase() === best.address.toLowerCase());
+      const info = await erc20Info(k as EvmChainKey, best.address).catch(() => null);
+      if (info) return { chain: k, address: getAddress(best.address), symbol: info.symbol, name: info.name || best.name, decimals: info.decimals, logo: rp?.metadata?.logoURI ?? best.logo, verified: Boolean(rp?.metadata?.verified) || (best.rank != null && best.rank <= 500) };
+    }
+  }
   // by name, an unverified Relay match loses to the coin CoinGecko ranks (copycat tokens reuse famous tickers)
   if (pick && !pick.metadata?.verified && !isEvmAddress(s)) {
     const cgt = await tokenOnPlatform(s, c.cgPlatform).catch(() => null);
@@ -106,7 +126,7 @@ export async function relayToken(k: ChainKey, q: string): Promise<Cur | null> {
       if (info) return { chain: k, address: getAddress(cgt.address), symbol: info.symbol, name: info.name || cgt.name, decimals: info.decimals, logo: cgt.logo, verified: cgt.rank != null && cgt.rank <= 500 };
     }
   }
-  if (pick) return { chain: k, address: getAddress(pick.address), symbol: pick.symbol, name: pick.name, decimals: pick.decimals, logo: pick.metadata?.logoURI ?? null, verified: Boolean(pick.metadata?.verified) };
+  if (pick) return { chain: k, address: getAddress(pick.address), symbol: pick.symbol, name: pick.name, decimals: pick.decimals, logo: pick.metadata?.logoURI ?? await logoByAddress(c.cgPlatform, pick.address).catch(() => null), verified: Boolean(pick.metadata?.verified) };
   if (isEvmAddress(s)) {
     const info = await erc20Info(k as EvmChainKey, s);
     if (info) return { chain: k, address: getAddress(s), symbol: info.symbol, name: info.name, decimals: info.decimals, logo: null, verified: false };
@@ -220,7 +240,7 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
     toChain: kd, toChainName: CHAINS[kd].name, toChainLogo: CHAINS[kd].logo, bridge, recipient,
     route: [bridge ? `Relay, ${CHAINS[k].name} to ${CHAINS[kd].name}` : `Relay on ${CHAINS[k].name}`],
     inMint: tin.address, inSymbol: tin.symbol, inName: tin.name, inAmount, inIcon: tin.logo, inDecimals: tin.decimals,
-    outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, outAmount, minOut, outIcon: tout.logo, outDecimals: tout.decimals,
+    outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, ...(tout.stock ? { stock: tout.stock } : {}), outAmount, minOut, outIcon: tout.logo, outDecimals: tout.decimals,
     inUsd, outUsd, priceImpactPct: impact, slippagePct: slippageBps / 100,
     rate: `1 ${tin.symbol} = ${(outAmount / inAmount).toPrecision(6)} ${tout.symbol}`,
     raw: { inAmount: atoms.toString(), outAmount: q.details.currencyOut.amount, slippageBps, otherAmountThreshold: q.details.currencyOut.minimumAmount ?? q.details.currencyOut.amount },

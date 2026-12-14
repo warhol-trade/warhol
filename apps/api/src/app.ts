@@ -62,6 +62,24 @@ app.get("/healthz", (c) => c.json({ ok: true }));
 app.get("/c/:id/image.png", (c) => povImage(c.req.raw, c.req.param("id")));
 app.get("/c/:id", (c) => call(r_card_page.GET, c.req.raw, { params: Promise.resolve({ id: c.req.param("id") }) }));
 
+// ERC-8004 agent registration file (registration-v1): the agentURI Warhol registers on BNB Chain's IdentityRegistry
+// 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432. `registrations` gets the agent id once the owner has registered.
+const AGENT_REGISTRATION = {
+  type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  name: "Warhol",
+  description: "1 MCP for all of crypto: a wallet inside Claude and ChatGPT. The AI researches and prepares trades, bets, launches, lending and staking on Solana and BNB Chain; the user confirms every move on a card.",
+  image: "https://warhol.trade/icon.png",
+  services: [
+    { name: "MCP", endpoint: "https://warhol.trade/mcp", version: "2025-06-18" },
+    { name: "web", endpoint: "https://warhol.trade" },
+  ],
+  x402Support: false,
+  active: true,
+  registrations: [] as { agentId: number; agentRegistry: string }[],
+  supportedTrust: ["reputation"],
+};
+app.get("/.well-known/agent-registration.json", (c) => c.json(AGENT_REGISTRATION, 200, { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }));
+
 // Discovery aliases (previously next.config rewrites): clients probe these variants.
 app.get("/.well-known/oauth-protected-resource/*", () => call(r_well_known_oauth_protected_resource.GET));
 app.get("/.well-known/oauth-authorization-server/*", () => call(r_well_known_oauth_authorization_server.GET));

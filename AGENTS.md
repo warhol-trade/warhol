@@ -79,9 +79,10 @@ One EVM address works on BNB Chain, Base, Ethereum, Arbitrum, Optimism, Polygon 
 | "Stake BNB into slisBNB", "Buy sUSD1+", "Buy USDat" | `prepare_swap` | Liquid staking and yield tokens: slisBNB, ankrBNB, BNBx, asBNB, wBETH, SolvBTC, USDu, sUSDu, asUSDF, sUSD1+, USDat, sUSDat |
 | "Bet $2 YES on …" on predict.fun, 42 or Myriad / "sell my 42 tokens" | `prepare_bet`, `prepare_sell_bet` | predict.fun order book (USDT); 42 event tokens on bonding curves (USDT); Myriad AMM markets |
 | "Long BTC 3x with $10 on HertzFlow" / "close it" | `prepare_perp_order`, `prepare_close_position` | HertzFlow perps on BNB Chain: BTC, ETH, BNB, gold; USD1 margin, keeper fee in BNB |
+| "Buy $20 of NVDA stock on BNB", "Tesla stock" | `prepare_swap` | US stocks as tokens on BNB Chain (AlloX bStocks and similar): they track the share price and are not the share itself |
 | "Send 5 USDC to 0x… on Base" | `prepare_withdraw` | Any token to any EVM address |
 
-Read-only on BNB Chain: `find_yields` (the best yields for what the user holds, each with the Warhol action that takes it), `bnb_projects` (BNB Chain projects: what each is, its money and its risk), `partners` and `partner_markets` (predict.fun, 42, Myriad, Probable, Pendle, Ethena and more), `agent_identity` (ERC-8004 agent identities and reputation), `lending_rates` (Aave, Venus, Lista, vaults). `deposit` also gives Trust Wallet send links that fill in the user's Warhol address.
+Read-only on BNB Chain: `find_yields` (the best yields for what the user holds, each with the Warhol action that takes it), `bnb_projects` (313 BNB Chain projects: what each is, its money, its risk, and what Warhol can do with it today), `partners` and `partner_markets` (predict.fun, 42, Myriad, Probable, Pendle, Ethena and more), `agent_identity` (ERC-8004 agent identities and reputation), `lending_rates` (Aave, Venus, Lista, vaults). `deposit` also gives Trust Wallet send links that fill in the user's Warhol address.
 
 **Card-only tools** (hidden from the model): `confirm_intent`, `cancel_intent`, `recheck_intent`, `save_address`, `set_launch_image`.
 
