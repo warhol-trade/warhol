@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { cardHtml } from "../lib/card";
+import { cardHtml } from "../packages/core/src/card";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -61,7 +61,7 @@ const SCENES: Record<string, () => Scene | Promise<Scene>> = {
   /** World vs Phoenix, live: `market_gap` for BTC over 15 minutes, computed when the shot is taken. */
   gap: async () => {
     // GAP_JSON: a market_gap result saved at a moment worth showing (a real disagreement); otherwise compute one now
-    const gap = await import("../lib/gap");
+    const gap = await import("../packages/core/src/gap");
     const g = process.env.GAP_JSON ? JSON.parse(readFileSync(process.env.GAP_JSON, "utf8")).gap : await gap.marketGap("BTC", 15);
     g.verdict = gap.verdictOf({ coin: g.coin, mid: g.world.pUp, pUp: g.phoenix.pUp, pick: g.pick, minutesLeft: g.window.minutesLeft, yesAsk: g.world.yesAsk, noAsk: g.world.noAsk, movePct: g.phoenix.movePct });
     return { title: "World vs Phoenix", ask: "World vs Phoenix on BTC this window: where do they disagree?",
@@ -71,7 +71,7 @@ const SCENES: Record<string, () => Scene | Promise<Scene>> = {
   },
   /** A button on the World vs Phoenix card keeps the comparison and adds the trade card under it. */
   stack: async () => {
-    const gap = await import("../lib/gap");
+    const gap = await import("../packages/core/src/gap");
     const { gap: g, intent } = JSON.parse(readFileSync(process.env.COMBO_JSON!, "utf8"));
     g.verdict = gap.verdictOf({ coin: g.coin, mid: g.world.pUp, pUp: g.phoenix.pUp, pick: g.pick, minutesLeft: g.window.minutesLeft, yesAsk: g.world.yesAsk, noAsk: g.world.noAsk, movePct: g.phoenix.movePct });
     const it = { ...intent, status: "needs_confirmation", reason: null, quote: { ...intent.quote, funding: null }, expiresAt: new Date(Date.now() + 98_500).toISOString() };
@@ -95,7 +95,7 @@ const inline = (v: unknown) => JSON.stringify(v).replace(/<\//g, "<\\/");
 function page(s: Scene, theme: "light" | "dark"): string {
   const card = cardHtml("https://warhol.trade");
   const recents = RECENTS.map((r) => r || s.title);
-  const font = (f: string) => `url("file://${join(ROOT, "fonts", f)}")`;
+  const font = (f: string) => `url("file://${join(ROOT, "packages/core/fonts", f)}")`;
   return `<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8"><style>
 @font-face{font-family:Inter;src:${font("Inter-Regular.ttf")};font-weight:400}
 @font-face{font-family:Inter;src:${font("Inter-Bold.ttf")};font-weight:600 700}
@@ -168,7 +168,7 @@ for y in range(y0, 770):
     if any(sum(abs(a - b) for a, b in zip(im.getpixel((x, y)), bg)) > 30 for x in range(x0, x1, 3)): bottom = y
 im.crop((x0, y0, x1, min(bottom + 30, 780))).save(sys.argv[2])`, png, crop]);
     const webp = (src: string, out: string) => execFileSync("python3", ["-I", "-c", "import sys\nfrom PIL import Image\nImage.open(sys.argv[1]).save(sys.argv[2], 'WEBP', quality=90, method=6)", src, out]);
-    webp(png, join(ROOT, "public/showcase", `${key}-${theme}.webp`));
+    webp(png, join(ROOT, "apps/web/public/showcase", `${key}-${theme}.webp`));
     webp(crop, join(ROOT, "docs/img/chat", `${key}-${theme}.webp`));
     console.log(`${key}-${theme}: public/showcase and docs/img/chat written`);
   }

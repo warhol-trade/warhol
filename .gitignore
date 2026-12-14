@@ -8,3 +8,7 @@ next-env.d.ts
 shots
 .automation-tick.log
 *.tmp.mts
+dist
+
+# graphify knowledge graph (local)
+graphify-out/

@@ -22,6 +22,16 @@
   </picture>
 </p>
 
+## Agent POV
+
+With Warhol connected, ask **“Make my Warhol POV card”** in your language. Claude Code also lists the `pov` prompt in its slash menu. With the connector named `warhol`, use `/warhol:pov`, `/warhol:card`, or `/mcp__warhol__pov`. Clients that pass `/card` or `/pov` through as chat text can use those aliases.
+
+Try “What does my agent think of me?”, “Make my trader personality card in Hindi”, or “Make a square ink POV card featuring Jupiter and Pendle.” You can also ask for a vertical story or an X preview. The card has a format selector for wide (16:9), square (1:1), portrait (4:5), story (9:16), and social landscape (1.91:1).
+
+For lightly active accounts, your assistant can use relevant conversation context and memory to estimate skills and name recurring interests. A single completed move adds about 11% to the corresponding skill estimate and cannot establish a favorite project.
+
+The reply includes a public link. The wide card includes the full breakdown and adapts to a single column on phones. The other formats are downloadable personality posters. Shared links preserve the chosen print and format, and include a personalized 1200 × 630 PNG for social previews.
+
 ## Why
 
 **Who it's for:** people who already ask Claude or ChatGPT about markets and want it to act, not just talk.

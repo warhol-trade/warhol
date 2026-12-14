@@ -1,0 +1,14 @@
+{
+  "name": "@warhol/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env.local --import tsx src/worker.ts",
+    "build": "node ../api/build.mjs src/worker.ts dist/worker.js",
+    "start": "node dist/worker.js"
+  },
+  "dependencies": {
+    "@warhol/core": "*"
+  }
+}

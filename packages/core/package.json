@@ -1,0 +1,11 @@
+{
+  "name": "@warhol/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./db/*": "./db/*",
+    "./fonts/*": "./fonts/*"
+  }
+}

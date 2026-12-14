@@ -1,0 +1,15 @@
+# keep the knowledge graph on code and docs: skip builds, assets and generated data
+node_modules/
+**/.next/
+**/dist/
+**/.vercel/
+apps/web/public/
+packages/core/src/pov/data.ts
+packages/core/src/pov/kit.ts
+packages/core/src/pov/type-pics.ts
+**/*.png
+**/*.webp
+**/*.jpg
+**/*.mp4
+package-lock.json
+.env*

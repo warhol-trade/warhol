@@ -1,4 +1,5 @@
 // End to end as an MCP client would: DCR -> wallet sign-in -> consent -> token -> MCP tools.
+import assert from "node:assert/strict";
 import { generateKeyPairSync, sign, createHash, randomBytes } from "node:crypto";
 const U = process.env.BASE!;
 const j = (r: Response) => r.json();
@@ -43,6 +44,19 @@ console.log("init", init.result?.serverInfo, (init.result?.instructions ?? "").s
 const tools = await rpc("tools/list");
 console.log("tools", tools.result?.tools?.map((t: { name: string; _meta?: { ui?: { visibility?: string[] } } }) => t.name + (t._meta?.ui?.visibility ? `[${t._meta.ui.visibility}]` : "")).join(", "));
 const call = async (name: string, args: unknown = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return r.result ?? r.error; };
+// A new account can already have an extensive relationship with its assistant.
+const fresh = await call("agent_pov");
+assert(typeof fresh.structuredContent.card.pay === "number" && fresh.structuredContent.card.top.length === 3, "every card is full: salary and three apps");
+const fromMemory = await call("agent_pov", { fresh: true,
+  type_code: "STOP", type_runner_up: "ALFA", skill_estimates: { risk_control: 93, thesis_depth: 87 },
+  interests: [{ name: "Pendle", mentions: 3 }], recurring_topic: "Liquidity risk",
+});
+const memory = fromMemory.structuredContent.card;
+assert.equal(memory.type.code, "STOP");
+assert.equal(memory.scores[3], 0.93);
+assert.equal(memory.scores[4], 0.87);
+assert.equal(memory.role, "Portfolio risk analyst");
+assert.equal(memory.top[0].name, "Pendle");
 const w = await call("wallet"); console.log("wallet", w.content?.[0]?.text?.slice(0, 160));
 const pm = await call("perp_markets", { symbols: ["SOL", "BONK"] }); console.log("perp_markets", pm.content?.[0]?.text?.slice(0, 220));
 const tr = await call("trending", { network: "solana", limit: 3 }); console.log("trending", tr.isError ? tr.content[0].text : tr.content?.[0]?.text?.slice(0, 200));
@@ -66,3 +80,54 @@ const ch = await call("chart", { coin: "SOL", interval: "1h", bars: 60, indicato
 console.log("chart", ch.isError ? ch.content[0].text : ch.content?.[0]?.text?.slice(0, 300), "overlays", ch.structuredContent?.overlays?.length, "panes", ch.structuredContent?.panes?.length);
 const lr = await call("lending_rates", { symbols: ["USDC", "SOL", "JITOSOL"] }); console.log("lending", lr.content?.[0]?.text?.slice(0, 300));
 const pl = await call("prepare_lend", { symbol: "USDC", amount: 5 }); console.log("lend", pl.structuredContent?.intent?.status, "|", pl.content?.[0]?.text?.slice(0, 200));
+
+// ---------- Agent POV ----------
+const prompts = await rpc("prompts/list");
+assert(prompts.result?.prompts.some((p: { name: string }) => p.name === "pov"), "POV prompt is discoverable");
+const prompt = await rpc("prompts/get", { name: "pov" });
+assert.match(prompt.result.messages[0].content.text, /POV card/);
+const styledPrompt = await rpc("prompts/get", { name: "card", arguments: { request: "in Korean, ink, square" } });
+assert.match(styledPrompt.result.messages[0].content.text, /Korean, ink, square/);
+const minimal = await call("agent_pov");
+assert.equal(minimal.structuredContent?.card?.lang, "en", "POV works with no arguments");
+assert(minimal.content[0].text.includes("/c/" + minimal.structuredContent.card.id));
+// a second ask within the week returns the same card, so a person sees the same answer in every chat
+const again = await call("agent_pov", { type_code: "WTF?", salary_usd_month: 99999 });
+assert.equal(again.structuredContent.card.id, minimal.structuredContent.card.id, "same card within the week");
+assert.equal(again.structuredContent.card.pay, minimal.structuredContent.card.pay);
+const pt = await call("agent_pov_types"); console.log("pov types", JSON.parse(pt.content[0].text).types.length);
+const pov = await call("agent_pov", { fresh: true,
+  lang: "ko", ratio: "4:5", chats_read: 120, type_code: "STOP", type_runner_up: "ALFA", recurring_topic: "SOL 펀딩비", topic_mentions: 23,
+  best_question: "SOL 펀딩비가 음수로 바뀌면 어떤 World 마켓이 돈이 돼?", best_question_tool: "market_gap",
+  dumbest_question: "방금 거래 취소할 수 있어?", dumbest_note: "새벽 3:12에 질문",
+  interests: [{ name: "Phoenix", mentions: 12 }, { name: "Jupiter", mentions: 7 }, { name: "Hyperliquid", mentions: 4 }],
+});
+const pc = pov.structuredContent?.card;
+console.log("pov", pov.isError ? pov.content[0].text : pov.content[0].text.slice(0, 220));
+console.log("pov card", pc?.type?.code, pc?.lang, pc?.scores?.join(","), pc?.top?.map((p: { name: string; share: number }) => p.name + " " + p.share + "%").join(", "), "| gems", pc?.gems?.map((g: { name: string }) => g.name).join(", "));
+const povUri = tools.result.tools.find((t: { name: string }) => t.name === "agent_pov")?._meta?.ui?.resourceUri;
+const res = await rpc("resources/read", { uri: povUri });
+// a chat app that cached an older widget address (ChatGPT does) still gets the current widget
+for (const old of ["ui://warhol/pov-0000000000.html", "ui://warhol/card-1.html"]) {
+  const r = await rpc("resources/read", { uri: old });
+  assert((r.result?.contents?.[0]?.text ?? "").length > 1000, "old widget address " + old + " answered");
+} console.log("pov widget", povUri, (res.result?.contents?.[0]?.text ?? "").length, "chars");
+const pg = await fetch(`${U}/c/${pc?.id}`); const ph = await pg.text(); console.log("pov page", pg.status, ph.includes("pov-data") ? "has card" : ph.slice(0, 80));
+const img = await fetch(`${U}/pov/types/${pc?.type?.img}.webp`); console.log("pov image", img.status, img.headers.get("content-type"));
+
+assert.equal(pc?.lang, "ko");
+assert.equal(pg.status, 200);
+assert(ph.includes("pov-data"));
+assert.equal(img.status, 200);
+
+assert.equal(pc.ratio ?? "16:9", "16:9"); // one shape: the card is always 16:9
+assert.match(ph, /name="twitter:card" content="summary_large_image"/);
+assert.match(ph, /property="og:image" content="https?:/);
+for (const [ratio, width, height] of [["1.91:1",1200,630],["16:9",1600,900],["1:1",1080,1080],["4:5",1080,1350],["9:16",1080,1920]] as const) {
+  const image = await fetch(`${U}/c/${pc.id}/image.png?ratio=${encodeURIComponent(ratio)}&print=ink`, { headers: { "user-agent": "Twitterbot/1.0" } });
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("content-type"), "image/png");
+  const png = Buffer.from(await image.arrayBuffer());
+  assert.equal(png.readUInt32BE(16), width);
+  assert.equal(png.readUInt32BE(20), height);
+}
