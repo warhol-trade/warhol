@@ -123,7 +123,7 @@ const lq = ld.structuredContent?.intent?.quote;
 ok("Aave lend card on Base", lq?.venue === "Aave" && lq?.chainId === 8453 && lq?.supplyApyPct > 0, `${ld.structuredContent?.intent?.status}: ${ld.structuredContent?.intent?.reason}`);
 const vd = await call("prepare_lend", { symbol: "USDT", amount: 5, venue: "venus" });
 const vq = vd.structuredContent?.intent?.quote;
-ok("Venus lend card on BNB Chain", vq?.venue === "Venus" && vq?.chainId === 56 && vq?.supplyApyPct > 0, `${vq?.supplyApyPct}% ${vd.structuredContent?.intent?.status ?? vd.content?.[0]?.text?.slice(0, 120)}`);
+ok("Venus lend card on BNB Chain", vq?.venue === "Venus" && vq?.chainId === 56 && vq?.supplyApyPct > 0 && /Venus/.test(vd.content?.[0]?.text ?? ""), `${vq?.supplyApyPct}% ${vd.structuredContent?.intent?.status ?? vd.content?.[0]?.text?.slice(0, 120)}`);
 const vr = await call("lending_rates", {});
 ok("lending_rates includes Venus", (vr.structuredContent?.aave ?? []).some((x: { venue?: string }) => x.venue === "Venus"));
 await new Promise((r) => setTimeout(r, 2500));
@@ -144,13 +144,181 @@ ok("Lista: BNB to slisBNB card", lsq?.venue === "Relay" && /slisBNB/i.test(lsq?.
 const pfl = await call("partner_markets", { app: "predict" });
 const pfRow = pfl.structuredContent?.rows?.[0];
 ok("predict.fun markets", Boolean(pfRow?.title) && /market \d+/.test(pfRow?.sub ?? ""), `${pfRow?.title?.slice(0, 60)} ${pfRow?.right}`);
-const pfId = /market (\d+)/.exec(pfRow?.sub ?? "")?.[1];
-const pfb = await call("prepare_bet", { venue: "predict.fun", market_id: pfId, side: "yes", usd: 2 });
-const pfq = pfb.structuredContent?.intent;
+// the first market's book can be empty (a match about to end): try the next few
+let pfb: any, pfq: any;
+for (const row of (pfl.structuredContent?.rows ?? []).slice(0, 5)) {
+  const pfId = /market (\d+)/.exec(row?.sub ?? "")?.[1];
+  pfb = await call("prepare_bet", { venue: "predict.fun", market_id: pfId, side: "yes", usd: 2 });
+  pfq = pfb.structuredContent?.intent;
+  if (pfq?.quote?.price > 0) break;
+}
 ok("predict.fun bet card", pfq?.quote?.venue === "predict.fun" && pfq?.quote?.price > 0, `${pfq?.status} at ${pfq?.quote?.price} (${pfq?.checks?.filter((c: { ok: boolean }) => !c.ok).map((c: { name: string }) => c.name).join(", ") || pfb.content?.[0]?.text?.slice(0, 140)})`);
 
+// Lista Lending vaults, yields, BNB project lookup (14 Dec 2026)
+const li = await call("prepare_lend", { symbol: "USDT", amount: 5, venue: "lista" });
+const liq = li.structuredContent?.intent?.quote;
+ok("Lista lend card: USDT vault on BNB Chain", liq?.venue === "Lista" && liq?.chainId === 56 && /^0x/.test(liq?.vault ?? "") && liq?.supplyApyPct >= 0, `${liq?.vaultName} ${liq?.supplyApyPct}% +${liq?.rewardApyPct}% ${li.structuredContent?.intent?.status ?? li.content?.[0]?.text?.slice(0, 120)}`);
+ok("Lista lend: blocked on balance (empty wallet)", li.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok));
+const lb = await call("prepare_lend", { symbol: "BNB", amount: 0.01, venue: "lista" });
+ok("Lista lend card: BNB in as BNB", lb.structuredContent?.intent?.quote?.native === true && lb.structuredContent?.intent?.quote?.symbol === "BNB" && /Lista Lending/.test(lb.content?.[0]?.text ?? "") && !/Kamino/.test(lb.content?.[0]?.text ?? ""), lb.content?.[0]?.text?.slice(0, 120));
+const lnv = await call("prepare_lend", { symbol: "BNB", amount: 0.01 });
+ok("lend BNB with no venue goes to Lista, not Kamino", lnv.structuredContent?.intent?.quote?.venue === "Lista", lnv.content?.[0]?.text?.slice(0, 100));
+const lrl = await call("lending_rates", {});
+ok("lending_rates includes Lista", (lrl.structuredContent?.aave ?? []).some((x: { venue?: string }) => x.venue === "Lista"));
+const fy = await call("find_yields", { chain: "bnb", token: "USDT" });
+const fyr = fy.structuredContent?.yields ?? [];
+ok("find_yields: USDT on BNB, with Warhol actions", fyr.length > 3 && fyr.some((y: { inWarhol?: unknown }) => y.inWarhol) && fy.structuredContent?.view === "list", fyr.slice(0, 3).map((y: { project: string; apyPct: number }) => `${y.project} ${y.apyPct?.toFixed?.(2)}%`).join(", "));
+const fyb = await call("find_yields", { chain: "base", stablecoins_only: true, limit: 5 });
+ok("find_yields: Base stablecoins", (fyb.structuredContent?.yields ?? []).length === 5);
+const bp = await call("bnb_projects", { query: "venus" });
+ok("bnb_projects: Venus", (bp.structuredContent?.projects ?? []).some((x: { name: string }) => /Venus/.test(x.name)) && bp.structuredContent?.rows?.length > 0, bp.structuredContent?.projects?.[0]?.name);
+const bn = await call("bnb_projects", { newest: true, limit: 5 });
+ok("bnb_projects: newest", (bn.structuredContent?.projects ?? []).length === 5);
+const bz = await call("bnb_projects", { query: "zzzznotaproject" });
+ok("bnb_projects: unknown name says so", /No BNB Chain project/.test(bz.content?.[0]?.text ?? ""));
+await new Promise((r) => setTimeout(r, 2500));
+const ak = await call("prepare_swap", { from: "BNB", to: "ankrBNB", amount: 0.01, chain: "bnb" });
+ok("BNB to ankrBNB by name", ak.structuredContent?.intent?.quote?.venue === "Relay" && /ankrBNB/i.test(ak.structuredContent?.intent?.quote?.outSymbol ?? ""), ak.content?.[0]?.text?.slice(0, 120));
+
+// preferences and yields for what the wallet holds
+const pr0 = await call("preferences", {});
+ok("preferences: read", /preferences/.test(pr0.content?.[0]?.text ?? ""), pr0.content?.[0]?.text?.slice(0, 100));
+const pr1 = await call("preferences", { chains: ["solana"], other_chains: "no", risk: "safe" });
+ok("preferences: save", /Saved/.test(pr1.content?.[0]?.text ?? "") && /"risk":"safe"/.test(pr1.content?.[0]?.text ?? ""), pr1.content?.[0]?.text?.slice(0, 120));
+const wy = await call("find_yields", {});
+const wg = wy.structuredContent?.groups ?? [];
+ok("find_yields for an empty wallet follows saved chains (Solana only)", wg.length > 0 && wg.every((g: { chain: string }) => g.chain === "solana"), wg.map((g: { chain: string; rows: unknown[] }) => `${g.chain}:${g.rows.length}`).join(", "));
+await call("preferences", { chains: ["solana", "bnb"], other_chains: "ask", risk: "balanced" });
+
+// memecoins on BNB Chain bonding curves (Four.meme, Flap): coins graduate, so pass fresh ones with FOUR_COIN / FLAP_COIN
+for (const [venue, coin] of [["Four.meme", process.env.FOUR_COIN], ["Flap", process.env.FLAP_COIN]] as const) {
+  if (!coin) { console.log(`SKIP ${venue} curve buy: set ${venue === "Flap" ? "FLAP_COIN" : "FOUR_COIN"}`); continue; }
+  await new Promise((r) => setTimeout(r, 1500));
+  const cb = await call("prepare_swap", { from: "BNB", to: coin, amount: 0.01, chain: "bnb" });
+  const cq = cb.structuredContent?.intent?.quote;
+  ok(`${venue}: curve buy card`, cq?.venue === venue && cq?.curve?.buy === true && cq?.minOut > 0 && cq?.chainId === 56 && (cb.content?.[0]?.text ?? "").includes(`${venue}'s bonding curve`), `${cq?.outAmount} ${cq?.outSymbol}, ${cb.structuredContent?.intent?.status ?? cb.content?.[0]?.text?.slice(0, 160)}`);
+  const big = await call("prepare_swap", { from: "BNB", to: coin, amount: 1, chain: "bnb" });
+  ok(`${venue}: over $25 is blocked as too risky`, big.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Token" && !c.ok));
+  const cs = await call("prepare_swap", { from: coin, to: "BNB", amount: 1000, chain: "bnb" });
+  const csq = cs.structuredContent?.intent?.quote;
+  ok(`${venue}: curve sell card`, csq?.venue === venue && csq?.curve?.buy === false && csq?.outAmount > 0, `${csq?.outAmount} BNB ${cs.structuredContent?.intent?.status ?? cs.content?.[0]?.text?.slice(0, 160)}`);
+}
+
+// launches on BNB Chain launchpads: card only (a fresh wallet has no BNB, so the first buy is blocked on Balance)
+for (const [pad, venue] of [["four.meme", "Four.meme"], ["flap", "Flap"]] as const) {
+  const l0 = await call("prepare_launch", { name: "E2E Banana", ticker: "E2EB", launchpad: pad, dev_buy_bnb: 0 });
+  const q0 = l0.structuredContent?.intent?.quote, c0 = l0.structuredContent?.intent?.checks ?? [];
+  ok(`${venue}: launch card, no first buy`, q0?.venue === venue && q0?.unit === "BNB" && q0?.chainId === 56 && !c0.some((c: { name: string; ok: boolean }) => c.name === "Launchpad" && !c.ok), `${l0.structuredContent?.intent?.status ?? l0.content?.[0]?.text?.slice(0, 160)} ${c0.filter((c: { ok: boolean }) => !c.ok).map((c: { name: string; detail: string }) => c.name + ": " + c.detail).join("; ")}`);
+  const l1 = await call("prepare_launch", { name: "E2E Banana", ticker: "E2EB", launchpad: pad, dev_buy_bnb: 0.01 });
+  const c1 = l1.structuredContent?.intent?.checks ?? [];
+  ok(`${venue}: first buy blocked on Balance in an empty wallet`, c1.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok) && Number(l1.structuredContent?.intent?.quote?.costSol) >= 0.01, c1.filter((c: { ok: boolean }) => !c.ok).map((c: { name: string }) => c.name).join(", "));
+}
+const lp = await call("prepare_launch", { name: "E2E Banana", ticker: "E2EB" });
+ok("pump.fun stays the default launchpad", lp.structuredContent?.intent?.quote?.venue === "pump.fun");
+
+// any token by name: famous BNB Chain tokens outside Warhol's own list, and the big yield tokens
+for (const [name, sym] of [["TWT", "TWT"], ["THE", "THE"], ["sUSD1+", "sUSD1+"], ["asUSDF", "asUSDF"]] as const) {
+  await new Promise((r) => setTimeout(r, 1200));
+  const t = await call("prepare_swap", { from: "BNB", to: name, amount: 0.01, chain: "bnb" });
+  const tq = t.structuredContent?.intent?.quote;
+  ok(`swap BNB to ${name} by name`, tq?.outSymbol === sym && tq?.outAmount > 0, `${tq?.outAmount} ${tq?.outSymbol} ${t.structuredContent?.intent?.status ?? t.content?.[0]?.text?.slice(0, 140)}`);
+}
+
+// ---- lane A: 42, Myriad, Probable prediction markets on BNB Chain (15 Dec 2026) ----
+const noBal = (i: { checks?: { name: string; ok: boolean }[] } | undefined) => Boolean(i?.checks?.some((c) => c.name === "Balance" && !c.ok));
+const failed = (i: { checks?: { name: string; ok: boolean }[] } | undefined) => i?.checks?.filter((c) => !c.ok).map((c) => c.name).join(", ");
+const ftl = await call("partner_markets", { app: "42" });
+const ftText: string = ftl.content?.[0]?.text ?? "";
+const ftId = /market_id (0x[0-9a-fA-F]{40})/.exec(ftText)?.[1];
+const ftOutcome = new RegExp(`market_id ${ftId}[^\\]]*\\]: ([^;]+?) [\\d.]+¢`).exec(ftText)?.[1];
+ok("42 markets", Boolean(ftl.structuredContent?.rows?.length) && Boolean(ftId) && Boolean(ftOutcome), `${ftl.structuredContent?.rows?.[0]?.title?.slice(0, 60)} (${ftOutcome})`);
+const ftb = await call("prepare_bet", { venue: "42", market_id: ftId, outcome: ftOutcome, side: "yes", usd: 2 });
+const ftq = ftb.structuredContent?.intent;
+ok("42 bet card blocked on Balance (empty wallet)", ftq?.quote?.venue === "42" && Number(ftq?.quote?.contracts) > 0 && noBal(ftq), `${ftq?.status} ${ftq?.quote?.contracts} tokens, pays ${ftq?.quote?.payoutIfWinUsd} (${failed(ftq) || ftb.content?.[0]?.text?.slice(0, 140)})`);
+const fts = await call("prepare_sell_bet", { venue: "42", market_id: ftId, outcome: ftOutcome });
+ok("42 sell: empty wallet holds nothing", fts.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Holding" && !c.ok) ?? /hold no/i.test(fts.content?.[0]?.text ?? ""), fts.content?.[0]?.text?.slice(0, 120));
+const myl = await call("partner_markets", { app: "myriad" });
+const myText: string = myl.content?.[0]?.text ?? "";
+const myM = /market_id (\d+), AMM[^\]]*\]: (.+?) [\d.]+¢/.exec(myText);
+ok("Myriad markets", Boolean(myl.structuredContent?.rows?.length) && Boolean(myM), `${myl.structuredContent?.rows?.[0]?.title?.slice(0, 60)} (${myM?.[1]} ${myM?.[2]})`);
+const myb = await call("prepare_bet", { venue: "myriad", market_id: myM?.[1], outcome: myM?.[2], side: "yes", usd: 2 });
+const myq = myb.structuredContent?.intent;
+ok("Myriad bet card blocked on Balance (empty wallet)", myq?.quote?.venue === "Myriad" && Number(myq?.quote?.contracts) > 0 && noBal(myq), `${myq?.status} ${myq?.quote?.contracts} shares (${failed(myq) || myb.content?.[0]?.text?.slice(0, 140)})`);
+const pbl = await call("partner_markets", { app: "probable" });
+ok("Probable markets (read-only)", Boolean(pbl.structuredContent?.rows?.length) && /probable\.markets\/event\//.test(pbl.structuredContent?.rows?.[0]?.href ?? ""), pbl.structuredContent?.rows?.[0]?.title?.slice(0, 60));
+const p42 = await call("partners", { name: "42.space" });
+ok("partners: 42 is live", p42.structuredContent?.partner?.id === "42" && p42.structuredContent?.partner?.status === "live");
+// ---- end lane A ----
+// ---- lane B: BNB Chain perps (HertzFlow). Prepare only: a fresh wallet is blocked on Balance; nothing is sent.
+{
+  const hm = await call("perp_markets", { venue: "hertzflow" });
+  const ms = hm.structuredContent?.markets ?? [];
+  const btc = ms.find((m: { symbol: string }) => m.symbol === "BTC");
+  ok("HertzFlow: markets with price, leverage and fee", hm.structuredContent?.venue === "HertzFlow" && btc?.markPrice > 0 && btc?.maxLeverage >= 2 && btc?.maxLeverage <= 25 && btc?.takerFeePct > 0, ms.map((m: { symbol: string; markPrice: number }) => `${m.symbol} ${m.markPrice}`).join(", "));
+  const ho = await call("prepare_perp_order", { venue: "hertzflow", symbol: "BTC", side: "long", margin_usd: 10, leverage: 2 });
+  const hi = ho.structuredContent?.intent, hq = hi?.quote, hc = hi?.checks ?? [];
+  ok("HertzFlow: open card on BNB Chain with the keeper fee", hi?.kind === "perp_open" && hq?.venue === "HertzFlow" && hq?.chainId === 56 && hq?.notionalUsd === 20 && Number(hq?.executionFeeBnb) > 0 && hq?.estLiquidationPrice > 0, `${hi?.status} ${hq?.market} mark ${hq?.markPrice} keeper $${Number(hq?.executionFeeUsd ?? 0).toFixed(2)} ${ho.content?.[0]?.text?.slice(0, 120) ?? ""}`);
+  ok("HertzFlow: empty wallet is blocked on Balance", hi?.status === "blocked" && hc.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok) && !hc.some((c: { name: string; ok: boolean }) => (c.name === "Market" || c.name === "Price check") && !c.ok), hc.filter((c: { ok: boolean }) => !c.ok).map((c: { name: string; detail: string }) => `${c.name}: ${c.detail}`).join("; "));
+  const hl = await call("prepare_perp_order", { venue: "hertzflow", symbol: "ETH", side: "short", margin_usd: 10, leverage: 40 });
+  ok("HertzFlow: leverage over the cap is blocked", (hl.structuredContent?.intent?.checks ?? []).some((c: { name: string; ok: boolean }) => c.name === "Leverage" && !c.ok));
+  const hx = await call("prepare_close_position", { venue: "hertzflow", symbol: "BTC" });
+  const xc = hx.structuredContent?.intent;
+  ok("HertzFlow: close card, no position in an empty wallet", xc?.kind === "perp_close" && xc?.quote?.venue === "HertzFlow" && xc?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Position" && !c.ok), xc?.reason ?? hx.content?.[0]?.text?.slice(0, 120));
+  const hp = await call("positions");
+  ok("positions: works with BNB perps included", hp.structuredContent?.view === "positions" && Array.isArray(hp.structuredContent?.positions), hp.content?.[0]?.text?.slice(0, 120));
+  const hz = await call("partners", { name: "hertzflow" });
+  ok("partners: HertzFlow is live", hz.structuredContent?.partner?.status === "live");
+}
+// ---- end lane B
+// ---- lane C: ERC-4626 vaults, native BNB staking, Saturn by name (15 Dec 2026) ----
+const blockedOnBalance = (r: any) => r?.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok);
+const vh = await call("prepare_lend", { symbol: "USDT", amount: 5, venue: "vault" });
+const vhq = vh.structuredContent?.intent?.quote;
+ok("vault: USDT goes to the Venus Liquidity Hub, blocked on Balance", vhq?.venue === "Vault" && vhq?.chainId === 56 && /Liquidity Hub/.test(vhq?.vaultName ?? "") && Number(vhq?.shares) > 0 && blockedOnBalance(vh), `${vhq?.vaultName} ${vhq?.supplyApyPct}% ${vh.structuredContent?.intent?.status ?? vh.content?.[0]?.text?.slice(0, 140)}`);
+const vf = await call("prepare_lend", { symbol: "USDC", amount: 5, venue: "vault", vault: "Venus Flux" });
+ok("vault: Venus Flux USDC by name", /Flux/.test(vf.structuredContent?.intent?.quote?.vaultName ?? "") && blockedOnBalance(vf), vf.content?.[0]?.text?.slice(0, 140));
+const vu = await call("prepare_lend", { symbol: "sUSDu", amount: 5 });
+ok("vault: sUSDu deposit card (7-day exit said)", vu.structuredContent?.intent?.quote?.shareSymbol === "sUSDu" && /cooldown/.test(vu.content?.[0]?.text ?? "") && blockedOnBalance(vu), vu.content?.[0]?.text?.slice(0, 160));
+const vw = await call("prepare_lend", { symbol: "USDT", amount: "all", withdraw: true, venue: "vault" });
+ok("vault: withdraw card blocked (nothing deposited)", vw.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Deposited" && !c.ok), vw.structuredContent?.intent?.reason);
+const vx = await call("prepare_lend", { symbol: "USDT", amount: 5, venue: "vault", vault: "0x000000000000000000000000000000000000dEaD" });
+ok("vault: unlisted address refused", /not on Warhol's checked list/.test(vx.content?.[0]?.text ?? ""), vx.content?.[0]?.text?.slice(0, 100));
+const fyv = await call("find_yields", { chain: "bnb", stablecoins_only: true, in_warhol_only: true, min_tvl_usd: 100000, limit: 25 });
+ok("find_yields: vaults point at prepare_lend venue vault", (fyv.structuredContent?.yields ?? []).some((y: { inWarhol?: { args?: { venue?: string } } }) => y.inWarhol?.args?.venue === "vault"));
+const bs = await call("prepare_bnb_stake", { action: "delegate", amount: 1 });
+const bsq = bs.structuredContent?.intent?.quote;
+ok("BNB staking: 1 BNB with BitLV, blocked on Balance", bsq?.venue === "BNB staking" && bsq?.validator === "BitLV" && bsq?.unbondingDays === 7 && blockedOnBalance(bs), bs.content?.[0]?.text?.slice(0, 160));
+const bs2 = await call("prepare_bnb_stake", { action: "delegate", amount: 0.5 });
+ok("BNB staking: under 1 BNB refused", bs2.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Minimum" && !c.ok));
+const bu = await call("prepare_bnb_stake", { action: "undelegate", amount: "all" });
+ok("BNB staking: unstake card blocked (nothing staked)", bu.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Staked" && !c.ok), bu.content?.[0]?.text?.slice(0, 120));
+const bl = await call("bnb_staking", {});
+ok("bnb_staking: validators listed, BitLV first", bl.structuredContent?.validators?.[0]?.name === "BitLV" && (bl.structuredContent?.validators ?? []).length >= 5);
+const fyb2 = await call("find_yields", { chain: "bnb", token: "BNB" });
+ok("find_yields: BNB shows native staking", (fyb2.structuredContent?.yields ?? []).some((y: { inWarhol?: { tool?: string } }) => y.inWarhol?.tool === "prepare_bnb_stake"));
+for (const name of ["sUSDat", "USDat"]) {
+  await new Promise((r) => setTimeout(r, 1200));
+  const t = await call("prepare_swap", { from: "USDT", to: name, amount: 5, chain: "bnb" });
+  ok(`swap USDT to ${name} by name (Saturn)`, t.structuredContent?.intent?.quote?.outSymbol === name && t.structuredContent?.intent?.quote?.outAmount > 4, `${t.structuredContent?.intent?.quote?.outAmount} ${t.content?.[0]?.text?.slice(0, 120)}`);
+}
+// ---- lane E: Trust Wallet send links on the deposit tool (prepare-only, nothing sent) ----
+{
+  const dt = await call("deposit");
+  const tw = dt.structuredContent?.trustWallet;
+  const e0 = tw?.evm?.[0]?.url ?? "";
+  ok("deposit: Trust Wallet link for USDT on BNB Chain", e0.startsWith("https://link.trustwallet.com/send?") && e0.includes("c20000714_t0x55d398326f99059fF775485246999027B3197955") && e0.toLowerCase().includes((dt.structuredContent?.evm?.address ?? "?").toLowerCase()), e0);
+  ok("deposit: Trust Wallet link for Solana", (tw?.solana?.[0]?.url ?? "").includes("c501_tEPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v") && (tw?.solana?.[0]?.url ?? "").includes(dt.structuredContent?.address ?? "?"));
+  ok("deposit: text mentions Trust Wallet", /Trust Wallet/.test(dt.content?.[0]?.text ?? ""));
+}
+{
+  const ai = await call("agent_identity", { agent_id: "1" });
+  ok("agent_identity: ERC-8004 agent 1 on BNB Chain", ai.structuredContent?.found === true && /^0x[0-9a-fA-F]{40}$/.test(ai.structuredContent?.owner ?? ""), ai.content?.[0]?.text?.slice(0, 120));
+  const an = await call("agent_identity", { agent_id: "999999999999" });
+  ok("agent_identity: unknown id says so", an.structuredContent?.found === false);
+}
+
 // partners and points
-const pr = await call("partners", { name: "renaiss" });
+const pr =await call("partners", { name: "renaiss" });
 ok("partners: Renaiss card", pr.structuredContent?.view === "partner" && pr.structuredContent?.partner?.id === "renaiss");
 const pa = await call("partners", {});
 ok("partners: list", (pa.structuredContent?.partners ?? []).length >= 10);

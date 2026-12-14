@@ -67,12 +67,16 @@ export async function predictfunMarkets(query?: string, limit = 8) {
   const open = markets.filter((m) => m.tradingStatus === "OPEN").slice(0, limit * 2);
   const quotes = open.length ? await pf<Record<string, { bestAsk?: { price: number } | null; bestBid?: { price: number } | null }> | { marketId: number; bestAsk?: { price: number } | null; bestBid?: { price: number } | null }[]>(`/markets/quotes?ids=${open.map((m) => m.id).join(",")}`).catch(() => null) : null;
   const qOf = (id: number) => Array.isArray(quotes) ? quotes.find((q) => q.marketId === id) : (quotes as Record<string, { bestAsk?: { price: number } | null; bestBid?: { price: number } | null }> | null)?.[String(id)];
+  const rows = open.map((m) => {
+    const q = qOf(m.id);
+    const yes = q?.bestAsk?.price ?? null, bid = q?.bestBid?.price ?? null;
+    return { id: m.id, title: m.categoryTitle && m.categoryTitle !== m.question ? `${m.categoryTitle}: ${m.title}` : m.question, question: m.question, yes, no: bid != null ? Math.round((1 - bid) * 1000) / 1000 : null, image: m.imageUrl ?? null, url: pfUrl(m) };
+  });
+  // markets someone is selling into come first: an empty book (often a match about to end) cannot be bet on right now
+  const sellers = (r: { yes: number | null; no: number | null }) => (r.yes != null ? 1 : 0) + (r.no != null ? 1 : 0);
+  rows.sort((x, y) => sellers(y) - sellers(x));
   return {
-    markets: open.map((m) => {
-      const q = qOf(m.id);
-      const yes = q?.bestAsk?.price ?? null, bid = q?.bestBid?.price ?? null;
-      return { id: m.id, title: m.categoryTitle && m.categoryTitle !== m.question ? `${m.categoryTitle}: ${m.title}` : m.question, question: m.question, yes, no: bid != null ? Math.round((1 - bid) * 1000) / 1000 : null, image: m.imageUrl ?? null, url: pfUrl(m) };
-    }),
+    markets: rows,
     source: PREDICTFUN_SOURCE, asOf: new Date().toISOString(),
   };
 }
@@ -147,6 +151,19 @@ async function login(userId: string, from: string, scope: { intentId: string }):
   return token;
 }
 
+/**
+ * Why a bet cannot fill, in words a user can act on: nobody selling this side (common as a match ends), or only a
+ * small amount for sale; with the other side's price when it has sellers.
+ */
+async function thinBookDetail(marketId: number, side: "yes" | "no", asks: [number, number][]): Promise<string> {
+  const S = side.toUpperCase(), O = side === "yes" ? "NO" : "YES";
+  const forSale = asks.reduce((t, [p, q]) => t + p * q, 0);
+  const other = await outcomeAsks(marketId, side === "yes" ? "no" : "yes").catch(() => [] as [number, number][]);
+  const alt = other.length ? ` ${O} is for sale at ${Math.round(other[0][0] * 100)}¢.` : "";
+  if (forSale < 0.01) return `Nobody is selling ${S} on predict.fun for this market right now (this often happens as a match ends).${alt} Or pick another market.`;
+  return `Only about $${forSale.toFixed(2)} of ${S} is for sale on predict.fun right now: bet that much or less.${alt}`;
+}
+
 export type PfBetParams = { marketId: string; side: "yes" | "no"; usd: number };
 
 export async function preparePredictfunBet(userId: string, p: PfBetParams, agent: string | null) {
@@ -161,7 +178,8 @@ export async function preparePredictfunBet(userId: string, p: PfBetParams, agent
   checks.push({ name: "Market", ok: m.tradingStatus === "OPEN", detail: m.tradingStatus === "OPEN" ? "Open for trading on predict.fun" : `predict.fun says ${m.tradingStatus.toLowerCase()}` });
   checks.push({ name: "Minimum", ok: p.usd >= MIN_PREDICTFUN_BET_USD, detail: `predict.fun bets start at $${MIN_PREDICTFUN_BET_USD}` });
   let amt: ReturnType<typeof marketBuyAmounts> | null = null;
-  try { amt = marketBuyAmounts(await outcomeAsks(m.id, p.side), value); } catch (e) { checks.push({ name: "Order book", ok: false, detail: (e as Error).message }); }
+  const asks = await outcomeAsks(m.id, p.side).catch(() => [] as [number, number][]);
+  try { amt = marketBuyAmounts(asks, value); } catch { checks.push({ name: "Order book", ok: false, detail: await thinBookDetail(m.id, p.side, asks) }); }
   const usdtRaw = await evmClient("bnb").readContract({ address: USDT, abi: ABI, functionName: "balanceOf", args: [getAddress(from)] });
   const usdt = Number(formatUnits(usdtRaw, 18));
   checks.push({ name: "Balance", ok: usdtRaw >= value, detail: `${usdt.toFixed(2)} USDT on BNB Chain` });

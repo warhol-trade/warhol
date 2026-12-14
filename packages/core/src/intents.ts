@@ -6,6 +6,7 @@ import { sql } from "./db";
 import { id, sha256, token } from "./crypto";
 import { getAccount, loadSigner, savedAddresses, spentToday, type Account } from "./users";
 import { saveCoinImage } from "./images";
+import { BNB_PADS, padOf, prepareBnbLaunch, runBnbLaunch, type BnbPad } from "./launchpads";
 import { launchCoin, pumpCoinUrl, validateLaunch, findQuoteAsset } from "./pump";
 import { env } from "./env";
 import { addressKind, getBalances, isAddress, sendInstructions, solscanTx, solTransferIx, tokenTransferIxs, usdcTransferIxs, SOL_FEE_RESERVE } from "./solana";
@@ -18,7 +19,13 @@ import { isEvmSend, prepareEvmSend, runEvmSend } from "./evm-intents";
 import { isEvmSwap, planBring, prepareEvmSwap, prepareSolanaOut, runBring, runEvmSwap, runSolanaOut, type BringLeg } from "./relay-swap";
 import { isAaveLend, prepareAave, runAave } from "./aave";
 import { isVenusLend, prepareVenus, runVenus } from "./venus";
+import { bnbPerpVenue, prepareBnbPerpClose, prepareBnbPerpOpen, runBnbPerp } from "./bnb-perps";
+import { isListaLend, prepareLista, runLista } from "./lista-lend";
+import { isVaultLend, prepareVault, runVault } from "./vaults";
+import { isBnbStake, prepareBnbStake, runBnbStake } from "./bnb-stake";
 import { preparePredictfunBet, runPredictfunBet, type PfBetParams } from "./predictfun";
+import { prepareFortyTwoBet, prepareFortyTwoSell, runFortyTwoBet, runFortyTwoSell, type FtBetParams, type FtSellParams } from "./fortytwo";
+import { prepareMyriadBet, prepareMyriadSell, runMyriadBet, runMyriadSell, type MyBetParams, type MySellParams } from "./myriad";
 import { isEvmAddress } from "./evm";
 import { findKaminoReserve, kaminoDeposit, kaminoPositions, kaminoWithdraw } from "./kamino";
 import QRCode from "qrcode";
@@ -55,8 +62,8 @@ export const SOL_KEEP = 0.015;
 
 export type SwapParams = { from: string; to: string; amount: number; amountIn: "token" | "usd"; purpose?: "swap" | "stake" | "unstake"; slippageBps?: number; chain?: string; toChain?: string };
 
-export type PerpOpenParams = { symbol: string; side: "long" | "short"; marginUsd: number; leverage: number; takeProfit?: number | null; stopLoss?: number | null };
-export type PerpCloseParams = { symbol: string };
+export type PerpOpenParams = { symbol: string; side: "long" | "short"; marginUsd: number; leverage: number; takeProfit?: number | null; stopLoss?: number | null; venue?: string };
+export type PerpCloseParams = { symbol: string; venue?: string; side?: "long" | "short" };
 /** Send out: to a saved address (addressId) or to any Solana address typed in chat (to). asset is USDC, SOL or any token the wallet holds. */
 export type WithdrawParams = { asset: string; amount: number; addressId?: string; to?: string; mint?: string; chain?: string; token?: string };
 
@@ -241,11 +248,12 @@ function intentTitle(it: IntentView): string {
   if (it.kind === "perp_open") return `${q.side === "long" ? "Long" : "Short"} ${q.market} ${q.leverage}x`;
   if (it.kind === "perp_close") return `Close ${q.market}`;
   if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : "Swap"} ${q.inSymbol} → ${q.outSymbol}`;
+  if ((it.kind === "lend" || it.kind === "lend_withdraw") && q.view) return String((q.view as { t1?: string }).t1);
   if (it.kind === "lend") return `Lend ${q.symbol} on Kamino`;
   if (it.kind === "lend_withdraw") return `Withdraw ${q.symbol} from Kamino`;
   if (it.kind === "launch") return `Launch $${q.symbol}`;
-  if (it.kind === "bet") return `Bet ${String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
-  if (it.kind === "bet_sell") return `Sell ${String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
+  if (it.kind === "bet") return `Bet ${q.outcome ? String(q.outcome) : String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
+  if (it.kind === "bet_sell") return `Sell ${q.outcome ? String(q.outcome) : String(q.side).toUpperCase()} on ${q.title || q.eventTitle || "a market"}`;
   if (it.kind === "limit") return `${q.side === "buy" ? "Buy" : "Sell"} ${q.symbol} at $${q.priceUsd}`;
   if (it.kind === "dca") return `DCA into ${q.symbol}`;
   if (it.kind === "order_cancel") return `Cancel order`;
@@ -255,6 +263,8 @@ function intentTitle(it: IntentView): string {
 }
 
 export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: string | null) {
+  // a BNB Chain venue (HertzFlow): bnb-perps.ts
+  if (bnbPerpVenue(p.venue)) return prepareBnbPerpOpen(userId, { ...p, venue: p.venue! }, agent);
   const acct = (await getAccount(userId))!;
   const m = await findMarket(p.symbol);
   if (!m) throw new Error(`Phoenix has no ${p.symbol} perp. Call perp_markets to see what is listed.`);
@@ -298,6 +308,7 @@ export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: 
 }
 
 export async function preparePerpClose(userId: string, p: PerpCloseParams, agent: string | null) {
+  if (bnbPerpVenue(p.venue)) return prepareBnbPerpClose(userId, { ...p, venue: p.venue! }, agent);
   const acct = (await getAccount(userId))!;
   const px = await phoenixAccount(acct.wallet);
   const m = await findMarket(p.symbol);
@@ -440,6 +451,10 @@ export async function confirmIntent(
     const gasNeedSol = Number(((it.quote ?? {}) as Record<string, unknown>).gasNeedSol ?? 0);
     const parent: Parent = { id: it.id, title: intentTitle(it) };
     if (gasNeedSol > 0) await ensureSol(userId, signer, gasNeedSol, parent);
+    if ((it.kind === "perp_open" || it.kind === "perp_close") && bnbPerpVenue((it.quote as { venue?: string } | null)?.venue)) {
+      await setStatus(intentId, "filling");
+      return setStatus(intentId, "done", { signature: await runBnbPerp(userId, it) });
+    }
     if (it.kind === "perp_open") {
       const p = it.params as unknown as PerpOpenParams;
       const m = await findMarket(p.symbol);
@@ -492,6 +507,18 @@ export async function confirmIntent(
       const sig = await sendInstructions(signer, ixs, { computeUnits: 60_000 });
       return setStatus(intentId, "done", { signature: sig });
     }
+    if ((it.kind === "lend" || it.kind === "lend_withdraw") && (it.quote as { venue?: string } | null)?.venue === "Vault") {
+      await setStatus(intentId, "filling");
+      return setStatus(intentId, "done", { signature: await runVault(userId, it) });
+    }
+    if ((it.kind === "lend" || it.kind === "lend_withdraw") && (it.quote as { venue?: string } | null)?.venue === "BNB staking") {
+      await setStatus(intentId, "filling");
+      return setStatus(intentId, "done", { signature: await runBnbStake(userId, it) });
+    }
+    if ((it.kind === "lend" || it.kind === "lend_withdraw") && (it.quote as { venue?: string } | null)?.venue === "Lista") {
+      await setStatus(intentId, "filling");
+      return setStatus(intentId, "done", { signature: await runLista(userId, it) });
+    }
     if ((it.kind === "lend" || it.kind === "lend_withdraw") && (it.quote as { venue?: string } | null)?.venue === "Venus") {
       await setStatus(intentId, "filling");
       return setStatus(intentId, "done", { signature: await runVenus(userId, it) });
@@ -507,6 +534,17 @@ export async function confirmIntent(
       const sig = it.kind === "lend" ? await kaminoDeposit(signer, p.reserve, Number(p.amount)) : await kaminoWithdraw(signer, p.reserve, p.amount === "all" ? "all" : Number(p.amount));
       return setStatus(intentId, "done", { signature: sig });
     }
+    if (it.kind === "launch" && BNB_PADS.includes((it.quote as { venue?: string } | null)?.venue as BnbPad)) {
+      const p = it.params as unknown as LaunchParams;
+      await setStatus(intentId, "filling");
+      const r = await runBnbLaunch(userId, it);
+      const launchId = id("lch");
+      await sql()`insert into launches (id, user_id, name, symbol, description, image, twitter, telegram, website, mint, signature)
+        values (${launchId}, ${userId}, ${p.name.trim()}, ${p.symbol.trim().toUpperCase()}, ${p.description ?? null}, ${(it.quote as { image?: string }).image ?? null},
+          ${p.twitter ?? null}, ${p.telegram ?? null}, ${p.website ?? null}, ${r.token || null}, ${r.hash})`;
+      await sql()`update intents set quote = quote || ${JSON.stringify({ mint: r.token, coinUrl: r.coinUrl })}::jsonb where id = ${intentId}`;
+      return setStatus(intentId, "done", { signature: r.hash });
+    }
     if (it.kind === "launch") {
       const p = it.params as unknown as LaunchParams;
       await setStatus(intentId, "filling");
@@ -521,6 +559,12 @@ export async function confirmIntent(
         await sql()`update intents set quote = quote || ${JSON.stringify({ mint: r.mint, coinUrl: pumpCoinUrl(r.mint) })}::jsonb where id = ${intentId}`;
         return setStatus(intentId, "done", { signature: r.signature });
       }
+    }
+    if ((it.kind === "bet" || it.kind === "bet_sell") && ["42", "Myriad"].includes(String((it.quote as { venue?: string } | null)?.venue))) {
+      const v = (it.quote as { venue: string }).venue, buy = it.kind === "bet";
+      await setStatus(intentId, "filling");
+      const run = v === "42" ? (buy ? runFortyTwoBet : runFortyTwoSell) : (buy ? runMyriadBet : runMyriadSell);
+      return setStatus(intentId, "done", { signature: await run(userId, it) });
     }
     if (it.kind === "bet" && (it.quote as { venue?: string } | null)?.venue === "predict.fun") {
       await setStatus(intentId, "filling");
@@ -746,6 +790,10 @@ export type LaunchParams = {
   twitter?: string; telegram?: string; website?: string; devBuySol: number;
   /** pump.fun custom pair: price the coin in this asset instead of SOL (e.g. NVDAx) */
   pairedWith?: string;
+  /** where: pump.fun (Solana, the default), Four.meme or Flap (BNB Chain) */
+  launchpad?: string;
+  /** the first buy on a BNB Chain launchpad, in BNB */
+  devBuyBnb?: number;
 };
 
 /** A new coin on pump.fun, with an optional first buy by the creator. */
@@ -759,6 +807,9 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   if (p.imageSvg || p.imageUrl?.trim()) {
     try { image = await saveCoinImage(acct.userId, { url: p.imageUrl?.trim(), svg: p.imageSvg }); } catch (e) { imgErr = (e as Error).message; }
   }
+  const pad = padOf(p.launchpad);
+  if (!pad) throw new Error(`Warhol launches on pump.fun (Solana), Four.meme or Flap (BNB Chain), not ${p.launchpad}.`);
+  if (pad !== "pump.fun") return prepareBnbLaunch(userId, pad, p, image, { custom: !imgErr && !!(p.imageSvg || p.imageUrl?.trim()), err: imgErr }, agent);
   const pair = p.pairedWith?.trim() ? await findQuoteAsset(p.pairedWith) : null;
   if (p.pairedWith?.trim() && !["sol", "wsol"].includes(p.pairedWith.trim().toLowerCase()) && !pair) throw new Error(`pump.fun can't pair a coin with ${p.pairedWith}. Try a stock like NVDA, TSLA, SPY, AAPL, or USDC.`);
   if (pair && p.devBuySol > 0) throw new Error(`A coin paired with ${pair.symbol} launches without a dev buy. Launch it, then buy it with a swap.`);
@@ -783,11 +834,14 @@ export async function prepareLaunch(userId: string, p: LaunchParams, agent: stri
   return insert(acct, "launch", { ...p, imageUrl: image, imageSvg: undefined }, quote, usd, checks, agent, () => fundingFor(acct, needUsdL, needSol));
 }
 
-export type LendParams = { symbol: string; amount: number | "all"; withdraw?: boolean; chain?: string; venue?: string };
+export type LendParams = { symbol: string; amount: number | "all"; withdraw?: boolean; chain?: string; venue?: string; vault?: string; validator?: string; action?: string };
 
 /** Supply a token on Kamino to earn its rate, or take it back. */
 export async function prepareLend(userId: string, p: LendParams, agent: string | null) {
+  if (isBnbStake(p)) return prepareBnbStake(userId, p as Parameters<typeof prepareBnbStake>[1], agent);
+  if (isVaultLend(p)) return prepareVault(userId, p, agent);
   if (isVenusLend(p)) return prepareVenus(userId, p, agent);
+  if (isListaLend(p)) return prepareLista(userId, p, agent);
   if (isAaveLend(p)) return prepareAave(userId, p, agent);
   const acct = (await getAccount(userId))!;
   const r = await findKaminoReserve(p.symbol);
@@ -971,6 +1025,10 @@ export async function recheckIntent(userId: string, intentId: string) {
     : it.kind === "launch" ? await prepareLaunch(userId, it.params as unknown as LaunchParams, agent)
     : it.kind === "lend" || it.kind === "lend_withdraw" ? await prepareLend(userId, it.params as unknown as LendParams, agent)
     : it.kind === "perp_close" ? await preparePerpClose(userId, it.params as unknown as PerpCloseParams, agent)
+    : it.kind === "bet" && (it.params as { venue?: string }).venue === "42" ? await prepareFortyTwoBet(userId, it.params as unknown as FtBetParams, agent)
+    : it.kind === "bet" && (it.params as { venue?: string }).venue === "myriad" ? await prepareMyriadBet(userId, it.params as unknown as MyBetParams, agent)
+    : it.kind === "bet_sell" && (it.params as { venue?: string }).venue === "42" ? await prepareFortyTwoSell(userId, it.params as unknown as FtSellParams, agent)
+    : it.kind === "bet_sell" && (it.params as { venue?: string }).venue === "myriad" ? await prepareMyriadSell(userId, it.params as unknown as MySellParams, agent)
     : it.kind === "bet" && (it.params as { venue?: string }).venue === "predict.fun" ? await preparePredictfunBet(userId, it.params as unknown as PfBetParams, agent)
     : it.kind === "bet" ? await prepareBet(userId, it.params as unknown as BetParams, agent)
     : it.kind === "combo" ? await prepareCombo(userId, it.params as unknown as ComboParams, agent)

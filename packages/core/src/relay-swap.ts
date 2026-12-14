@@ -12,8 +12,10 @@ import type { SignScope } from "./signer";
 import { evmClient } from "./evm";
 import { resolveToken, SOL_MINT } from "./jupiter";
 import { getBalances, jsonInstruction, sendInstructions, tokenBalance } from "./solana";
-import { prices } from "./coingecko";
+import { prices, tokenOnPlatform } from "./coingecko";
 import { GAS } from "./gas";
+import { fees } from "./config";
+import { curveAmount, curveCalls, curveOf, curveQuote, type CurveInfo } from "./bnb-curve";
 import type { WalletSigner } from "./signer";
 import { ensureEvmAddress, getAccount } from "./users";
 import type { Check, IntentView } from "./intents";
@@ -47,6 +49,31 @@ const KNOWN_TOKENS: Partial<Record<EvmChainKey, Record<string, { address: string
     LISTA: { address: "0xFceB31A79F71AC9CBDCF853519c1b12D379EdC46", symbol: "LISTA", name: "Lista DAO", logo: "/partners/lista.png" },
     CAKE: { address: "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82", symbol: "CAKE", name: "PancakeSwap", logo: "/partners/pancakeswap.png" },
     XVS: { address: "0xcF6BB5389c92Bdda8a3747Ddb454cB7a64626C63", symbol: "XVS", name: "Venus", logo: "/partners/venus.png" },
+    // liquid staking and yield tokens on BNB Chain: checked on chain, and Relay routes BNB into each (14 Dec 2026)
+    ANKRBNB: { address: "0x52F24a5e03aee338Da5fd9Df68D2b6FAe1178827", symbol: "ankrBNB", name: "Ankr Staked BNB", logo: null },
+    BNBX: { address: "0x1bdd3Cf7F79cfB8EdbB955f20ad99211551BA275", symbol: "BNBx", name: "Stader Staked BNB", logo: null },
+    ASBNB: { address: "0x77734e70b6E88b4d82fE632a168EDf6e700912b6", symbol: "asBNB", name: "Aster Staked BNB", logo: "/partners/aster.png" },
+    WBETH: { address: "0xa2E3356610840701BDf5611a53974510Ae27E2e1", symbol: "wBETH", name: "Binance Staked ETH", logo: null },
+    SOLVBTC: { address: "0x4aae823a6a0b376De6A78e74eCC5b079d38cBCf7", symbol: "SolvBTC", name: "Solv BTC", logo: null },
+    XSOLVBTC: { address: "0x1346b618dC92810EC74163e4c27004c921D446a5", symbol: "xSolvBTC", name: "Solv BTC, yield-bearing", logo: null },
+    USDU: { address: "0xeA953eA6634d55dAC6697C436B1e81A679Db5882", symbol: "USDu", name: "Unitas USDu", logo: null },
+    SUSDU: { address: "0x385c279445581a186a4182a5503094ebb652ec71", symbol: "sUSDu", name: "Unitas Staked USDu", logo: null },
+    U: { address: "0xcE24439F2D9C6a2289F741120FE202248B666666", symbol: "U", name: "United Stables", logo: null },
+    ASTER: { address: "0x000ae314e2a2172a039b26378814c252734f556a", symbol: "ASTER", name: "Aster", logo: "/partners/aster.png" },
+    USD1: { address: "0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d", symbol: "USD1", name: "World Liberty Financial USD", logo: "/tokens/usd1.png" },
+    BTCB: { address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", symbol: "BTCB", name: "Bitcoin BEP2", logo: null },
+    // the biggest yield tokens on BNB Chain by money held (DefiLlama, 15 Dec 2026): address matches CoinGecko's, Relay routes BNB in
+    USDF: { address: "0xb3b02E4A9Fb2bD28CC2ff97B0aB3F6B3Ec1eE9D2", symbol: "USDf", name: "Falcon USD", logo: null },
+    ASUSDF: { address: "0x917AF46B3C3c6e1Bb7286B9F59637Fb7C65851Fb", symbol: "asUSDF", name: "Aster asUSDF (Aster USDF yield)", logo: "/partners/aster.png" },
+    "SUSD1+": { address: "0x4F2760B32720F013E900DC92F65480137391199b", symbol: "sUSD1+", name: "Lorenzo sUSD1+ (USD1 yield)", logo: null },
+    USDD: { address: "0x45E51bc23D592EB2DBA86da3985299f7895d66Ba", symbol: "USDD", name: "Decentralized USD", logo: null },
+    FDUSD: { address: "0xc5f0f7b66764F6ec8C8Dff7BA683102295E16409", symbol: "FDUSD", name: "First Digital USD", logo: null },
+    USDE: { address: "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34", symbol: "USDe", name: "Ethena USDe", logo: null },
+    SUSDE: { address: "0x211Cc4DD073734dA055fbF44a2b4667d5E5fE5d2", symbol: "sUSDe", name: "Ethena Staked USDe", logo: null },
+    STBTC: { address: "0xf6718b2701D4a6498eF77D7c152b2137Ab28b8A3", symbol: "stBTC", name: "Lorenzo stBTC", logo: null },
+    // Saturn's dollar on BNB Chain (bridged; the vault itself is on Ethereum): saturncredit.gitbook.io key-addresses, checked on chain 15 Dec 2026
+    USDAT: { address: "0x0Bb150DFa86EA5d7742F07FEfCD8E8edA81D64eF", symbol: "USDat", name: "Saturn USDat", logo: null },
+    SUSDAT: { address: "0x9cd57D3685E6868caCaA8BDCaAf52CBdEBf4fA25", symbol: "sUSDat", name: "Saturn Staked USDat (yield)", logo: null },
   },
 };
 
@@ -70,11 +97,26 @@ export async function relayToken(k: ChainKey, q: string): Promise<Cur | null> {
     chainIds: [c.relayId], ...(isEvmAddress(s) ? { address: s } : { term: s }), limit: 10,
   }).catch(() => []);
   const exact = list.filter((x) => isEvmAddress(s) ? x.address.toLowerCase() === s.toLowerCase() : x.symbol.toLowerCase() === s.toLowerCase());
-  const pick = exact.find((x) => x.metadata?.verified) ?? exact[0];
+  let pick = exact.find((x) => x.metadata?.verified) ?? exact[0];
+  // by name, an unverified Relay match loses to the coin CoinGecko ranks (copycat tokens reuse famous tickers)
+  if (pick && !pick.metadata?.verified && !isEvmAddress(s)) {
+    const cgt = await tokenOnPlatform(s, c.cgPlatform).catch(() => null);
+    if (cgt && isEvmAddress(cgt.address)) {
+      const info = await erc20Info(k as EvmChainKey, cgt.address).catch(() => null);
+      if (info) return { chain: k, address: getAddress(cgt.address), symbol: info.symbol, name: info.name || cgt.name, decimals: info.decimals, logo: cgt.logo, verified: cgt.rank != null && cgt.rank <= 500 };
+    }
+  }
   if (pick) return { chain: k, address: getAddress(pick.address), symbol: pick.symbol, name: pick.name, decimals: pick.decimals, logo: pick.metadata?.logoURI ?? null, verified: Boolean(pick.metadata?.verified) };
   if (isEvmAddress(s)) {
     const info = await erc20Info(k as EvmChainKey, s);
     if (info) return { chain: k, address: getAddress(s), symbol: info.symbol, name: info.name, decimals: info.decimals, logo: null, verified: false };
+    return null;
+  }
+  // any listed token by name or ticker: CoinGecko knows its address on this chain (the contract is then read on chain)
+  const cgt = await tokenOnPlatform(s, c.cgPlatform).catch(() => null);
+  if (cgt && isEvmAddress(cgt.address)) {
+    const info = await erc20Info(k as EvmChainKey, cgt.address).catch(() => null);
+    if (info) return { chain: k, address: getAddress(cgt.address), symbol: info.symbol, name: info.name || cgt.name, decimals: info.decimals, logo: cgt.logo, verified: cgt.rank != null && cgt.rank <= 500 };
   }
   return null;
 }
@@ -97,6 +139,7 @@ async function quoteRoute(user: string, recipient: string, tin: Cur, tout: Cur, 
     user, recipient, originChainId: CHAINS[tin.chain].relayId, originCurrency: tin.address,
     destinationChainId: CHAINS[tout.chain].relayId, destinationCurrency: tout.address,
     tradeType: "EXACT_INPUT", amount: atoms.toString(), slippageTolerance: String(slippageBps),
+    ...(fees.relayBps > 0 ? { appFees: [{ recipient: fees.evmRecipient, fee: String(fees.relayBps) }] } : {}),
   });
 }
 
@@ -135,6 +178,11 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
   }
   if (!Number.isFinite(inAmount) || inAmount <= 0) throw new Error("The amount must be more than 0.");
   const atoms = parseUnits(inAmount.toFixed(Math.min(tin.decimals, 18)), tin.decimals);
+  // a BNB Chain memecoin still on its Four.meme or Flap bonding curve: no DEX has it yet, so trade on the curve
+  if (k === "bnb" && !bridge && !(tin.verified && tout.verified)) {
+    const curve = await prepareCurveSwap(userId, acct, from, tin, tout, inAmount, atoms, p, agent);
+    if (curve) return curve;
+  }
   const volatile = !tin.verified || !tout.verified;
   const slippageBps = Math.min(300, Math.max(10, p.slippageBps ?? (volatile ? 200 : bridge ? 50 : 100)));
   const q = await quoteRoute(from, recipient, tin, tout, atoms, slippageBps);
@@ -186,6 +234,7 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
 /** Runs a confirmed Relay route: quote again with the card's tokens and amount, then send each transaction in order. */
 export async function runEvmSwap(userId: string, it: IntentView): Promise<{ hash: string; requestId: string | null }> {
   const q = it.quote as Record<string, any>;
+  if (q.curve) return runCurveSwap(userId, it);
   const k = q.chain as EvmChainKey, scope = { intentId: it.id };
   const acct = (await getAccount(userId))!;
   const from = acct.evmAddress;
@@ -437,4 +486,116 @@ export async function repayEvmGas(userId: string, k: EvmChainKey, owner: string,
   } catch {
     /* the debt stays for the next action */
   }
+}
+
+
+/* ---------------- BNB Chain bonding curves: Four.meme and Flap (see bnb-curve.ts) ---------------- */
+export const CURVE_DEFAULT_SLIPPAGE_BPS = 500;
+const curveLink = (venue: string, token: string) => venue === "Four.meme" ? `https://four.meme/token/${token}` : `https://flap.sh/bnb/${token}`;
+
+async function prepareCurveSwap(userId: string, acct: NonNullable<Awaited<ReturnType<typeof getAccount>>>, from: string, tin: Cur, tout: Cur, inAmount: number, atoms0: bigint, p: EvmSwapParams, agent: string | null) {
+  // buying: the coin is the output and the input is what it is priced in; selling: the other way round
+  let ci: CurveInfo | null = null, buy = true;
+  if (tout.address !== ZERO) ci = await curveOf(tout.address, tin.address, from).catch((e) => { throw e; });
+  if (ci) buy = true;
+  else if (tin.address !== ZERO) { ci = await curveOf(tin.address, tout.address, from); buy = false; }
+  if (!ci) return null;
+  const coin = buy ? tout : tin, pay = buy ? tin : tout;
+  if (ci.quoteToken.toLowerCase() !== pay.address.toLowerCase()) {
+    const qs = ci.quoteToken === ZERO ? "BNB" : (await erc20Info("bnb", ci.quoteToken))?.symbol ?? ci.quoteToken;
+    throw new Error(`${coin.symbol} is still on ${ci.venue}'s bonding curve, where it trades only against ${qs}. ${buy ? `Buy it with ${qs}` : `Sell it for ${qs}`} (Warhol can swap ${qs} and ${pay.symbol} separately).`);
+  }
+  const atoms = curveAmount(ci, buy, atoms0);
+  if (atoms <= 0n) throw new Error("The amount is too small.");
+  const slippageBps = Math.min(1000, Math.max(50, p.slippageBps ?? CURVE_DEFAULT_SLIPPAGE_BPS));
+  const qv = await curveQuote(ci, buy, coin.address, atoms, from).catch((e) => { throw new Error(`${ci!.venue} would not quote this trade: ${(e as Error).message.split("\n")[0]}`); });
+  if (qv.out <= 0n) throw new Error(`${ci.venue} quotes nothing for this amount.`);
+  const minOutRaw = qv.out * BigInt(10000 - slippageBps) / 10000n;
+  const outAmount = Number(formatUnits(qv.out, tout.decimals));
+  const minOut = Number(formatUnits(minOutRaw, tout.decimals));
+  const inAmt = Number(formatUnits(atoms, tin.decimals));
+  // dollars: the BNB side at CoinGecko's price, or the stablecoin side at $1
+  const payAmount = buy ? inAmt : outAmount;
+  const px = pay.address === ZERO ? (await prices([CHAINS.bnb.gas.cgId]).catch(() => null))?.prices?.[CHAINS.bnb.gas.cgId]?.usd ?? null : stableOf("bnb", pay.symbol) ? 1 : null;
+  const usd = px != null ? payAmount * px : 0;
+  const inUsd = buy ? (px != null ? inAmt * px : null) : null;
+  const outUsd = buy ? null : (px != null ? outAmount * px : null);
+
+  const checks: Check[] = await baseChecks(acct, usd);
+  checks.splice(1, 0, buy
+    ? { name: "Token", ok: usd <= EVM_NEW_TOKEN_MAX_USD, detail: usd <= EVM_NEW_TOKEN_MAX_USD ? `${coin.symbol} is a new coin on ${ci.venue}'s bonding curve: high risk, capped at $${EVM_NEW_TOKEN_MAX_USD}` : `Coins still on a bonding curve are capped at $${EVM_NEW_TOKEN_MAX_USD} a buy` }
+    : { name: "Token", ok: true, detail: `${coin.symbol} sells back into ${ci.venue}'s bonding curve` });
+  checks.push({ name: "Bonding curve", ok: true, detail: `${ci.venue}${ci.progressPct != null ? `, ${ci.progressPct.toFixed(1)}% filled` : ""}; it moves to PancakeSwap once full` });
+  const haveRaw = await evmBalanceRaw("bnb", from, tin.address === ZERO ? null : tin.address);
+  checks.push({ name: "Balance", ok: haveRaw >= atoms, detail: `${Number(formatUnits(haveRaw, tin.decimals)).toPrecision(6)} ${tin.symbol} on BNB Chain, ${inAmt.toPrecision(6)} needed` });
+  const fees = await feeFields("bnb");
+  const steps = tin.address === ZERO ? 1n : 2n;
+  const plan = haveRaw >= atoms ? await planEvmGas(userId, "bnb", from, steps * 300_000n * feeOf(fees) * 13n / 10n, tin.address === ZERO ? atoms : 0n) : null;
+  if (plan) checks.push({ name: "Fees", ok: plan.ok, detail: plan.detail });
+
+  const quote = {
+    purpose: "swap", venue: ci.venue, chain: "bnb", chainId: CHAINS.bnb.chainId, chainName: CHAINS.bnb.name, chainLogo: CHAINS.bnb.logo,
+    toChain: "bnb", toChainName: CHAINS.bnb.name, toChainLogo: CHAINS.bnb.logo, bridge: false, recipient: from,
+    route: [`${ci.venue} bonding curve`], curve: { venue: ci.venue, manager: ci.manager, quoteToken: ci.quoteToken, progressPct: ci.progressPct, buy, coin: coin.address },
+    coinUrl: curveLink(ci.venue, coin.address),
+    inMint: tin.address, inSymbol: tin.symbol, inName: tin.name, inAmount: inAmt, inIcon: tin.logo, inDecimals: tin.decimals,
+    outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, outAmount, minOut, outIcon: tout.logo, outDecimals: tout.decimals,
+    inUsd, outUsd, priceImpactPct: 0, slippagePct: slippageBps / 100, curveFee: Number(formatUnits(qv.feeIn, buy ? tin.decimals : tout.decimals)),
+    rate: `1 ${tin.symbol} = ${(outAmount / inAmt).toPrecision(6)} ${tout.symbol}`,
+    raw: { inAmount: atoms.toString(), outAmount: qv.out.toString(), slippageBps, otherAmountThreshold: minOutRaw.toString() },
+    txs: Number(steps), arrivesInSec: null,
+    gas: plan && plan.ok ? (plan.mode === "tank" ? { by: "warhol", usd: plan.usd } : { by: "you" }) : null, gasFrom: gasFromOf(plan),
+    gasNote: plan?.detail ?? null, asOf: new Date().toISOString(), source: ci.venue === "Four.meme" ? "Four.meme TokenManagerHelper3 (on chain)" : "Flap Portal quote (on chain)",
+  };
+  return insertIntent(acct, "swap", { ...p, chain: "bnb", toChain: "bnb" }, quote, usd, checks, agent);
+}
+
+/** Runs a confirmed curve trade: the coin must still be on the same curve, and the curve must still pay the card's "at least". */
+async function runCurveSwap(userId: string, it: IntentView): Promise<{ hash: string; requestId: string | null }> {
+  const q = it.quote as Record<string, any>, scope = { intentId: it.id };
+  const acct = (await getAccount(userId))!;
+  const from = acct.evmAddress;
+  if (!from || from !== q.recipient) throw new Error("Wallet changed since the card was made");
+  const buy = Boolean(q.curve.buy), coin = q.curve.coin as string;
+  const ci = await curveOf(coin, buy ? q.inMint : q.outMint, from);
+  if (!ci || ci.venue !== q.curve.venue || ci.manager.toLowerCase() !== String(q.curve.manager).toLowerCase())
+    throw new Error(`${q.outSymbol === "BNB" ? q.inSymbol : q.outSymbol} left ${q.curve.venue}'s bonding curve since the card was made (it may be on PancakeSwap now). Ask again.`);
+  const atoms = BigInt(q.raw.inAmount), minOut = BigInt(q.raw.otherAmountThreshold);
+  const fresh = await curveQuote(ci, buy, coin, atoms, from);
+  if (fresh.out < minOut) throw new Error(`Price moved past the card's limit (at least ${Number(q.minOut).toPrecision(6)} ${q.outSymbol}). Ask again.`);
+  const calls = await curveCalls(ci, buy, coin, atoms, minOut, from);
+  const fees = await feeFields("bnb");
+  const plan = await planEvmGas(userId, "bnb", from, BigInt(calls.length) * 300_000n * feeOf(fees) * 13n / 10n, q.inMint === ZERO ? atoms : 0n);
+  if (!plan.ok) throw new Error(plan.detail);
+  await ensureEvmGas(userId, "bnb", from, plan, scope);
+  let last = "";
+  for (const call of calls) {
+    const est = await estimateCost("bnb", from, call).catch((e) => { throw new Error(`${ci.venue} refused: ${(e as Error).message.split("\n")[0]}. Nothing more was sent.`); });
+    last = (await evmSend("bnb", { userId }, from, scope, call, est)).hash;
+  }
+  await repayEvmGas(userId, "bnb", from, scope);
+  return { hash: last, requestId: null };
+}
+
+/**
+ * One same-chain swap inside another action (USDT into USD1 before a HertzFlow trade): quote through Relay, refuse a
+ * route that pays less than minOut, send its transactions with the user's own gas (the caller made sure there is some).
+ */
+export async function relaySwapInline(userId: string, k: EvmChainKey, owner: string, tin: { address: string; symbol: string; decimals: number }, tout: { address: string; symbol: string; decimals: number }, atoms: bigint, minOut: bigint, scope: SignScope): Promise<string> {
+  const a: Cur = { chain: k, address: tin.address, symbol: tin.symbol, name: tin.symbol, decimals: tin.decimals, logo: null, verified: true };
+  const b: Cur = { chain: k, address: tout.address, symbol: tout.symbol, name: tout.symbol, decimals: tout.decimals, logo: null, verified: true };
+  const q = await quoteRoute(owner, owner, a, b, atoms, 50);
+  if (q.steps.some((s) => s.kind !== "transaction")) throw new Error(`Relay's ${tin.symbol} to ${tout.symbol} route needs a signature Warhol does not give`);
+  const got = BigInt(q.details.currencyOut.minimumAmount ?? q.details.currencyOut.amount);
+  if (got < minOut) throw new Error(`Relay pays only ${formatUnits(got, tout.decimals)} ${tout.symbol} for ${formatUnits(atoms, tin.decimals)} ${tin.symbol}; not enough`);
+  let hash = "";
+  for (const { item } of txItems(q)) {
+    if (item.data.chainId !== CHAINS[k].chainId) throw new Error("Route asks for a transaction on another chain");
+    const call: EvmCall = { to: item.data.to, data: item.data.data, value: BigInt(item.data.value ?? "0") };
+    if (call.value) throw new Error("A dollar-coin swap must not send the gas token");
+    const est = await estimateCost(k, owner, call).catch(async () => ({ gas: BigInt(item.data.gas ?? "350000") * 12n / 10n, fees: await feeFields(k), costWei: 0n }));
+    const g = item.data.gas && BigInt(item.data.gas) > est.gas ? BigInt(item.data.gas) : est.gas;
+    hash = (await evmSend(k, { userId }, owner, scope, call, { gas: g, fees: est.fees })).hash;
+  }
+  return hash;
 }

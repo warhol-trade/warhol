@@ -100,6 +100,24 @@ export async function searchCoin(query: string): Promise<{ id: string; name: str
   return c ? { id: c.id, name: c.name, symbol: c.symbol.toUpperCase() } : null;
 }
 
+/**
+ * A token's contract on one chain, by name or ticker: CoinGecko's search, exact matches first and the biggest by
+ * market cap first, then the first whose coin page lists an address on `platform`. For names Relay's list misses.
+ */
+export async function tokenOnPlatform(query: string, platform: string): Promise<{ address: string; symbol: string; name: string; logo: string | null; rank: number | null } | null> {
+  const r = await cg<{ coins: { id: string; name: string; symbol: string; market_cap_rank: number | null; large?: string; thumb?: string }[] }>(`/search?query=${encodeURIComponent(query)}`, 300_000).catch(() => null);
+  if (!r?.coins?.length) return null;
+  const q = query.trim().toLowerCase();
+  const exact = r.coins.filter((c) => c.symbol.toLowerCase() === q || c.name.toLowerCase() === q || c.id === q);
+  const pool = (exact.length ? exact : []).sort((a, b) => (a.market_cap_rank ?? 1e9) - (b.market_cap_rank ?? 1e9)).slice(0, 4);
+  for (const c of pool) {
+    const d = await cg<{ platforms?: Record<string, string>; detail_platforms?: Record<string, { contract_address?: string }> }>(`/coins/${c.id}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false`, 3_600_000).catch(() => null);
+    const addr = d?.platforms?.[platform] || d?.detail_platforms?.[platform]?.contract_address;
+    if (addr) return { address: addr, symbol: c.symbol.toUpperCase(), name: c.name, logo: c.large ?? c.thumb ?? null, rank: c.market_cap_rank };
+  }
+  return null;
+}
+
 export type TokenResearch = {
   id: string; name: string; symbol: string; image: string | null; priceUsd: number | null; marketCapUsd: number | null; rank: number | null;
   volume24hUsd: number | null; change1hPct: number | null; change24hPct: number | null; change7dPct: number | null;

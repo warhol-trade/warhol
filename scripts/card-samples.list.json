@@ -1,0 +1,418 @@
+[
+{
+"key": "wallet",
+"group": "Wallet",
+"title": "Wallet",
+"ask": "What's in my wallet?",
+"tool": "wallet",
+"args": {}
+},
+{
+"key": "positions",
+"group": "Wallet",
+"title": "Positions",
+"ask": "My open positions",
+"tool": "positions",
+"args": {}
+},
+{
+"key": "withdraw",
+"group": "Wallet",
+"title": "Send to an address",
+"ask": "Send 5 USDC to 0x...dEaD on Base",
+"tool": "prepare_withdraw",
+"args": {
+"asset": "USDC",
+"amount": 5,
+"to": "0x000000000000000000000000000000000000dEaD",
+"chain": "base"
+}
+},
+{
+"key": "limits",
+"group": "Wallet",
+"title": "Your limits",
+"ask": "What are my limits?",
+"tool": "get_limits",
+"args": {}
+},
+{
+"key": "points",
+"group": "Wallet",
+"title": "Points and invites",
+"ask": "My Warhol points",
+"tool": "points",
+"args": {}
+},
+{
+"key": "price",
+"group": "Research",
+"title": "Prices",
+"ask": "Price of BTC, ETH, SOL and BNB",
+"tool": "price",
+"args": {
+"tokens": [
+"BTC",
+"ETH",
+"SOL",
+"BNB"
+]
+}
+},
+{
+"key": "trending",
+"group": "Research",
+"title": "Trending",
+"ask": "What's trending?",
+"tool": "trending",
+"args": {
+"limit": 8
+}
+},
+{
+"key": "token",
+"group": "Research",
+"title": "Token research",
+"ask": "Tell me about JUP",
+"tool": "token_research",
+"args": {
+"query": "JUP"
+}
+},
+{
+"key": "chart",
+"group": "Research",
+"title": "Chart with indicators",
+"ask": "SOL chart, 1 hour, with EMA and RSI",
+"tool": "chart",
+"args": {
+"coin": "SOL",
+"interval": "1h",
+"bars": 60,
+"indicators": [
+"ema",
+"rsi"
+]
+}
+},
+{
+"key": "memes",
+"group": "Research",
+"title": "pump.fun coins",
+"ask": "Hot pump.fun coins",
+"tool": "pump_coins",
+"args": {
+"limit": 8
+}
+},
+{
+"key": "bnb_projects",
+"group": "Research",
+"title": "BNB Chain project lookup",
+"ask": "What is Lista?",
+"tool": "bnb_projects",
+"args": {
+"query": "lista"
+}
+},
+{
+"key": "bnb_newest",
+"group": "Research",
+"title": "Newest on BNB Chain",
+"ask": "Newest projects on BNB Chain",
+"tool": "bnb_projects",
+"args": {
+"newest": true,
+"limit": 8
+}
+},
+{
+"key": "partners",
+"group": "Research",
+"title": "Partners",
+"ask": "Show me Warhol's partners",
+"tool": "partners",
+"args": {}
+},
+{
+"key": "partner",
+"group": "Research",
+"title": "A partner",
+"ask": "What can I do with Lista?",
+"tool": "partners",
+"args": {
+"name": "lista"
+}
+},
+{
+"key": "pendle",
+"group": "Earn",
+"title": "Pendle fixed yields",
+"ask": "Pendle fixed yields",
+"tool": "partner_markets",
+"args": {
+"app": "pendle"
+}
+},
+{
+"key": "swap_sol",
+"group": "Swap",
+"title": "Swap on Solana",
+"ask": "Buy $10 of JUP",
+"tool": "prepare_swap",
+"args": {
+"from": "USDC",
+"to": "JUP",
+"amount": 10,
+"amount_in": "usd"
+}
+},
+{
+"key": "swap_bnb",
+"group": "Swap",
+"title": "Swap on BNB Chain",
+"ask": "Swap 20 USDT to CAKE on BNB",
+"tool": "prepare_swap",
+"args": {
+"from": "USDT",
+"to": "CAKE",
+"amount": 20,
+"chain": "bnb"
+}
+},
+{
+"key": "bridge",
+"group": "Swap",
+"title": "Bridge",
+"ask": "Move 20 USDC from Base to Solana",
+"tool": "prepare_swap",
+"args": {
+"from": "USDC",
+"to": "USDC",
+"amount": 20,
+"chain": "base",
+"to_chain": "solana"
+}
+},
+{
+"key": "four",
+"group": "Swap",
+"title": "Four.meme coin, on its curve",
+"ask": "Buy 0.01 BNB of 0x...ffff",
+"tool": "prepare_swap",
+"args": {
+"from": "BNB",
+"to": "0x5396D7be10c7F563A555172816494C559e75Ffff",
+"amount": 0.01,
+"chain": "bnb"
+}
+},
+{
+"key": "flap",
+"group": "Swap",
+"title": "Flap coin, on its curve",
+"ask": "Buy 0.01 BNB of 0x...7777",
+"tool": "prepare_swap",
+"args": {
+"from": "BNB",
+"to": "0x70c2915089d159163886d7651523ed4908727777",
+"amount": 0.01,
+"chain": "bnb"
+}
+},
+{
+"key": "stake_bnb",
+"group": "Earn",
+"title": "Stake BNB",
+"ask": "Stake 0.1 BNB into slisBNB",
+"tool": "prepare_swap",
+"args": {
+"from": "BNB",
+"to": "slisBNB",
+"amount": 0.1,
+"chain": "bnb"
+}
+},
+{
+"key": "limit",
+"group": "Swap",
+"title": "Limit order",
+"ask": "Buy $20 of SOL if it drops to $120",
+"tool": "prepare_limit_order",
+"args": {
+"side": "buy",
+"token": "SOL",
+"price_usd": 120,
+"usd": 20
+}
+},
+{
+"key": "dca",
+"group": "Swap",
+"title": "DCA",
+"ask": "Buy $50 of SOL over 5 days, a fifth each day",
+"tool": "prepare_dca",
+"args": {
+"token": "SOL",
+"usd": 50,
+"rounds": 5,
+"every": "day"
+}
+},
+{
+"key": "yields",
+"group": "Earn",
+"title": "Yield finder",
+"ask": "Best yield for my USDT on BNB",
+"tool": "find_yields",
+"args": {
+"chain": "bnb",
+"token": "USDT"
+}
+},
+{
+"key": "rates",
+"group": "Earn",
+"title": "Lending rates",
+"ask": "Lending rates",
+"tool": "lending_rates",
+"args": {}
+},
+{
+"key": "lend_lista",
+"group": "Earn",
+"title": "Lend on Lista",
+"ask": "Lend 20 USDT on Lista",
+"tool": "prepare_lend",
+"args": {
+"symbol": "USDT",
+"amount": 20,
+"venue": "lista"
+}
+},
+{
+"key": "lend_lista_bnb",
+"group": "Earn",
+"title": "Lend BNB on Lista",
+"ask": "Lend 0.1 BNB on Lista",
+"tool": "prepare_lend",
+"args": {
+"symbol": "BNB",
+"amount": 0.1,
+"venue": "lista"
+}
+},
+{
+"key": "lend_aave",
+"group": "Earn",
+"title": "Lend on Aave",
+"ask": "Lend 50 USDC on Aave on Base",
+"tool": "prepare_lend",
+"args": {
+"symbol": "USDC",
+"amount": 50,
+"chain": "base"
+}
+},
+{
+"key": "lend_venus",
+"group": "Earn",
+"title": "Lend on Venus",
+"ask": "Lend 20 USDT on Venus",
+"tool": "prepare_lend",
+"args": {
+"symbol": "USDT",
+"amount": 20,
+"venue": "venus"
+}
+},
+{
+"key": "lend_kamino",
+"group": "Earn",
+"title": "Lend on Kamino",
+"ask": "Lend 20 USDC on Kamino",
+"tool": "prepare_lend",
+"args": {
+"symbol": "USDC",
+"amount": 20
+}
+},
+{
+"key": "stake_sol",
+"group": "Earn",
+"title": "Stake SOL",
+"ask": "Stake 1 SOL as JitoSOL",
+"tool": "prepare_stake",
+"args": {
+"sol_amount": 1,
+"lst": "JITOSOL"
+}
+},
+{
+"key": "markets",
+"group": "Perps",
+"title": "Perp markets",
+"ask": "Perp markets",
+"tool": "perp_markets",
+"args": {
+"limit": 8
+}
+},
+{
+"key": "perp",
+"group": "Perps",
+"title": "Open a perp",
+"ask": "Long SOL 3x with $20",
+"tool": "prepare_perp_order",
+"args": {
+"symbol": "SOL",
+"side": "long",
+"margin_usd": 20,
+"leverage": 3
+}
+},
+{
+"key": "predict",
+"group": "Predictions",
+"title": "Prediction markets",
+"ask": "What can I bet on?",
+"tool": "prediction_markets",
+"args": {
+"limit": 6
+}
+},
+{
+"key": "bet",
+"group": "Predictions",
+"title": "A bet",
+"ask": "Bet $1 that BTC is up in the next 15 minutes",
+"tool": "prepare_bet",
+"args": {
+"market": "BTC up in the next 15 minutes",
+"side": "yes",
+"usd": 1
+}
+},
+{
+"key": "gap",
+"group": "Predictions",
+"title": "World vs Phoenix",
+"ask": "Where do World and Phoenix disagree on BTC?",
+"tool": "market_gap",
+"args": {
+"coin": "BTC"
+}
+},
+{
+"key": "launch",
+"group": "Launch",
+"title": "Launch a coin",
+"ask": "Launch a coin called Banana, ticker BNNA",
+"tool": "prepare_launch",
+"args": {
+"name": "Banana",
+"ticker": "BNNA",
+"description": "A very serious banana"
+}
+}
+]

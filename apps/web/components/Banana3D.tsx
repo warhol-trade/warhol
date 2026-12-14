@@ -66,7 +66,7 @@ export function Banana3D({
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0x000000, 0);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = mode.pop ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.92;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     el.appendChild(renderer.domElement);
@@ -269,6 +269,46 @@ export function Banana3D({
         }
         return p;
       }`;
+
+    // ---- pop: cel shading, the way a screen print would show it --------
+    if (mode.pop) {
+      // this body is wound inside out, so its normals point in: the lit side
+      // is the back side, and the line pushes out along the reversed normal
+      const celMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: { uDpr: { value: renderer.getPixelRatio() } },
+        vertexShader: `
+          attribute vec3 color; varying vec3 vN; varying vec3 vC; varying float vY;
+          void main() { vN = -normalize(normalMatrix * normal); vC = color; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `
+          uniform float uDpr; varying vec3 vN; varying vec3 vC; varying float vY;
+          void main() {
+            // shaded from the viewer, so every side of the turn looks the same:
+            // yellow face, a cream shine down the middle, orange toward the edges
+            vec3 V = normalize(vec3(0.0, 0.25, 1.0));
+            float d = abs(dot(normalize(vN), V));
+            // only the very ends go black: the stem cap and the tip point
+            float end = step(dot(vC, vec3(0.33)), 0.14);
+            vec3 hi = vec3(1.0, 0.96, 0.62), base = vec3(1.0, 0.82, 0.15), shade = vec3(0.98, 0.6, 0.08);
+            vec3 c = d > 0.8 ? hi : d > 0.38 ? base : shade;
+            vec2 g = mat2(0.94, -0.34, 0.34, 0.94) * gl_FragCoord.xy / (7.0 * uDpr);
+            float dotr = length(fract(g) - 0.5);
+            if (d <= 0.38 && dotr < 0.24) c = vec3(0.9, 0.45, 0.02);
+            if (d > 0.38 && d <= 0.5 && dotr < 0.15) c = vec3(0.98, 0.6, 0.08);
+            c = mix(c, vec3(0.08), end);
+            gl_FragColor = vec4(c, 1.0);
+          }`,
+      });
+      // the black line: the same body, a touch bigger, inside out
+      const inkMat = new THREE.ShaderMaterial({
+        side: THREE.FrontSide,
+        vertexShader: `void main() { vec3 p = position - normal * 0.07; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+        fragmentShader: `void main() { gl_FragColor = vec4(0.08, 0.08, 0.08, 1.0); }`,
+      });
+      disposables.push(celMat, inkMat);
+      rig.add(new THREE.Mesh(geo, inkMat));
+      rig.add(new THREE.Mesh(geo, celMat));
+    }
 
     // ---- real -----------------------------------------------------------
     let realMat: THREE.MeshPhysicalMaterial | null = null;

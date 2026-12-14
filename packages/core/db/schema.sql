@@ -271,3 +271,7 @@ create table if not exists key_exports (                                   -- ea
   used_at timestamptz
 );
 create index if not exists key_exports_user on key_exports (user_id, created_at desc);
+
+-- what the user prefers, so the AI suggests the right things: chains they use, whether other chains are welcome,
+-- how much risk they take (14 Dec 2026)
+alter table limits add column if not exists prefs jsonb not null default '{}'::jsonb;

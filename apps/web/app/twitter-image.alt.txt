@@ -1,1 +1,1 @@
-Warhol: give your AI a wallet. Claude and ChatGPT trade perps, prediction markets and any Solana token, and you confirm every move in the chat.
+Warhol, one MCP for all of crypto: give your AI a wallet. Claude and ChatGPT trade perps, prediction markets and any token on Solana, BNB Chain and six more chains, and you confirm every move in the chat.

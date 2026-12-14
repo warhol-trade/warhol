@@ -31,6 +31,18 @@ export function SiteHeader({ signedIn: signedInProp, right, nav: navOverride }: 
     const g = liquidGlass(ref.current, { scale: -64, chroma: 4, border: 0.22, mapBlur: 9, blur: 2, saturate: 1.6, radius: 0, fallbackBlur: 18 });
     return () => g.destroy();
   }, []);
+  // over the black footer the glass would turn grey and swallow the links: switch to a dark bar there
+  const [overDark, setOverDark] = useState(false);
+  useEffect(() => {
+    // the black footer and any dark block marked data-hdr-dark (the terminal, the connect line)
+    const els = Array.from(document.querySelectorAll(".site-foot, [data-hdr-dark]"));
+    if (!els.length) return;
+    const check = () => setOverDark(els.some((e) => { const r = e.getBoundingClientRect(); return r.top < 72 && r.bottom > 0; }));
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); };
+  }, []);
   const nav = navOverride ?? ([
     ["Home", "/"],
     ["Protocols", "/#protocols"],
@@ -41,7 +53,7 @@ export function SiteHeader({ signedIn: signedInProp, right, nav: navOverride }: 
   ] as const);
   return (
     <div className="sticky top-0 z-50">
-      <div ref={ref} className="hdr">
+      <div ref={ref} className={`hdr ${overDark ? "over-dark" : ""}`}>
         <header className="mx-auto flex h-[72px] max-w-[1312px] items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-1.5" aria-label="Warhol home">
             <span className="h text-[26px] tracking-[-0.03em] text-[var(--s-y-ink)]">Warhol</span>

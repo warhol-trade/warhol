@@ -1460,6 +1460,7 @@ function title(it: IntentView) {
   if (it.kind === "perp_open") return `${q.side === "long" ? "Long" : "Short"} ${q.market} ${q.leverage}x with ${usd(Number(q.marginUsd))}`;
   if (it.kind === "perp_close") return `Close ${q.market}`;
   if (it.kind === "launch") return `Launch $${q.symbol} on pump.fun`;
+  if ((it.kind === "lend" || it.kind === "lend_withdraw") && q.view) return String((q.view as { t1?: string }).t1) + (q.vaultName ? ` (${q.vaultName})` : q.validator ? ` (${q.validator})` : "");
   if (it.kind === "lend") return `Supply ${n(q.amount)} ${q.symbol} on Kamino`;
   if (it.kind === "lend_withdraw") return `Withdraw ${n(q.amount)} ${q.symbol} from Kamino`;
   if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : "Swap"} ${n(q.inAmount)} ${q.inSymbol} for ${n(q.outAmount)} ${q.outSymbol}`;

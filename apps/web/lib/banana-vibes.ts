@@ -1,5 +1,5 @@
 /** The ways the welcome banana can be rendered, and what each one layers. */
-export type BananaVibe = "real" | "hologram" | "glitchy" | "realholo" | "hologlitch" | "realhologlitch" | "holopulse";
+export type BananaVibe = "real" | "hologram" | "glitchy" | "realholo" | "hologlitch" | "realhologlitch" | "holopulse" | "pop";
 
 export const BANANA_VIBES: {
   id: BananaVibe;
@@ -11,6 +11,8 @@ export const BANANA_VIBES: {
   pulse: boolean;
   /** the sequence: real, then fully projection, then a glitch tear, then back */
   cycle: boolean;
+  /** cel-shaded like a screen print: flat bands of colour, a black outline, halftone in the shadow */
+  pop?: boolean;
 }[] = [
   { id: "real", label: "Real", real: true, holo: false, glitch: false, pulse: false, cycle: false },
   { id: "hologram", label: "Hologram", real: false, holo: true, glitch: false, pulse: false, cycle: false },
@@ -19,6 +21,7 @@ export const BANANA_VIBES: {
   { id: "hologlitch", label: "Holo glitch", real: false, holo: true, glitch: true, pulse: false, cycle: false },
   { id: "realhologlitch", label: "Real holo glitch", real: true, holo: true, glitch: true, pulse: false, cycle: true },
   { id: "holopulse", label: "Holo pulse", real: true, holo: true, glitch: false, pulse: true, cycle: false },
+  { id: "pop", label: "Pop art", real: false, holo: false, glitch: false, pulse: false, cycle: false, pop: true },
 ];
 
 /** The one that ships: the classic fruit, real, turning hologram, tearing. */

@@ -23,7 +23,20 @@ const W = 1400, H = 897;
 type Scene = { title: string; ask: string; used: string; result: Record<string, unknown>; reply: string; recents?: string[] };
 
 /** Scenes use real tool results (ids and prices from live runs); only the expiry is moved so the card reads "valid 98 s". */
+/** A scene from a real tool result collected by scripts/card-samples.ts (apps/web/lib/card-samples.json). */
+const fromSample = (key: string, title: string, used: string, reply: string): Scene => {
+  const d = JSON.parse(readFileSync(join(ROOT, "apps/web/lib/card-samples.json"), "utf8")) as { samples: { key: string; ask: string; result: Record<string, unknown> }[] };
+  const sm = d.samples.find((x) => x.key === key);
+  if (!sm) throw new Error(`no sample ${key}: run scripts/card-samples.ts`);
+  const r = JSON.parse(JSON.stringify(sm.result)) as { structuredContent?: { intent?: { expiresAt?: string } } };
+  if (r.structuredContent?.intent) r.structuredContent.intent.expiresAt = new Date(Date.now() + 98_500).toISOString();
+  return { title, ask: sm.ask, used, result: r as Record<string, unknown>, reply };
+};
+
 const SCENES: Record<string, () => Scene | Promise<Scene>> = {
+  bnb: () => fromSample("lend_lista", "Earn on BNB Chain", "Prepare a lending deposit", "Lista's Saturn USDT vault pays the most right now, most of it in LISTA rewards. Hold Confirm to deposit; withdraw any time."),
+  yields: () => fromSample("yields", "Best USDT yield on BNB", "Find yields", "The top two are newer protocols, so check their risk. <b>Lista</b>, <b>Venus</b> and <b>Aave</b> are one tap from here: say which and I'll make the card."),
+  curve: () => fromSample("four", "Four.meme coin", "Prepare a swap", "This coin is still on Four.meme's bonding curve, so it trades there until it fills. A brand-new coin: buys are capped at $25. Hold Confirm to buy."),
   pm: () => ({
     title: "BTC 15-min bet",
     ask: "Bet $1 that BTC is down in the next 15 minutes",
@@ -93,7 +106,7 @@ const RECENTS = ["SOL long, 3x", "Buy BONK", "Kamino USDC", "Launch BNVDA", "", 
 const inline = (v: unknown) => JSON.stringify(v).replace(/<\//g, "<\\/");
 
 function page(s: Scene, theme: "light" | "dark"): string {
-  const card = cardHtml("https://warhol.trade");
+  const card = cardHtml(process.env.CARD_PUBLIC_URL ?? "https://warhol.trade");
   const recents = RECENTS.map((r) => r || s.title);
   const font = (f: string) => `url("file://${join(ROOT, "packages/core/fonts", f)}")`;
   return `<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8"><style>

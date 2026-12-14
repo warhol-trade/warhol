@@ -4,7 +4,7 @@ A guide to Warhol for AI agents, AI reviewers and the people who use them: what 
 
 ## In one paragraph
 
-Warhol gives an AI assistant a Solana wallet that belongs to the user. It is one remote MCP server at `https://warhol.trade/mcp` (Streamable HTTP, OAuth 2.1) that works in Claude, Claude Code and ChatGPT, plus a web dashboard at `https://warhol.trade/app`. The assistant researches any coin on any chain with sourced data, then acts on Solana mainnet: Phoenix perps, World prediction markets, Jupiter swaps, limit orders and DCA, liquid staking, Kamino lending, pump.fun launches, sends, and automations that run on a schedule or a trigger. The model can never sign. Every move is prepared by the assistant, checked by Warhol, and confirmed by the user on a card inside the chat.
+Warhol gives an AI assistant a crypto wallet (Solana and EVM chains) that belongs to the user. It is one remote MCP server at `https://warhol.trade/mcp` (Streamable HTTP, OAuth 2.1) that works in Claude, Claude Code and ChatGPT, plus a web dashboard at `https://warhol.trade/app`. The assistant researches any coin on any chain with sourced data, then acts on Solana and BNB Chain mainnet: Phoenix and HertzFlow perps, World, predict.fun, 42 and Myriad prediction markets, Jupiter and Relay swaps, limit orders and DCA, liquid and native staking, Kamino, Venus, Lista and Aave lending, pump.fun, Four.meme and Flap launches, sends, and automations that run on a schedule or a trigger. The model can never sign. Every move is prepared by the assistant, checked by Warhol, and confirmed by the user on a card inside the chat.
 
 ## For reviewers: what to look at
 
@@ -64,6 +64,24 @@ With an empty wallet the card says exactly what to send and where (Solana, or Ba
 | "Send 25 USDC to …" | `prepare_withdraw` | SOL, USDC or any SPL / Token-2022 token to any Solana address |
 | "Long SOL 5x with $10 every day", "trailing stop 5%" | `prepare_automation`, `stop_automation` | Warhol automations (below) |
 | Money in | `deposit` | Solana address + QR, or a Relay address on six EVM chains; card or Apple Pay through Privy |
+
+### Act on BNB Chain and the EVM chains (each shows a card; nothing moves until the user holds Confirm)
+
+One EVM address works on BNB Chain, Base, Ethereum, Arbitrum, Optimism, Polygon and Robinhood Chain. Every card is signed only on the chain it names.
+
+| Ask | Tool | Runs on |
+|---|---|---|
+| "Swap 20 USDT to CAKE on BNB", "Buy TWT", "Move my USDC from Base to Solana" | `prepare_swap` | Relay: any listed token by name or address (PancakeSwap, Thena, Uniswap and more), bridges between chains and into Solana |
+| "Buy 0.01 BNB of 0x…4444" | `prepare_swap` | Four.meme and Flap bonding curves, found by the coin's address; new coins capped at $25 a buy |
+| "Launch a coin called Banana on Four.meme" / "on Flap" / "everywhere" | `prepare_launch` | pump.fun (Solana), Four.meme or Flap (BNB Chain); one card per launchpad, optional first buy up to 1 BNB |
+| "Lend 50 USDT on BNB" | `prepare_lend` | Venus, Lista Lending vaults, Aave v3 (six chains); ERC-4626 vaults: Venus Liquidity Hub and Flux, Unitas sUSDu |
+| "Stake 1 BNB with BitLV" / "unstake" / "claim" | `prepare_bnb_stake`, `bnb_staking` | BNB Chain native staking through StakeHub (1 BNB minimum, 7-day unbonding) |
+| "Stake BNB into slisBNB", "Buy sUSD1+", "Buy USDat" | `prepare_swap` | Liquid staking and yield tokens: slisBNB, ankrBNB, BNBx, asBNB, wBETH, SolvBTC, USDu, sUSDu, asUSDF, sUSD1+, USDat, sUSDat |
+| "Bet $2 YES on …" on predict.fun, 42 or Myriad / "sell my 42 tokens" | `prepare_bet`, `prepare_sell_bet` | predict.fun order book (USDT); 42 event tokens on bonding curves (USDT); Myriad AMM markets |
+| "Long BTC 3x with $10 on HertzFlow" / "close it" | `prepare_perp_order`, `prepare_close_position` | HertzFlow perps on BNB Chain: BTC, ETH, BNB, gold; USD1 margin, keeper fee in BNB |
+| "Send 5 USDC to 0x… on Base" | `prepare_withdraw` | Any token to any EVM address |
+
+Read-only on BNB Chain: `find_yields` (the best yields for what the user holds, each with the Warhol action that takes it), `bnb_projects` (BNB Chain projects: what each is, its money and its risk), `partners` and `partner_markets` (predict.fun, 42, Myriad, Probable, Pendle, Ethena and more), `agent_identity` (ERC-8004 agent identities and reputation), `lending_rates` (Aave, Venus, Lista, vaults). `deposit` also gives Trust Wallet send links that fill in the user's Warhol address.
 
 **Card-only tools** (hidden from the model): `confirm_intent`, `cancel_intent`, `recheck_intent`, `save_address`, `set_launch_image`.
 
