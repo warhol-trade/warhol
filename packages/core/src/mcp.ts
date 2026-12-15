@@ -759,7 +759,7 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("prepare_limit_order", {
     title: "Prepare a limit or stop order",
-    description: `Prepare an order that waits for a price: buy a Solana token when it drops to a price, sell when it rises to one (take profit), or sell if it falls below one (stop loss). Use for "buy SOL if it hits $50", "sell my BONK at $0.00003", "stop loss on JUP at $0.40". Minimum $${10}. side buy spends usd of USDC; side sell sells amount of the token (or usd worth). when defaults to below for buy, above for sell; set when "below" with side sell for a stop loss. The order runs on its own once confirmed, up to days (default 30). Checks limits; the user holds Confirm.`,
+    description: `Prepare an order that waits for a price: buy a Solana token when it drops to a price, sell when it rises to one (take profit), or sell if it falls below one (stop loss). Use for "buy SOL if it hits $50", "sell my BONK at $0.00003", "stop loss on JUP at $0.40". Solana only: for a token on BNB Chain or another EVM chain ("buy CAKE if it drops 5%", "buy BNB under 600") use prepare_automation with action swap. Minimum $${10}. side buy spends usd of USDC; side sell sells amount of the token (or usd worth). when defaults to below for buy, above for sell; set when "below" with side sell for a stop loss. The order runs on its own once confirmed, up to days (default 30). Checks limits; the user holds Confirm.`,
     inputSchema: z.object({
       side: z.enum(["buy", "sell"]), token: z.string().describe("Symbol, name or mint, e.g. SOL, BONK"),
       price_usd: z.number().positive().describe("Trigger price in USD"),
@@ -780,17 +780,21 @@ export function registerWarhol(server: Server) {
   const EVERY: Record<string, number> = { "15m": 900, "30m": 1800, hour: 3600, "4h": 14400, "12h": 43200, day: 86400, week: 604800 };
   server.registerTool("prepare_automation", {
     title: "Automate a strategy",
-    description: `Set up actions that run on their own, approved once by the user on a card. Actions: a Phoenix perp trade (perp_open), closing a Phoenix position (perp_close), a pump.fun coin launch (launch), a prediction market bet (bet), Kamino lending (lend). When they run: on a schedule (every + times), at a start time (start_at), and/or when a trigger fires. Examples:
+    description: `Set up actions that run on their own, approved once by the user on a card. Actions: a Phoenix perp trade (perp_open), closing a Phoenix position (perp_close), a pump.fun coin launch (launch), a prediction market bet (bet), Kamino lending (lend), and a token buy on BNB Chain or another EVM chain through PancakeSwap or Relay (swap: buy_token, pay_with, usd, chain). When they run: on a schedule (every + times), at a start time (start_at), and/or when a trigger fires. Examples:
 - perp DCA: "long SOL 5x with $10 every day for 30 days" -> perp_open, every day, times 30
 - entry at a price: "short BTC 3x $20 if BTC goes above 120000" -> perp_open, trigger above, trigger_price 120000
 - buy the dip: "long ETH 2x $25 if ETH drops 8%" -> perp_open, move_pct -8
+- buy a BNB Chain token if it drops: "buy $10 of CAKE if it drops 5%" -> swap, buy_token CAKE, pay_with USDT, usd 10, chain bnb, move_pct -5; "buy $20 of BNB under 600" -> swap, buy_token BNB, trigger below 600. Solana token dips use prepare_limit_order instead
 - stop loss / take profit: "close my SOL long below 55" -> perp_close, trigger below 55; "close it at +30% PnL" -> perp_close, pnl_above_pct 30; "cut it at -20%" -> pnl_below_pct -20
 - trailing stop: "close my SOL long if it falls 5% from its high" -> perp_close, trailing_pct 5, trailing_side long
 - scheduled launch: "launch $WARHOL at 9pm UTC" -> launch, start_at
 - recurring bet: "put $5 on YES for <market> every day for a week" -> bet with market_id from prediction_markets
 Each round is a normal Warhol action with the same limits, leverage cap and price check. A round that can't run is skipped; 3 in a row pause it. Triggers are checked every minute. For recurring token buys (SOL, JUP, BONK...) use prepare_dca instead: Jupiter runs those.`,
     inputSchema: z.object({
-      action: z.enum(["perp_open", "perp_close", "launch", "bet", "lend"]),
+      action: z.enum(["perp_open", "perp_close", "launch", "bet", "lend", "swap"]),
+      buy_token: z.string().optional().describe("swap: token to buy (ticker or contract address on that chain)"),
+      pay_with: z.string().optional().describe("swap: token to pay with, default USDT"),
+      chain: z.string().optional().describe("swap: bnb (default), base, ethereum, arbitrum, optimism, polygon"),
       symbol: z.string().optional().describe("perp_open/perp_close: Phoenix market (SOL, BTC, ETH, kBONK...); lend: token"),
       side: z.enum(["long", "short"]).optional().describe("perp_open"),
       margin_usd: z.number().positive().max(100_000).optional().describe("perp_open: USDC margin per round"),
@@ -808,7 +812,7 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
       twitter: z.string().url().optional(), telegram: z.string().url().optional(), website: z.string().url().optional(),
       market_id: z.string().optional().describe("bet: market id from prediction_markets"),
       bet_side: z.enum(["yes", "no"]).optional().describe("bet"),
-      usd: z.number().positive().optional().describe("bet: USDC per round"),
+      usd: z.number().positive().optional().describe("bet: USDC per round; swap: dollars to spend per round"),
       every: z.enum(["15m", "30m", "hour", "4h", "12h", "day", "week"]).optional().describe("How often; leave out for a one-time action"),
       times: z.number().int().min(1).max(365).optional().describe("Number of rounds; required with every, else 1"),
       start_at: z.string().optional().describe("ISO time for the first round, e.g. 2026-12-08T21:00:00Z"),
@@ -840,21 +844,28 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
       } else if (a.action === "bet") {
         need(a.market_id && a.bet_side && a.usd, "Give market_id (from prediction_markets), bet_side and usd per round.");
         action = { kind: "bet", marketId: a.market_id, side: a.bet_side, usd: a.usd };
+      } else if (a.action === "swap") {
+        need(a.buy_token && a.usd, "Give buy_token and usd per round (and pay_with, default USDT; chain, default bnb).");
+        need(String(a.chain ?? "bnb").toLowerCase() !== "solana", "On Solana use prepare_limit_order (buy if it drops) or prepare_dca.");
+        action = { kind: "swap", chain: String(a.chain ?? "bnb").toLowerCase(), from: a.pay_with ?? "USDT", to: a.buy_token, usd: a.usd };
       } else {
         need(a.symbol && a.amount, "Give the token (symbol) and amount to lend per round.");
         action = { kind: "lend", symbol: a.symbol, amount: a.amount };
       }
-      const coin = a.trigger_coin ?? a.symbol ?? "SOL";
+      const coin = a.trigger_coin ?? a.symbol ?? (a.action === "swap" ? a.buy_token : null) ?? "SOL";
+      // EVM swaps watch the coin's CoinGecko price, so a same-named token elsewhere can never fire it
+      const cg = action.kind === "swap" && !/^0x[0-9a-f]{40}$/i.test(coin) ? (await searchCoin(coin).catch(() => null))?.id : undefined;
+      need(action.kind !== "swap" || cg || a.trigger == null && a.move_pct == null && a.trailing_pct == null, `No price feed for ${coin}; give trigger_coin as its ticker or name.`);
       const kinds = [a.trigger != null || a.trigger_price != null, a.move_pct != null, a.trailing_pct != null, a.pnl_above_pct != null || a.pnl_below_pct != null].filter(Boolean).length;
       need(kinds <= 1, "Use one trigger at a time (price, move, trailing or PnL).");
       let when: AutoTrigger | null = null;
       if (a.trigger != null || a.trigger_price != null) {
         need(a.trigger && a.trigger_price, "A price trigger needs both trigger (above/below) and trigger_price.");
-        when = { type: "price", coin, op: a.trigger, price: a.trigger_price };
+        when = { type: "price", coin, op: a.trigger, price: a.trigger_price, ...(cg ? { cg } : {}) };
       } else if (a.move_pct != null) {
         need(a.move_pct !== 0, "move_pct can't be 0.");
-        when = { type: "move", coin, pct: a.move_pct, base: 0 };
-      } else if (a.trailing_pct != null) when = { type: "trailing", coin, pct: a.trailing_pct, side: a.trailing_side ?? "long", best: 0 };
+        when = { type: "move", coin, pct: a.move_pct, base: 0, ...(cg ? { cg } : {}) };
+      } else if (a.trailing_pct != null) when = { type: "trailing", coin, pct: a.trailing_pct, side: a.trailing_side ?? "long", best: 0, ...(cg ? { cg } : {}) };
       else if (a.pnl_above_pct != null || a.pnl_below_pct != null) {
         need(a.pnl_above_pct == null || a.pnl_below_pct == null, "Pick one: pnl_above_pct or pnl_below_pct. Set two automations for both.");
         when = a.pnl_above_pct != null ? { type: "pnl", coin, op: "above", pct: a.pnl_above_pct } : { type: "pnl", coin, op: "below", pct: a.pnl_below_pct };

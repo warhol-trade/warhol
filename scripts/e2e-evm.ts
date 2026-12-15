@@ -53,6 +53,8 @@ process.on("exit", () => { if (!process.env.E2E_TIMES) return; const by = new Ma
   console.log("\nTIMES tool calls median_ms max_ms"); for (const r of rows) console.log("TIMES", ...r); });
 
 let fails = 0;
+// the lanes below are independent: each runs as its own task, all awaited before the count
+const LANES: Promise<void>[] = [];
 const ok = (name: string, cond: boolean, detail = "") => { console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`); if (!cond) fails++; };
 const api = async (path: string) => { const r = await fetch(`${U}${path}`, { headers: { cookie } }); return { status: r.status, body: await r.json().catch(() => ({})) } as { status: number; body: any }; };
 
@@ -267,7 +269,7 @@ const p42 = await call("partners", { name: "42.space" });
 ok("partners: 42 is live", p42.structuredContent?.partner?.id === "42" && p42.structuredContent?.partner?.status === "live");
 // ---- end lane A ----
 // ---- lane B: BNB Chain perps (HertzFlow). Prepare only: a fresh wallet is blocked on Balance; nothing is sent.
-{
+LANES.push((async () => {
   const hm = await call("perp_markets", { venue: "hertzflow" });
   const ms = hm.structuredContent?.markets ?? [];
   const btc = ms.find((m: { symbol: string }) => m.symbol === "BTC");
@@ -285,7 +287,7 @@ ok("partners: 42 is live", p42.structuredContent?.partner?.id === "42" && p42.st
   ok("positions: works with BNB perps included", hp.structuredContent?.view === "positions" && Array.isArray(hp.structuredContent?.positions), hp.content?.[0]?.text?.slice(0, 120));
   const hz = await call("partners", { name: "hertzflow" });
   ok("partners: HertzFlow is live", hz.structuredContent?.partner?.status === "live");
-}
+})());
 // ---- end lane B
 // ---- lane C: ERC-4626 vaults, native BNB staking, Saturn by name (15 Dec 2026) ----
 const blockedOnBalance = (r: any) => r?.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok);
@@ -319,22 +321,22 @@ for (const name of ["sUSDat", "USDat"]) {
   ok(`swap USDT to ${name} by name (Saturn)`, t.structuredContent?.intent?.quote?.outSymbol === name && t.structuredContent?.intent?.quote?.outAmount > 4, `${t.structuredContent?.intent?.quote?.outAmount} ${t.content?.[0]?.text?.slice(0, 120)}`);
 }
 // ---- lane E: Trust Wallet send links on the deposit tool (prepare-only, nothing sent) ----
-{
+LANES.push((async () => {
   const dt = await call("deposit");
   const tw = dt.structuredContent?.trustWallet;
   const e0 = tw?.evm?.[0]?.url ?? "";
   ok("deposit: Trust Wallet link for USDT on BNB Chain", e0.startsWith("https://link.trustwallet.com/send?") && e0.includes("c20000714_t0x55d398326f99059fF775485246999027B3197955") && e0.toLowerCase().includes((dt.structuredContent?.evm?.address ?? "?").toLowerCase()), e0);
   ok("deposit: Trust Wallet link for Solana", (tw?.solana?.[0]?.url ?? "").includes("c501_tEPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v") && (tw?.solana?.[0]?.url ?? "").includes(dt.structuredContent?.address ?? "?"));
   ok("deposit: text mentions Trust Wallet", /Trust Wallet/.test(dt.content?.[0]?.text ?? ""));
-}
-{
+})());
+LANES.push((async () => {
   const ai = await call("agent_identity", { agent_id: "1" });
   ok("agent_identity: ERC-8004 agent 1 on BNB Chain", ai.structuredContent?.found === true && /^0x[0-9a-fA-F]{40}$/.test(ai.structuredContent?.owner ?? ""), ai.content?.[0]?.text?.slice(0, 120));
   const an = await call("agent_identity", { agent_id: "999999999999" });
   ok("agent_identity: unknown id says so", an.structuredContent?.found === false);
-}
+})());
 // ---- lane D: the whole BNB Chain map, Aave v3 forks (Kinza), tokens and US stocks by name ----
-{
+LANES.push((async () => {
   type Bp = { name: string; warhol?: string; warholActions?: string[] };
   const bw = await call("bnb_projects", { warhol_only: true, limit: 25 });
   const bwl: Bp[] = bw.structuredContent?.projects ?? [];
@@ -360,10 +362,10 @@ for (const name of ["sUSDat", "USDat"]) {
     const tq = t.structuredContent?.intent?.quote;
     ok(`swap USDT to ${name} by name`, tq?.outSymbol?.toUpperCase() === sym.toUpperCase() && tq?.outAmount > 0 && (!name.includes("stock") || Boolean(tq?.stock)), `${tq?.outAmount} ${tq?.outSymbol} ${tq?.stock ?? ""} ${t.structuredContent?.intent?.status ?? t.content?.[0]?.text?.slice(0, 140)}`);
   }
-}
+})());
 
 // ---- lane F: crypto news, Telegram public channels, one X post (read only, 15 Dec 2026) ----
-{
+LANES.push((async () => {
   const n = await call("news", { limit: 20 });
   const it = (n.structuredContent?.items ?? []) as { title: string; url: string; source: string; publishedAt: string }[];
   ok("news: at least 10 headlines with title, link, source and time", it.length >= 10 && it.every((i) => i.title && /^https?:\/\//.test(i.url) && i.source && !Number.isNaN(Date.parse(i.publishedAt))), `${it.length} items, failed: ${JSON.stringify(n.structuredContent?.failed ?? [])}`);
@@ -380,11 +382,11 @@ for (const name of ["sUSDat", "USDat"]) {
   ok("read_post: public X post text", x.structuredContent?.post?.text === "just setting up my twttr" && x.structuredContent?.post?.handle === "@jack", x.content?.[0]?.text?.slice(0, 80));
   const u = await call("news", { source: "nosuchsite" });
   ok("news: unknown source says so", u.isError === true && /Unknown news source/.test(u.content?.[0]?.text ?? ""), u.content?.[0]?.text?.slice(0, 60));
-}
+})());
 // ---- end lane F ----
 
 // ---- lane G: 42 dataGuess buys, positions, claim, categories, leaderboard (prepare-only, 15 Dec 2026) ----
-{
+LANES.push((async () => {
   type Ck = { name: string; ok: boolean; detail?: string };
   const gChecks = (r: any): Ck[] => r?.structuredContent?.intent?.checks ?? [];
   const gCats = await call("partner_markets", { app: "42", query: "categories" });
@@ -408,13 +410,13 @@ for (const name of ["sUSDat", "USDat"]) {
   const gBuy = await call("prepare_bet", { venue: "42", market_id: gId, outcome: gOut, side: "yes", usd: 2 });
   const gBq = gBuy.structuredContent?.intent;
   ok("42 buy with dataGuess still prepares (blocked on Balance)", gBq?.quote?.venue === "42" && Number(gBq?.quote?.contracts) > 0 && gChecks(gBuy).some((c) => c.name === "Balance" && !c.ok) && !gChecks(gBuy).some((c) => c.name === "Quote" && !c.ok), `${gOut}: ${gBq?.quote?.contracts} tokens; failing ${gChecks(gBuy).filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
-}
+})());
 // ---- end lane G ----
 
 // ---- lane R: Warhol Router flag (prepare-only, 15 Dec 2026) ----
 // With WARHOL_ROUTER_BNB unset on the server, BNB Chain cards prepare exactly as before: no router on the card.
 // Set WARHOL_E2E_ROUTER=1 when the server under test has the router configured: then the cards must carry it.
-{
+LANES.push((async () => {
   const rOn = process.env.WARHOL_E2E_ROUTER === "1";
   const rCases: [string, string, Record<string, unknown>][] = [
     ["send USDT on BNB Chain", "prepare_withdraw", { asset: "USDT", amount: 1, to: friend, chain: "bnb" }],
@@ -436,11 +438,11 @@ for (const name of ["sUSDat", "USDat"]) {
     ok(`router ${rOn ? "on" : "off"}: ${label} prepares${rOn ? "" : " with no router"}`, Boolean(it?.id) && routeOk && checks.some((c) => c.name === "Balance" && !c.ok),
       `${it?.quote?.venue ?? r?.content?.[0]?.text?.slice(0, 80)}${routed ? " via Warhol Router" : ""}; failing ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
   }
-}
+})());
 // ---- end lane R ----
 
 // ---- lane S: Aster perps on the user's own Aster account. Prepare only: nothing is confirmed, signed or sent.
-{
+LANES.push((async () => {
   const am = await call("perp_markets", { venue: "aster", symbols: ["BTC", "ETH"] });
   const amc = am.structuredContent;
   const abtc = (amc?.markets ?? []).find((m: { symbol: string }) => m.symbol === "BTC");
@@ -463,7 +465,7 @@ for (const name of ["sUSDat", "USDat"]) {
   } else {
     ok("Aster: trading off, the order is refused and nothing is prepared", !ao.structuredContent?.intent && /not on/i.test(ao.content?.[0]?.text ?? ""), ao.content?.[0]?.text?.slice(0, 120));
   }
-}
+})());
 
 // partners and points
 const pr =await call("partners", { name: "renaiss" });
@@ -476,5 +478,6 @@ const pp = await api("/api/app/points");
 ok("points page API", pp.status === 200 && typeof pp.body.me?.total === "number" && Array.isArray(pp.body.board), JSON.stringify(pp.body.me?.split));
 ok("instructions mention partners", /Renaiss/.test(init.result?.instructions ?? ""));
 
+await Promise.all(LANES);
 console.log(fails ? `\n${fails} failed` : "\nall passed");
 process.exit(fails ? 1 : 0);

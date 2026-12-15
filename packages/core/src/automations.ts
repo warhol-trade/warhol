@@ -3,6 +3,8 @@ import { id } from "./crypto";
 import { getAccount } from "./users";
 import { findMarket, phoenixAccount } from "./phoenix";
 import { resolveToken } from "./jupiter";
+import { prepareEvmSwap } from "./relay-swap";
+import { prices as cgPrices } from "./coingecko";
 import {
   confirmIntent, insertIntent, fmtUsd, preparePerpClose, preparePerpOpen, prepareLend, prepareLaunch, prepareBet,
   type Check, type IntentView, type LaunchParams,
@@ -24,16 +26,18 @@ export type AutoAction =
   | { kind: "perp_close"; symbol: string }
   | { kind: "lend"; symbol: string; amount: number }
   | ({ kind: "launch" } & LaunchParams)
-  | { kind: "bet"; marketId: string; side: "yes" | "no"; usd: number; title?: string };
+  | { kind: "bet"; marketId: string; side: "yes" | "no"; usd: number; title?: string }
+  /** a token swap on an EVM chain (PancakeSwap or Relay): spend `usd` of `from` on `to`, e.g. buy CAKE with USDT on BNB Chain */
+  | { kind: "swap"; chain: string; from: string; to: string; usd: number; toSymbol?: string; chainName?: string };
 /**
  * price: coin crosses a level. move: coin moves pct% (signed) from where it was at setup. trailing: coin gives back
  * pct% from its best price since setup (high for a long, low for a short). pnl: the open position's PnL % crosses pct.
  * A trigger stored without `type` is a price trigger (rows from before triggers had types).
  */
 export type AutoTrigger =
-  | { type?: "price"; coin: string; op: "above" | "below"; price: number }
-  | { type: "move"; coin: string; pct: number; base: number }
-  | { type: "trailing"; coin: string; pct: number; side: "long" | "short"; best: number }
+  | { type?: "price"; coin: string; op: "above" | "below"; price: number; cg?: string }
+  | { type: "move"; coin: string; pct: number; base: number; cg?: string }
+  | { type: "trailing"; coin: string; pct: number; side: "long" | "short"; best: number; cg?: string }
   | { type: "pnl"; coin: string; op: "above" | "below"; pct: number };
 export type AutoParams = { action: AutoAction; everySec: number | null; times: number; when: AutoTrigger | null; startNow: boolean; startAt?: string | null };
 
@@ -50,11 +54,13 @@ export function actionLabel(a: AutoAction): string {
   if (a.kind === "perp_open") return `${a.side === "long" ? "Long" : "Short"} ${a.symbol.toUpperCase()} ${a.leverage}x with ${fmtUsd(a.marginUsd)}`;
   if (a.kind === "perp_close") return `Close the ${a.symbol.toUpperCase()} position`;
   if (a.kind === "launch") return `Launch ${a.name} ($${a.symbol.toUpperCase()}) on pump.fun${a.devBuySol > 0 ? ` with a ${a.devBuySol} SOL first buy` : ""}`;
+  if (a.kind === "swap") return `Buy ${fmtUsd(a.usd)} of ${a.toSymbol ?? a.to} with ${a.from.length > 12 ? "a token" : a.from.toUpperCase()} on ${a.chainName ?? a.chain}`;
   if (a.kind === "bet") return `Bet ${fmtUsd(a.usd)} on ${a.side.toUpperCase()}${a.title ? ` for "${a.title}"` : ""}`;
   return `Lend ${a.amount} ${a.symbol} on Kamino`;
 }
 
 function prepareFor(userId: string, a: AutoAction, agent: string) {
+  if (a.kind === "swap") return prepareEvmSwap(userId, { from: a.from, to: a.to, amount: a.usd, amountIn: "usd", chain: a.chain }, agent);
   if (a.kind === "perp_open") return preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.marginUsd, leverage: a.leverage, takeProfit: a.takeProfit ?? null, stopLoss: a.stopLoss ?? null }, agent);
   if (a.kind === "perp_close") return preparePerpClose(userId, { symbol: a.symbol }, agent);
   if (a.kind === "launch") { const { kind: _k, ...lp } = a; return prepareLaunch(userId, lp, agent); }
@@ -63,7 +69,9 @@ function prepareFor(userId: string, a: AutoAction, agent: string) {
 }
 
 /** Phoenix mark when Phoenix lists it, else Jupiter's price. */
-export async function priceOf(coin: string): Promise<{ price: number; source: string } | null> {
+export async function priceOf(coin: string, cg?: string): Promise<{ price: number; source: string } | null> {
+  // a coin pinned to its CoinGecko id (EVM tokens): that price only, never a same-named token elsewhere
+  if (cg) { const p = await cgPrices([cg]).then((x) => x.prices[cg]?.usd ?? null).catch(() => null); return p != null ? { price: p, source: "CoinGecko" } : null; }
   const m = await findMarket(coin).catch(() => null);
   if (m?.markPrice != null) return { price: m.markPrice, source: "Phoenix mark price" };
   const t = await resolveToken(coin).catch(() => null);
@@ -87,7 +95,7 @@ async function evaluate(t: AutoTrigger, wallet: string): Promise<{ hit: boolean;
     const hit = t.op === "above" ? pos.pnlPct >= t.pct : pos.pnlPct <= t.pct;
     return { hit, note: `${C(t.coin)} position PnL is ${pos.pnlPct.toFixed(1)}%, waiting for ${t.op} ${t.pct}%`, next: t, price: pos.markPrice };
   }
-  const px = await priceOf(t.coin).catch(() => null);
+  const px = await priceOf(t.coin, t.cg).catch(() => null);
   if (!px) return { hit: false, note: `No price for ${t.coin}`, next: t, price: null };
   const now = px.price;
   if (t.type === "move") {
@@ -132,7 +140,7 @@ export async function prepareAutomation(userId: string, p: AutoParams, agent: st
   }
   let trigger: { now: number | null; source: string | null } = { now: null, source: null };
   if (p.when && p.when.type !== "pnl") {
-    const px = await priceOf(p.when.coin);
+    const px = await priceOf(p.when.coin, p.when.cg);
     if (!px) throw new Error(`No live price for ${p.when.coin}.`);
     trigger = { now: px.price, source: px.source };
     // relative triggers start from today's price
@@ -146,13 +154,15 @@ export async function prepareAutomation(userId: string, p: AutoParams, agent: st
   // name the market in the label, so "Bet $5 on YES" says what it's a bet on
   // keep the stored copy of a launch image, so the round at launch time doesn't depend on the original link
   if (p.action.kind === "launch" && typeof pq.image === "string") p.action = { ...p.action, imageUrl: pq.image, imageSvg: undefined };
+  if (p.action.kind === "swap") p.action = { ...p.action, toSymbol: String(pq.outSymbol ?? p.action.to), chainName: String(pq.chainName ?? p.action.chain) };
   if (p.action.kind === "bet") p.action = { ...p.action, title: String(pq.eventTitle && pq.title ? `${pq.eventTitle}: ${pq.title}` : pq.title ?? pq.eventTitle ?? "") || undefined };
   const quote = {
     label: actionLabel(p.action), action: p.action, every: p.everySec ? everyLabel(p.everySec) : null, everySec: p.everySec,
     times: p.times, when: p.when, whenLabel: triggerLabel(p.when), triggerNow: trigger.now, triggerSource: trigger.source,
     startAt: startAt ? startAt.toISOString() : null,
     usdPerRound: usd, totalUsd: usd * p.times, startNow: p.startNow && !p.when && !startAt,
-    logo: pq.logo ?? pq.outIcon ?? null, market: pq.market ?? null, venue: p.action.kind === "lend" ? "Kamino" : p.action.kind === "launch" ? "pump.fun" : p.action.kind === "bet" ? "World" : "Phoenix",
+    logo: pq.logo ?? pq.outIcon ?? null, market: pq.market ?? null, venue: p.action.kind === "swap" ? String(pq.pancake ? "PancakeSwap" : pq.venue ?? "Relay") : p.action.kind === "lend" ? "Kamino" : p.action.kind === "launch" ? "pump.fun" : p.action.kind === "bet" ? "World" : "Phoenix",
+    ...(p.action.kind === "swap" ? { chainId: pq.chainId ?? null, chainName: pq.chainName ?? null, pancake: pq.pancake ?? null } : {}),
     roundPreview: { kind: pre.intent.kind, quote: pq }, asOf: new Date().toISOString(), gasNeedSol: 0,
   };
   return insertIntent(acct, "automate", p, quote, 0, checks, agent);
