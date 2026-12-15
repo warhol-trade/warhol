@@ -60,7 +60,8 @@ export function actionLabel(a: AutoAction): string {
 }
 
 function prepareFor(userId: string, a: AutoAction, agent: string) {
-  if (a.kind === "swap") return prepareEvmSwap(userId, { from: a.from, to: a.to, amount: a.usd, amountIn: "usd", chain: a.chain }, agent);
+  // paying with a dollar coin: spend that many coins (a chain may have no USD price for its USDC, like Robinhood Chain)
+  if (a.kind === "swap") return prepareEvmSwap(userId, { from: a.from, to: a.to, amount: a.usd, amountIn: /^(USDC|USDT|USD1|USDC\.E)$/i.test(a.from) ? "token" : "usd", chain: a.chain }, agent);
   if (a.kind === "perp_open") return preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.marginUsd, leverage: a.leverage, takeProfit: a.takeProfit ?? null, stopLoss: a.stopLoss ?? null }, agent);
   if (a.kind === "perp_close") return preparePerpClose(userId, { symbol: a.symbol }, agent);
   if (a.kind === "launch") { const { kind: _k, ...lp } = a; return prepareLaunch(userId, lp, agent); }
@@ -129,7 +130,7 @@ export async function prepareAutomation(userId: string, p: AutoParams, agent: st
   const usd = p.action.kind === "perp_close" ? 0 : pre.intent.usd;
   const checks: Check[] = (pre.intent.checks ?? []).map((c) =>
     c.ok ? c
-    : c.funding ? { name: c.name, ok: true, detail: `${c.detail}. Rounds wait for money: top up before they run` }
+    : c.funding || (p.action.kind === "swap" && c.name === "Balance") ? { name: c.name, ok: true, detail: `${c.detail}. The buy waits for money: add it to that chain before the price hits` }
     // a stop can be set before the position exists (next to a DCA): it watches and closes whatever is open then
     : p.action.kind === "perp_close" && c.name === "Position" ? { name: c.name, ok: true, detail: `${c.detail} yet. When it triggers, it closes whatever ${p.action.symbol.toUpperCase()} position is open` }
     : c);
