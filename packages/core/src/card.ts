@@ -375,7 +375,7 @@ function intent(it){const q=it.quote||{};const S=spec(it,q);const st=it.status;
  else if(st==="signed"||st==="filling"){mid=outcome(it,q);foot=""}
  else if(st==="done"){mid=outcome(it,q)+compact(it,q);foot=doneFoot(it,q)}
  else if(st==="failed"){mid=outcome(it,q);foot='<div class="note bad">'+esc(it.error||"Failed")+'</div>'+(it.kind!=="combo"&&it.kind!=="launch"?'<div class="btns"><button class="key wide" data-act="recheck">Try again with a fresh price</button></div>':'<div class="note">Ask again when you are ready; nothing else was sent.</div>')}
- else if(st==="blocked")foot='<div class="note">'+esc(why(it.reason))+'</div><div class="btns"><button class="wide" data-href="'+PUBLIC_URL+'/app/limits">Change limits on Warhol</button></div>';
+ else if(st==="blocked"){const rs=String(it.reason||"");const money=/needed|balance|not enough|short|more .* on|deposit|fund/i.test(rs)&&!/limit|per trade|per day|paused/i.test(rs);const lim=/limit|per trade|per day|paused|leverage/i.test(rs);foot='<div class="note">'+esc(why(it.reason))+'</div>'+(money?'<div class="btns"><button class="wide" data-href="'+PUBLIC_URL+'/app/wallet#add">Add money</button></div>':lim?'<div class="btns"><button class="wide" data-href="'+PUBLIC_URL+'/app/limits">Change limits on Warhol</button></div>':'')}
  else if(st==="expired")foot='<div class="note">This quote expired. Ask again for a fresh one.</div>';
  else if(st==="rejected")foot='<div class="note">Cancelled. Nothing was sent.</div>';
  else if(st==="needs_funding")foot=funding(q.funding||{});
