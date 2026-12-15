@@ -564,7 +564,12 @@ export async function runAster(userId: string, it: IntentView): Promise<{ signat
 async function placeOpen(s: AgentState, scope: Scope, p: AsterOpenParams, pl: Plan, notes: string[]): Promise<{ signature: string; reason?: string }> {
   // 3. margin mode and leverage
   await agentCall(s, scope, "POST", "/fapi/v3/marginType", [["symbol", pl.sym.symbol], ["marginType", p.marginMode === "cross" ? "CROSSED" : "ISOLATED"]])
-    .catch((e) => { if ((e as AsterError).code !== -4046) notes.push(`kept the current margin mode (${(e as Error).message.slice(0, 60)})`); });
+    .catch((e) => {
+      if ((e as AsterError).code === -4046) return; // already in that mode
+      notes.push(/multi.?assets/i.test((e as Error).message) && p.marginMode !== "cross"
+        ? "opened with cross margin: this Aster account is in multi-assets mode, which has no isolated margin (switch it in Aster's settings for isolated)"
+        : `kept the current margin mode (${(e as Error).message.slice(0, 60)})`);
+    });
   await agentCall(s, scope, "POST", "/fapi/v3/leverage", [["symbol", pl.sym.symbol], ["leverage", String(p.leverage)]]);
   // 4. the order, then take profit / stop loss
   const order: [string, string][] = pl.price
@@ -576,6 +581,15 @@ async function placeOpen(s: AgentState, scope: Scope, p: AsterOpenParams, pl: Pl
     if (!price || pl.price) continue;
     await agentCall(s, scope, "POST", "/fapi/v3/order", [["symbol", pl.sym.symbol], ["side", flip(p.side)], ["type", type], ["stopPrice", stepDown(price, tick)], ["closePosition", "true"], ["workingType", "MARK_PRICE"]])
       .catch((e) => notes.push(`${type === "STOP_MARKET" ? "stop loss" : "take profit"} was not placed (${(e as Error).message.slice(0, 80)}); set it again`));
+  }
+  // what Aster really opened (margin mode, entry, liquidation) goes on the card, not what was asked for
+  if ("intentId" in scope) {
+    const pos = await agentCall<Pos[]>(s, { read: true }, "GET", "/fapi/v3/positionRisk").then((xs) => xs.find((x) => x.symbol === pl.sym.symbol && Number(x.positionAmt) !== 0)).catch(() => null);
+    if (pos) await sql()`update intents set quote = quote || ${JSON.stringify({
+      marginMode: pos.marginType?.toLowerCase() === "isolated" ? "isolated" : "cross",
+      estLiquidationPrice: Number(pos.liquidationPrice) > 0 ? Number(pos.liquidationPrice) : null,
+      entryPrice: Number(pos.entryPrice) || null,
+    })}::jsonb where id = ${scope.intentId}`.catch(() => null);
   }
   return { signature: String(r.orderId), reason: notes.length ? notes.join("; ") : undefined };
 }
@@ -592,9 +606,12 @@ export async function asterMarketsList(symbols?: string[]) {
   const all = (await asterSymbols()).filter((s) => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT");
   const want = (symbols ?? []).map((x) => x.toUpperCase().replace(/USDT$/, ""));
   const list = want.length ? all.filter((s) => want.includes(s.baseAsset)) : all.slice(0, 15);
-  const marks = await Promise.all(list.map((s) => asterMark(s.symbol).catch(() => null)));
+  const [marks, logos] = await Promise.all([
+    Promise.all(list.map((s) => asterMark(s.symbol).catch(() => null))),
+    Promise.all(list.map((s) => asterCoinLogo(s.baseAsset).catch(() => null))),
+  ]);
   return list.map((s, i) => ({
-    symbol: s.baseAsset, pair: s.symbol, markPrice: marks[i], minNotionalUsd: Number(filt(s, "MIN_NOTIONAL").notional ?? ASTER_MIN_NOTIONAL),
+    symbol: s.baseAsset, pair: s.symbol, markPrice: marks[i], logo: logos[i], minNotionalUsd: Number(filt(s, "MIN_NOTIONAL").notional ?? ASTER_MIN_NOTIONAL),
     maxLeverage: Math.min(ASTER_MAX_LEVERAGE, Math.max(1, Math.floor(100 / Math.max(1, Number(s.requiredMarginPercent) || 5)))), stepSize: filt(s, "MARKET_LOT_SIZE").stepSize ?? null, tickSize: filt(s, "PRICE_FILTER").tickSize ?? null,
   }));
 }

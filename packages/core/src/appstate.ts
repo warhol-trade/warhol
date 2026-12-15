@@ -3,6 +3,7 @@ import { gasTank, gasTotals } from "./gas";
 import { getAccount, savedAddresses, spentToday } from "./users";
 import { getBalances } from "./solana";
 import { phoenixAccount } from "./phoenix";
+import { asterPositionsFor } from "./aster";
 import { prices } from "./coingecko";
 import { listIntents } from "./intents";
 import { listAgents } from "./oauth";
@@ -25,7 +26,7 @@ export type CardDetail = {
 export async function appState(userId: string, account?: NonNullable<Awaited<ReturnType<typeof getAccount>>>) {
   const acct = account ?? await getAccount(userId);
   if (!acct) return null;
-  const [balances, phoenix, sol, spent, intents, agents, addresses, tokensAll, spendRows, automations, bets, evm] = await Promise.all([
+  const [balances, phoenix, sol, spent, intents, agents, addresses, tokensAll, spendRows, automations, bets, evm, asterAcct] = await Promise.all([
     getBalances(acct.wallet).catch(() => null),
     phoenixAccount(acct.wallet).catch(() => null),
     prices(["solana"]).then((p) => p.prices.solana?.usd ?? null).catch(() => null),
@@ -39,7 +40,11 @@ export async function appState(userId: string, account?: NonNullable<Awaited<Ret
     listAutomations(userId).catch(() => []),
     worldPositions(acct.wallet).catch(() => []),
     acct.evmAddress ? evmHoldings(acct.evmAddress).catch(() => null) : null,
+    asterPositionsFor(userId, acct.evmAddress).catch(() => null),
   ]);
+  // the user's own Aster account: its USDT (margin included) plus open profit or loss
+  const asterUsd = asterAcct && asterAcct.usdt != null ? asterAcct.usdt + asterAcct.positions.reduce((a, p) => a + (p.unrealizedPnlUsd ?? 0), 0) : 0;
+  const aster = asterAcct && asterUsd > 0.005 ? { usd: asterUsd, usdt: asterAcct.usdt, available: asterAcct.usdtAvailable, positions: asterAcct.positions } : null;
   // EVM money counts like any other: native coins, USDC and USDT on every EVM chain, as held
   const evmHeld = (evm?.holdings ?? []).filter((h) => h.amount > 0).map((h) => ({ ...h, chainName: CHAINS[h.chain].name, chainLogo: CHAINS[h.chain].logo }));
   const evmUsd = evmHeld.reduce((a, h) => a + (h.usd ?? 0), 0);
@@ -49,7 +54,7 @@ export async function appState(userId: string, account?: NonNullable<Awaited<Ret
   const betsUsd = bets.reduce((a, b) => a + (b.valueUsd ?? 0), 0);
   await markSettled(intents).catch(() => null);
   const tokenUsd = (tokens ?? []).reduce((a, t) => a + (t.valueUsd ?? 0), 0);
-  const totalUsd = balances ? (tokens ? tokenUsd : balances.usdc) + (sol ? balances.sol * sol : 0) + (phoenix?.portfolioValueUsd ?? 0) + betsUsd + evmUsd : null;
+  const totalUsd = balances ? (tokens ? tokenUsd : balances.usdc) + (sol ? balances.sol * sol : 0) + (phoenix?.portfolioValueUsd ?? 0) + betsUsd + evmUsd + asterUsd : null;
   // one snapshot an hour feeds the Home chart; real values only
   if (totalUsd != null && sol != null && (!acct.evmAddress || (evm != null && !evm.failed.length))) { // a chain that did not answer would dent the chart
     await sql()`insert into snapshots (user_id, at, total_usd) select ${userId}, date_trunc('hour', now()), ${totalUsd}
@@ -76,7 +81,7 @@ export async function appState(userId: string, account?: NonNullable<Awaited<Ret
     login: acct.label ?? acct.loginId, loginKind: acct.loginKind,
     me: { name: displayName(acct), avatar: acct.avatarUrl && !acct.avatarUrl.startsWith("/avatars/pop/") ? avatarOf(acct.userId, acct.avatarUrl) : cards[0]?.img ?? avatarOf(acct.userId, null), via: acct.loginKind === "solana" ? "Solana wallet" : acct.label?.startsWith("@") ? "X" : acct.label?.includes("@") ? "Email" : "Warhol" },
     cards, latestCard,
-    limits: acct.limits, balances, phoenix, solPriceUsd: sol, totalUsd,
+    limits: acct.limits, balances, phoenix, aster, solPriceUsd: sol, totalUsd,
     spentToday: spent, intents, automations, agents, addresses, tokens: tokens ?? [], bets, betsUsd, series, spend7d, asOf: new Date().toISOString(),
   };
 }

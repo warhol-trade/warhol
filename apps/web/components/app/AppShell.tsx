@@ -88,7 +88,7 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
   }, [menu]);
 
   const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
-  const walletUsd = s.totalUsd != null ? s.totalUsd - (s.phoenix?.portfolioValueUsd ?? 0) : null;
+  const walletUsd = s.totalUsd != null ? s.totalUsd - (s.phoenix?.portfolioValueUsd ?? 0) - (s.aster?.usd ?? 0) : null;
   const props = { s, stale, refresh, toast, connectorUrl, deposit, focusIntent, privy };
 
   return (
@@ -680,6 +680,7 @@ function walletRows(s: AppState): { cash: Row; coins: Row[]; positions: Row[] } 
   const cashChains = [...(chainsOf.get("cash") ?? [])];
   const positions: Row[] = [];
   if ((s.phoenix?.portfolioValueUsd ?? 0) > 0.01) positions.push({ key: "phoenix", name: "Perps on Phoenix", sub: `${s.phoenix!.positions.length} open`, logo: "/protocols/phoenix.png", chains: [], usd: s.phoenix!.portfolioValueUsd });
+  if (s.aster) positions.push({ key: "aster", name: "Perps on Aster", sub: s.aster.positions.length ? `${s.aster.positions.length} open, ${s.aster.positions.map((p) => `${p.side === "long" ? "long" : "short"} ${p.symbol.replace(/USDT$/, "")}${p.unrealizedPnlUsd != null ? ` ${p.unrealizedPnlUsd >= 0 ? "+" : "-"}$${Math.abs(p.unrealizedPnlUsd).toFixed(2)}` : ""}`).join(", ")}` : "USDT in your Aster account", logo: "/partners/aster.png", chains: [], usd: s.aster.usd });
   if ((s.bets?.length ?? 0) > 0) positions.push({ key: "world", name: "Predictions on World", sub: `${s.bets!.length} open`, logo: "/protocols/world.png", chains: [], usd: s.betsUsd ?? 0 });
   return { cash: { key: "cash", name: "Cash", sub: "Dollars, ready to spend", logo: null, chains: cashChains, usd: cashUsd }, coins: list, positions };
 }
