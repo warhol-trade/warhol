@@ -1291,7 +1291,7 @@ function Limits({ s, refresh, toast }: P) {
   };
   return (
     <>
-      <PageHead title="Limits" sub="You set these, and you can change them any time. Inside them your AI needs one tap from you. Outside them it is blocked." />
+      <PageHead title="Limits" sub={s.limits.autopilot?.on ? `You set these, and you can change them any time. Under your autopilot caps your AI trades without asking; above them, inside your limits, it needs one hold from you. Outside them it is blocked.` : "You set these, and you can change them any time. Inside them your AI needs one hold from you. Outside them it is blocked."} />
       <form className="ap-card ap-lim" onSubmit={(e) => { e.preventDefault(); save(); }} noValidate>
         <LimitField id="lim-action" label="Per trade" hint="The most one move can spend" prefix="$" value={f.perActionUsd} err={errs.perActionUsd} onChange={(v) => setF({ ...f, perActionUsd: v })} />
         <LimitField id="lim-day" label="Per day" hint="The most all moves together can spend in 24 hours" prefix="$" value={f.perDayUsd} err={errs.perDayUsd} onChange={(v) => setF({ ...f, perDayUsd: v })} />
