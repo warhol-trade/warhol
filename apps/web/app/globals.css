@@ -1746,6 +1746,8 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .csel-btn em.fee, .csel-list em.fee { color: #b45309; }
 
 /* footer: the wordmark in outline, with slender banana trees standing in front of it */
+/* the grove only costs anything while it is on screen: skipped (no paint, no sway) until the footer comes near */
+.site-foot { content-visibility: auto; contain-intrinsic-size: auto 760px; }
 .foot-scene { position: relative; margin: 48px -16px 0; padding-bottom: clamp(40px, 6vw, 90px); text-align: center; overflow: hidden; }
 @media (min-width: 640px) { .foot-scene { margin-inline: -24px; } }
 .foot-word { position: relative; display: inline-block; font-size: clamp(60px, 23vw, 380px); line-height: .8; letter-spacing: -0.05em; color: transparent; -webkit-text-stroke: 2.6px rgb(255 200 0 / .6); }

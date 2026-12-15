@@ -473,7 +473,7 @@ export function Banana3D({
       // stands still while a finger is on it, and the drag is added on top.
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
-      if (!held && !still) turned += dt * 0.5;
+      if (!held && !still) turned += dt * 0.95;
       const base = turned + (1 - e) * 1.2;
       rig.rotation.y = (still ? 0.3 : base - 0.42 * Math.sin(2 * base)) + offsetYaw;
       rig.rotation.z = shape === "logo" ? 0 : -0.08;

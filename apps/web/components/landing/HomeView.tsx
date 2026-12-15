@@ -106,7 +106,7 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
         <div id="protocols" className="relative mx-auto max-w-[1240px] scroll-mt-24">
           <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {protocols.map((p) => (
-              <Glass key={p.name} as="a" href={p.href} target="_blank" rel="noreferrer" className={`group flex min-h-[64px] items-center gap-3 px-4 py-3 text-left transition-transform duration-200 hover:-translate-y-0.5 ${p.live ? "" : "opacity-60"}`}>
+              <a key={p.name} href={p.href} target="_blank" rel="noreferrer" className={`glass lg-fallback group flex min-h-[64px] items-center gap-3 px-4 py-3 text-left transition-transform duration-200 hover:-translate-y-0.5 ${p.live ? "" : "opacity-60"}`}>
                 <img src={p.logo} alt="" width={32} height={32} loading="lazy" className="h-8 w-8 shrink-0 rounded-[8px] object-cover" />
                 <div className="min-w-0">
                   <p className="truncate text-[15px] font-semibold">{p.name}</p>
@@ -115,7 +115,7 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
                     {p.live ? "" : " · soon"}
                   </p>
                 </div>
-              </Glass>
+              </a>
             ))}
             <WalletLink className="flex min-h-[64px] items-center justify-between rounded-[10px] bg-[var(--s-y)] px-4 py-3 text-[15px] font-semibold text-[#1e1e1e] transition-colors hover:bg-[var(--s-y-hover)]" label="Get your wallet">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>

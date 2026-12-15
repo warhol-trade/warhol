@@ -74,5 +74,8 @@ export const protocols = [
   { name: "Lorenzo", what: "Earn on USD1 as sUSD1+", via: "Relay", logo: "/partners/lorenzo.png", href: "https://lorenzo-protocol.xyz", live: true },
   { name: "Ankr", what: "Stake BNB as ankrBNB", via: "Relay", logo: "/partners/ankr.png", href: "https://www.ankr.com/staking", live: true },
   { name: "Thena", what: "BNB Chain swaps", via: "Relay", logo: "/partners/thena.png", href: "https://thena.fi", live: true },
+  { name: "Probable", what: "Prediction markets on BNB Chain", via: "direct", logo: "/partners/probable.png", href: "https://probable.markets", live: true },
+  { name: "AlloX", what: "US stocks as tokens on BNB Chain", via: "Relay", logo: "/partners/allox.png", href: "https://www.allox.ai", live: true },
+  { name: "Solv", what: "Hold SolvBTC on BNB Chain", via: "Relay", logo: "/partners/solv.png", href: "https://solv.finance", live: true },
   { name: "Trust Wallet", what: "Fund Warhol from Trust Wallet", via: "direct", logo: "/partners/trustwallet.png", href: "https://trustwallet.com", live: true },
 ] as const;

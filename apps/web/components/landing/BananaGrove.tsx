@@ -111,7 +111,8 @@ function grove(): string {
   }
   const body = `<g opacity=".5">${back}</g>` + front + `<g opacity=".8">${grass}</g>`;
   // the same strip repeated either side, so a wide screen gets more trees, not bigger ones
-  return defs + `<g transform="translate(-${W},0)">${body}</g>` + body + `<g transform="translate(${W},0)">${body}</g>`;
+  // drawn once and reused twice (<use>), not three full copies: ~7,300 SVG nodes down to ~2,450
+  return defs + `<g id="grove-strip">${body}</g>` + `<use href="#grove-strip" x="-${W}"/><use href="#grove-strip" x="${W}"/>`;
 }
 
 const SVG = grove();
