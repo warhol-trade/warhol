@@ -1265,6 +1265,7 @@ function Limits({ s, refresh, toast }: P) {
   const asText = (l: { perActionUsd: number; perDayUsd: number; maxLeverage: number }) =>
     ({ perActionUsd: String(l.perActionUsd), perDayUsd: String(l.perDayUsd), maxLeverage: String(l.maxLeverage) });
   const [f, setF] = useState(() => asText(s.limits));
+  useEffect(() => { setF(asText(s.limits)); }, [s.limits.perActionUsd, s.limits.perDayUsd, s.limits.maxLeverage]);
   const [saving, setSaving] = useState(false);
   const num = (v: string) => Number(v.replace(/[$,\s]/g, "").replace(/x$/i, ""));
   const n = { perActionUsd: num(f.perActionUsd), perDayUsd: num(f.perDayUsd), maxLeverage: num(f.maxLeverage) };
@@ -1326,6 +1327,8 @@ function Limits({ s, refresh, toast }: P) {
 function Autopilot({ s, refresh, toast }: Pick<P, "s" | "refresh" | "toast">) {
   const ap = s.limits.autopilot ?? { on: false, perTradeUsd: 5, perDayUsd: 25 };
   const [f, setF] = useState({ perTradeUsd: String(ap.perTradeUsd), perDayUsd: String(ap.perDayUsd) });
+  // the page first draws from a saved copy of the state: take the server's caps when they arrive
+  useEffect(() => { setF({ perTradeUsd: String(ap.perTradeUsd), perDayUsd: String(ap.perDayUsd) }); }, [ap.perTradeUsd, ap.perDayUsd]);
   const [saving, setSaving] = useState(false);
   const [ask, setAsk] = useState(false);
   const num = (v: string) => Number(v.replace(/[$,\s]/g, ""));

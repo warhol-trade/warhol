@@ -55,7 +55,8 @@ process.on("exit", () => { if (!process.env.E2E_TIMES) return; const by = new Ma
 let fails = 0;
 // the lanes below are independent: each runs as its own task, all awaited before the count
 const LANES: Promise<void>[] = [];
-const ok = (name: string, cond: boolean, detail = "") => { console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`); if (!cond) fails++; };
+let passes = 0;
+const ok = (name: string, cond: boolean, detail = "") => { console.log(`\n${cond ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`); if (!cond) fails++; else passes++; };
 const api = async (path: string) => { const r = await fetch(`${U}${path}`, { headers: { cookie } }); return { status: r.status, body: await r.json().catch(() => ({})) } as { status: number; body: any }; };
 
 // wallet: an EVM address, the same on every EVM chain
@@ -479,5 +480,6 @@ ok("points page API", pp.status === 200 && typeof pp.body.me?.total === "number"
 ok("instructions mention partners", /Renaiss/.test(init.result?.instructions ?? ""));
 
 await Promise.all(LANES);
+console.log(`\nTOTAL ${passes} passed, ${fails} failed`);
 console.log(fails ? `\n${fails} failed` : "\nall passed");
 process.exit(fails ? 1 : 0);
