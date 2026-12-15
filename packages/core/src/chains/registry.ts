@@ -159,6 +159,8 @@ export function chainKeyOf(input: string | null | undefined): ChainKey | null {
 
 export function rpcUrlsOf(k: EvmChainKey): string[] {
   const own = process.env[`EVM_RPC_${k.toUpperCase()}`];
+  // fork tests: only the given endpoint (a local fork), never a public fallback a fork-signed transaction could reach
+  if (process.env.EVM_RPC_ONLY === "1") return own ? [own] : [];
   return [own, ...CHAINS[k].rpc].filter((u, i, a): u is string => Boolean(u) && a.indexOf(u) === i);
 }
 

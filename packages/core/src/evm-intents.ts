@@ -100,23 +100,35 @@ export async function prepareEvmSend(userId: string, p: WithdrawParams, agent: s
   // "all of it" uses the exact raw balance: a float round trip can come out a few base units over it
   let units = amount === have && haveRaw > 0n ? haveRaw : parseUnits(amount.toFixed(Math.min(tok.decimals, 18)), tok.decimals);
   // all of the gas token: keep back what the send itself costs (the tank never pays for sending its own kind)
-  if (!tok.address && dest && units >= (haveRaw * 98n) / 100n && haveRaw > 0n) {
+  // only when asking for no more than the balance: asking for more is never quietly cut down to "all of it"
+  if (!tok.address && dest && units >= (haveRaw * 98n) / 100n && units <= haveRaw && haveRaw > 0n) {
     const est = rq ? { costWei: routerGas } : await estimateCost(k, from, transferCall(tok, dest.address, "raw", 1n)).catch(() => null);
     if (est && haveRaw > (est.costWei * 12n) / 10n) {
       units = haveRaw - (est.costWei * 12n) / 10n;
       amount = Number(formatUnits(units, tok.decimals));
     }
   }
-  checks.push({ name: "Balance", ok: haveRaw >= units, detail: `${have.toLocaleString("en-US", { maximumFractionDigits: tok.address ? 2 : 6 })} ${tok.symbol} on ${c.name}` });
+  const haveTxt = `${have.toLocaleString("en-US", { maximumFractionDigits: tok.address ? 2 : 6 })} ${tok.symbol} on ${c.name}`;
+  // short of the gas token itself: the user's USDT/USDC on this chain can turn into it first (planEvmGas, same chain)
+  const nativeShort = !tok.address && haveRaw < units;
+  const balIdx = checks.push({ name: "Balance", ok: haveRaw >= units, detail: haveTxt }) - 1;
 
   // the fee, from a real estimate (needs a balance to simulate; fall back to a plain transfer's gas)
   let gasPlan: EvmGasPlan | null = null;
-  if (dest && haveRaw >= units) {
+  if (dest && (haveRaw >= units || nativeShort)) {
     const call = transferCall(tok, dest.address, "raw", units);
-    const est = rq ? { costWei: routerGas } : await estimateCost(k, from, call).catch(() => null);
+    // a send bigger than the balance can't be simulated yet: price it as a 1-wei send of the same kind
+    const est = rq ? { costWei: routerGas } : await estimateCost(k, from, nativeShort ? transferCall(tok, dest.address, "raw", 1n) : call).catch(() => null);
     const costWei = est?.costWei ?? 0n;
     gasPlan = est ? await planEvmGas(userId, k, from, costWei, tok.address ? 0n : units) : null;
     checks.push(gasPlan ? { name: "Fees", ok: gasPlan.ok, detail: gasPlan.detail } : { name: "Fees", ok: false, detail: `Could not price the ${c.name} network fee right now. Try again in a moment` });
+    if (nativeShort) {
+      const conv = gasPlan?.ok && gasPlan.mode === "pull" && gasPlan.src.chain === k;
+      checks[balIdx] = conv
+        ? { name: "Balance", ok: true, detail: `${haveTxt}; the rest comes from your ${gasPlan!.ok && gasPlan!.mode === "pull" ? gasPlan!.src.symbol : "dollars"}, turned into ${tok.symbol} first` }
+        : { name: "Balance", ok: false, detail: `${haveTxt}, ${amount} needed, and not enough USDT or USDC on ${c.name} to turn into ${tok.symbol}` };
+      if (!conv) checks.splice(checks.findIndex((x) => x.name === "Fees"), 1);
+    }
   }
   const quote = {
     chain: k, chainId: c.chainId, chainName: c.name, chainLogo: c.logo,

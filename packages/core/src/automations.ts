@@ -271,3 +271,4 @@ export async function stopAutomation(userId: string, automationId: string) {
   if (!rows[0]) throw new Error("No running automation with that id. Call automations to list them.");
   return rows[0] as { id: string; label: string; runs: number; times: number };
 }
+export { runOne as runAutomationRound };

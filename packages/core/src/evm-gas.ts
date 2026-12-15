@@ -10,7 +10,7 @@
 import { formatUnits, getAddress, parseUnits } from "viem";
 import { CHAINS, EVM_CHAINS, type EvmChainKey } from "./chains/registry";
 import { backend, type SignScope } from "./signer";
-import { evmClient, evmHoldings, evmSend, feeOf } from "./evm";
+import { evmClient, evmHoldings, evmSend, feeFields, feeOf } from "./evm";
 import { prices } from "./coingecko";
 import { sql } from "./db";
 
@@ -53,6 +53,11 @@ export type EvmGasPlan =
  * Who pays for a transaction that costs up to costWei: the user's own gas token, or the tank (within today's free
  * allowance and when the tank holds enough on that chain). Read-only; ensureEvmGas acts on it.
  */
+/** What turning USDT/USDC into the gas token on this chain costs in gas: an approve and a swap, with room. */
+async function swapGasWei(k: EvmChainKey): Promise<bigint> {
+  return 500_000n * feeOf(await feeFields(k)) * 13n / 10n;
+}
+
 export async function planEvmGas(userId: string, k: EvmChainKey, owner: string, costWei: bigint, spendNativeWei = 0n): Promise<EvmGasPlan> {
   const c = CHAINS[k];
   const have = await evmClient(k).getBalance({ address: getAddress(owner) });
@@ -71,7 +76,8 @@ export async function planEvmGas(userId: string, k: EvmChainKey, owner: string, 
   const tankPlan: TankPlan | null = fits ? { ok: true, mode: "tank", topUpWei: short, usd: usd!, detail: `No ${c.gas.symbol} needed: Warhol sends ${fmt(short)} (about $${Math.max(0.01, usd!).toFixed(2)}) for the ${fmt(costWei)} network fee, and about $${(Math.ceil((usd! * 1.05 + 0.03) * 100) / 100).toFixed(2)} of the user's USDC or USDT on ${c.name} pays it back after (once at least $0.25 is owed); the ${c.gas.symbol} the fee does not use stays in their wallet` } : null;
   // the user's own money elsewhere comes first; the tank is for users with nothing usable (a first deposit of only USDC)
   // a same-chain swap needs a little gas of its own: the user's, or the tank's within today's free allowance
-  const swapGasOk = have >= units(k, c.tank!.target) || Boolean(tank && tank.on && usedToday + 0.5 <= EVM_FREE_GAS_USD_PER_DAY);
+  const swapGas = await swapGasWei(k).catch(() => units(k, c.tank!.target));
+  const swapGasOk = have >= swapGas || Boolean(tank && tank.on && usedToday + 0.5 <= EVM_FREE_GAS_USD_PER_DAY);
   const sameChain = swapGasOk && (spendNativeWei > 0n || !tankPlan);
   const src = usd != null ? await findGasSource(owner, k, usd, { sameChain, maxUsd: spendNativeWei > 0n ? 250 : 5 }).catch(() => null) : null;
   if (src && src.chain === k) return { ok: true, mode: "pull", src, needWei: need, tank: null,
@@ -133,7 +139,7 @@ export async function ensureEvmGas(userId: string, k: EvmChainKey, owner: string
   if (plan.mode === "pull" && plan.src.chain === k) {
     const c = CHAINS[k];
     const have = await evmClient(k).getBalance({ address: getAddress(owner) });
-    const floor = units(k, c.tank!.target);
+    const floor = await swapGasWei(k).catch(() => units(k, c.tank!.target));
     if (have < floor) await ensureEvmGas(userId, k, owner, { ok: true, mode: "tank", topUpWei: floor - have, usd: 0, detail: "gas for the swap into the gas token" }, scope);
     const { runGasPull } = await import("./relay-swap");
     await runGasPull(userId, k, owner, plan.src, plan.needWei, scope);
