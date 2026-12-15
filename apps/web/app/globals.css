@@ -1190,8 +1190,8 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .ap-av-edit:hover img { filter: brightness(.92); }
 .ap-pick { padding: 4px 6px 10px; }
 .ap-pick-t { display: block; font-size: 11.5px; color: var(--ap-mute); font-weight: 550; margin: 0 2px 6px; }
-.ap-pick-g { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.ap-pick-g button { border-radius: 50%; padding: 0; aspect-ratio: 1; overflow: hidden; box-shadow: 0 0 0 1px var(--ap-rule); transition: transform .12s; }
+.ap-pick-g { display: grid; grid-template-columns: repeat(6, 38px); grid-auto-rows: 38px; justify-content: space-between; gap: 6px; }
+.ap-pick-g button { border-radius: 50%; padding: 0; width: 38px; height: 38px; min-width: 0; min-height: 0; flex: none; overflow: hidden; box-shadow: 0 0 0 1px var(--ap-rule); transition: transform .12s; }
 .ap-pick-g button:hover { transform: scale(1.06); }
 .ap-pick-g button.on { box-shadow: 0 0 0 2px var(--ap-accent); }
 .ap-pick-g img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1417,7 +1417,7 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .cd-item span{display:flex;flex-direction:column;min-width:0}
 .cd-item b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd-item small{font-size:12px;opacity:.7}
-.ap-pick-scroll{max-height:220px;overflow:auto}
+.ap-pick-scroll{max-height:220px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;align-content:start;padding:2px}
 @media(max-width:640px){.cd-empty{flex-direction:column}.cd-view iframe{aspect-ratio:16/11.5}}
 .cd-make{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .cd-make .ap-btn img{width:17px;height:17px}
