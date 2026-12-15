@@ -34,6 +34,10 @@ const fromSample = (key: string, title: string, used: string, reply: string): Sc
 };
 
 const SCENES: Record<string, () => Scene | Promise<Scene>> = {
+  news: () => fromSample("news", "BNB news today", "Get crypto news", "Upbit listing BNB is the big story today, picked up by news sites and Telegram. Each headline links to the original. Want the Binance Telegram too?"),
+  bet42: () => fromSample("bet42", "42 crypto race", "Prepare a bet", "BTC is one of six coins in 42's race to Dec 31. If it gains the most, each token pays out. Hold Confirm to buy."),
+  hertzflow: () => fromSample("hertzflow", "Long BTC on HertzFlow", "Prepare a perp order", "HertzFlow on BNB Chain, margin in USD1. Liquidation price and keeper fee are on the card. Hold Confirm to open."),
+  launch_four: () => fromSample("launch_four", "Launch on Four.meme", "Prepare a launch", "Banana goes live on Four.meme, priced in BNB. Add a first buy if you want one. Hold Confirm to launch."),
   bnb: () => fromSample("lend_lista", "Earn on BNB Chain", "Prepare a lending deposit", "Lista's Saturn USDT vault pays the most right now, most of it in LISTA rewards. Hold Confirm to deposit; withdraw any time."),
   yields: () => fromSample("yields", "Best USDT yield on BNB", "Find yields", "The top two are newer protocols, so check their risk. <b>Lista</b>, <b>Venus</b> and <b>Aave</b> are one tap from here: say which and I'll make the card."),
   curve: () => fromSample("four", "Four.meme coin", "Prepare a swap", "This coin is still on Four.meme's bonding curve, so it trades there until it fills. A brand-new coin: buys are capped at $25. Hold Confirm to buy."),
