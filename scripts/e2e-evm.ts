@@ -377,6 +377,34 @@ for (const name of ["sUSDat", "USDat"]) {
 }
 // ---- end lane F ----
 
+// ---- lane G: 42 dataGuess buys, positions, claim, categories, leaderboard (prepare-only, 15 Dec 2026) ----
+{
+  type Ck = { name: string; ok: boolean; detail?: string };
+  const gChecks = (r: any): Ck[] => r?.structuredContent?.intent?.checks ?? [];
+  const gCats = await call("partner_markets", { app: "42", query: "categories" });
+  ok("42 categories list", (gCats.structuredContent?.rows?.length ?? 0) > 0 && /categories with live markets/i.test(gCats.content?.[0]?.text ?? ""), gCats.content?.[0]?.text?.slice(0, 120));
+  const gCat = gCats.structuredContent?.rows?.[0]?.title as string | undefined;
+  const gIn = await call("partner_markets", { app: "42", category: gCat });
+  ok("42 markets in a category, with 24h moves", (gIn.structuredContent?.rows?.length ?? 0) > 0 && /Category /.test(gIn.content?.[0]?.text ?? ""), `${gCat}: ${gIn.structuredContent?.rows?.[0]?.rightSub}`);
+  const gLb = await call("partner_markets", { app: "42", query: "leaderboard" });
+  ok("42 leaderboard (7d PnL)", (gLb.structuredContent?.rows?.length ?? 0) > 0 && /Top 42 traders/.test(gLb.content?.[0]?.text ?? ""), gLb.structuredContent?.rows?.[0]?.title);
+  const gPos = await call("positions", {});
+  ok("42 positions: empty wallet has none", !gPos.isError && Array.isArray(gPos.structuredContent?.ft) && gPos.structuredContent.ft.length === 0 && !/42 positions/.test(gPos.content?.[0]?.text ?? ""), gPos.content?.[0]?.text?.slice(0, 100));
+  const gFin = await fetch("https://rest.ft.42.space/api/v1/markets?status=finalised&limit=1").then((r) => r.json()).catch(() => null) as { data?: { address: string }[] } | null;
+  const gFinId = gFin?.data?.[0]?.address;
+  const gClaim = await call("prepare_sell_bet", { venue: "42", market_id: gFinId });
+  const gHold = gChecks(gClaim).find((c) => c.name === "Holding");
+  ok("42 claim: wallet holds no winning tokens, blocked with the reason", gClaim.structuredContent?.intent?.quote?.claim === true && gHold?.ok === false && /no winning|lost|nothing to claim/i.test(gHold?.detail ?? ""), `${gFinId}: ${gHold?.detail ?? gClaim.content?.[0]?.text?.slice(0, 120)}`);
+  const gList = await call("partner_markets", { app: "42" });
+  const gText: string = gList.content?.[0]?.text ?? "";
+  const gId = /market_id (0x[0-9a-fA-F]{40})/.exec(gText)?.[1];
+  const gOut = new RegExp(`market_id ${gId}[^\\]]*\\]: ([^;]+?) [\\d.]+¢`).exec(gText)?.[1];
+  const gBuy = await call("prepare_bet", { venue: "42", market_id: gId, outcome: gOut, side: "yes", usd: 2 });
+  const gBq = gBuy.structuredContent?.intent;
+  ok("42 buy with dataGuess still prepares (blocked on Balance)", gBq?.quote?.venue === "42" && Number(gBq?.quote?.contracts) > 0 && gChecks(gBuy).some((c) => c.name === "Balance" && !c.ok) && !gChecks(gBuy).some((c) => c.name === "Quote" && !c.ok), `${gOut}: ${gBq?.quote?.contracts} tokens; failing ${gChecks(gBuy).filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
+}
+// ---- end lane G ----
+
 // partners and points
 const pr =await call("partners", { name: "renaiss" });
 ok("partners: Renaiss card", pr.structuredContent?.view === "partner" && pr.structuredContent?.partner?.id === "renaiss");

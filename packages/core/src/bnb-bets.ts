@@ -35,10 +35,10 @@ export async function tokenBalance(token: `0x${string}`, owner: string): Promise
 }
 
 /** The fee check for a card: room for `steps` contract calls at today's gas price; only asked when the rest passes. */
-export async function feeCheck(userId: string, from: string, checks: Check[], steps: number): Promise<EvmGasPlan | null> {
+export async function feeCheck(userId: string, from: string, checks: Check[], steps: number, gasPerCall = 300_000n): Promise<EvmGasPlan | null> {
   if (!checks.every((x) => x.ok)) return null;
   const fees = await feeFields("bnb");
-  const plan = await planEvmGas(userId, "bnb", from, BigInt(steps) * 300_000n * feeOf(fees) * 13n / 10n, 0n);
+  const plan = await planEvmGas(userId, "bnb", from, BigInt(steps) * gasPerCall * feeOf(fees) * 13n / 10n, 0n);
   checks.push({ name: "Fees", ok: plan.ok, detail: plan.detail });
   return plan;
 }
@@ -54,10 +54,12 @@ export const fmtUnits = (x: bigint, d = 18) => Number(formatUnits(x, d));
 /**
  * Send calls in order from the user's address. Each call is estimated just before it goes (so a trade estimated after
  * its approve sees the allowance); a refusal stops the run and says what already went through. Returns the last hash.
+ * `gasPerCall` budgets the fee plan, and is also the gas limit floor for the calls (curve math, e.g. 42's, can use more
+ * than eth_estimateGas reports); only the gas used is paid.
  */
-export async function sendBnbCalls(userId: string, from: string, scope: { intentId: string }, calls: EvmCall[], app: string): Promise<string> {
+export async function sendBnbCalls(userId: string, from: string, scope: { intentId: string }, calls: EvmCall[], app: string, gasPerCall?: bigint): Promise<string> {
   const fees = await feeFields("bnb");
-  const plan = await planEvmGas(userId, "bnb", from, BigInt(calls.length) * 300_000n * feeOf(fees) * 13n / 10n, 0n);
+  const plan = await planEvmGas(userId, "bnb", from, BigInt(calls.length) * (gasPerCall ?? 300_000n) * feeOf(fees) * 13n / 10n, 0n);
   if (!plan.ok) throw new Error(plan.detail);
   await ensureEvmGas(userId, "bnb", from, plan, scope);
   let hash = "";
@@ -65,7 +67,7 @@ export async function sendBnbCalls(userId: string, from: string, scope: { intent
     const est = await estimateCost("bnb", from, call).catch((e) => {
       throw new Error(`${app} refused the ${i === calls.length - 1 ? "trade" : "approval"}: ${(e as Error).message.split("\n")[0]}.${i ? " The approval went through; nothing else was sent." : " Nothing was sent."}`);
     });
-    hash = (await evmSend("bnb", { userId }, from, scope, call, est)).hash;
+    hash = (await evmSend("bnb", { userId }, from, scope, call, gasPerCall && est.gas < gasPerCall ? { ...est, gas: gasPerCall } : est)).hash;
   }
   await repayEvmGas(userId, "bnb", from, scope);
   return hash;

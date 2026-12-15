@@ -187,10 +187,10 @@ function render(){clearInterval(timer);const s=state;const root=document.getElem
  if(it&&it.status==="needs_funding"){let n=0;timer=setInterval(()=>{if(++n>40){clearInterval(timer);return}act("recheck",null,true)},15000)}
 }
 const pnl=n=>{if(n==null)return "n/a";const a=Math.abs(n);if(a<0.00005)return "$0.00";return (n>=0?"+$":"-$")+(a>=1?a.toFixed(2):a>=0.01?a.toFixed(3):a.toFixed(4))};
-function betsBlock(s){const bs=s.bets||[];if(!bs.length)return "";
- return '<div class="bd tight"><div class="lab sec">Predictions on World</div><div class="lst">'+bs.map(b=>'<div class="li"><span class="nm"><b>'+esc(String(b.side).toUpperCase())+" · "+esc(b.title||b.marketId)+'</b><small>'+num(b.contracts,2)+' contracts'+(b.eventTitle?", "+esc(b.eventTitle):"")+'</small></span><span class="vr"><b>'+(b.valueUsd!=null?usd(b.valueUsd):"")+'</b><small class="'+((b.pnlUsd||0)>=0?"ok":"bad")+'">'+(b.pnlUsd!=null?pnl(b.pnlUsd):"")+'</small></span></div>').join("")+'</div></div>'}
+function betsBlock(s){const bs=s.bets||[],fs=s.ft||[];if(!bs.length&&!fs.length)return "";
+ return (fs.length?'<div class="bd tight"><div class="lab sec">Predictions on 42</div><div class="lst">'+fs.map(f=>'<div class="li'+(f.claimable?' tap" data-act="ftclaim" data-id="'+esc(f.marketId)+'" title="Claim this win':'')+'"><span class="nm"><b>'+esc(f.outcome)+" · "+esc(f.title)+'</b><small>'+num(f.shares,2)+' tokens, cost '+usd(f.costUsd)+(f.claimable?", won, tap to claim":f.result==="won"?", won, claimed":f.result==="lost"?", lost":f.result==="pending"?", result pending":"")+'</small></span><span class="vr"><b>'+usd(f.valueUsd)+'</b><small class="'+((f.pnlUsd||0)>=0?"ok":"bad")+'">'+pnl(f.pnlUsd)+'</small></span></div>').join("")+'</div><div class="note">42 API, '+esc(String(fs[0].asOf||"").slice(11,16))+' UTC</div></div>':"")+(!bs.length?"":'<div class="bd tight"><div class="lab sec">Predictions on World</div><div class="lst">'+bs.map(b=>'<div class="li"><span class="nm"><b>'+esc(String(b.side).toUpperCase())+" · "+esc(b.title||b.marketId)+'</b><small>'+num(b.contracts,2)+' contracts'+(b.eventTitle?", "+esc(b.eventTitle):"")+'</small></span><span class="vr"><b>'+(b.valueUsd!=null?usd(b.valueUsd):"")+'</b><small class="'+((b.pnlUsd||0)>=0?"ok":"bad")+'">'+(b.pnlUsd!=null?pnl(b.pnlUsd):"")+'</small></span></div>').join("")+'</div></div>')}
 function positions(s){const list=s.positions||[];const VN=[...new Set(list.map(p=>p.venue||"Phoenix"))].join(", ")||"Phoenix";
- if(!list.length&&(s.bets||[]).length)return '<div class="card">'+head("Positions",'<span class="r">World</span>')+betsBlock(s)+'</div>';
+ if(!list.length&&((s.bets||[]).length||(s.ft||[]).length))return '<div class="card">'+head("Positions",'<span class="r">'+((s.bets||[]).length&&(s.ft||[]).length?"World, 42":(s.ft||[]).length?"42":"World")+'</span>')+betsBlock(s)+'</div>';
  if(!list.length)return '<div class="card">'+head("Positions",'<span class="r">Phoenix</span>')+'<div class="bd"><div class="lab">'+(s.focus?"No open "+esc(s.focus)+" position":"No open positions")+'</div><div class="note">Ask to open one, for example "long SOL with $10 at 3x".</div></div></div>';
  return '<div class="card">'+head(list.length===1?"Position":"Positions",'<span class="r">'+esc(VN)+'</span>')+list.map(p=>{
   const up=(p.unrealizedPnlUsd||0)>=0;const away=p.liquidationPrice&&p.markPrice?Math.abs((p.markPrice-p.liquidationPrice)/p.markPrice)*100:null;
@@ -358,6 +358,8 @@ function spec(it,q){const k=it.kind;
   const qn=esc(q.eventTitle||q.title||"this market"),opt=q.eventTitle&&q.title?esc(q.title):"";
   if(k==="bet")return {top,t1:qn,t2:[null,side+(opt?", "+opt:"")],amt:usd(it.usd),amt2:q.payoutIfWinUsd!=null?"pays "+usd(q.payoutIfWinUsd):"",app:[jp,vn],
    rows:[["Price",q.price!=null?num(q.price*100,q.price<0.01?3:1)+"¢"+(q.impliedPct!=null?", "+num(q.impliedPct,0)+"% chance":""):"n/a"],[pfn?(q.venue==="42"?"Tokens, about":"Shares, about"):"Contracts, about",num(q.contracts,2)],["Market",venue],pfn&&["Paid in",esc(q.payWith||"USDT")+" on BNB Chain"],q.payoutNote&&["Payout",esc(q.payoutNote)],q.closeTime&&["Closes",closes(q.closeTime)],conv,gasr,lim]};
+  if(q.claim)return {top,t1:qn,t2:[null,"Claim "+(q.valueUsd!=null?usd(q.valueUsd)+" ":"")+"from "+vn],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in "+esc(q.payOut||"USDT"),app:[jp,vn],
+   rows:[["Winning outcome",side],["Tokens",num(q.contracts,2)],["Market",venue+", result final"],gasr]};
   return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in "+(q.payOut==="CASH"?"CASH (World)":esc(q.payOut||"USDC")),app:[jp,vn],
    rows:[["Contracts",num(q.contracts,2)],q.sellPrice!=null&&["Sell price",num(q.sellPrice*100,1)+"¢"],q.holdNote&&["Or hold",esc(q.holdNote)],q.pnlUsd!=null&&["PnL, about",pnl(q.pnlUsd),q.pnlUsd>=0?"ok":"bad"],gasr]}}
  if(k==="withdraw"){const to=q.to||{};const fresh=!to.saved;
@@ -403,6 +405,7 @@ function headline(it,q){const k=it.kind;
  if(k==="lend_withdraw")return ["Withdrew "+num(q.amount)+" "+esc(q.symbol)+" from Kamino","Back in your wallet"];
  if(k==="launch")return ["$"+esc(q.symbol)+" is live on "+esc(q.venue||"pump.fun"),esc(q.name)+(q.pairedWith?", paired with "+esc(q.pairedWith.symbol):"")+(q.devBuySol?", you bought "+num(q.devBuySol,3)+" "+esc(q.unit||"SOL")+" of it":"")];
  if(k==="bet")return ["You bet "+usd(it.usd)+" on "+(q.outcome?esc(q.outcome):q.side==="yes"?"YES":"NO"),esc(q.title||q.eventTitle||"")+(q.payoutIfWinUsd!=null?", pays "+usd(q.payoutIfWinUsd)+" if it wins":"")];
+ if(k==="bet_sell"&&q.claim)return ["Claimed your "+esc(q.outcome||String(q.side||"").toUpperCase())+" win",q.valueUsd!=null?"About "+usd(q.valueUsd)+" back in "+esc(q.payOut||"USDT"):""];
  if(k==="bet_sell")return ["Sold your "+esc(String(q.outcome||q.side||"").toUpperCase())+" position",q.filledUsd!=null?usd(q.filledUsd)+" back in "+(q.payOut==="CASH"?"CASH":esc(q.payOut||"USDC")):q.valueUsd!=null?"About "+usd(q.valueUsd)+" back in "+(q.payOut==="CASH"?"CASH":esc(q.payOut||"USDC")):""];
  if(k==="withdraw")return ["Sent "+num(q.amount)+" "+esc(q.asset),q.to?"to "+esc(q.to.saved?q.to.label:short(q.to.address)):""];
  if(k==="limit")return [(q.stop?"Stop":"Limit")+" order is live","Runs on its own: "+(q.side==="buy"?"buys":"sells")+" "+esc(q.symbol)+" when it goes "+esc(q.condition)+" "+usd(q.priceUsd)];
@@ -503,6 +506,7 @@ async function act(a,b,quiet){
  if(a==="wallet"){try{onResult(await request("tools/call",{name:"wallet",arguments:{}}))}catch(e){}return}
  if(a==="chart"){b.disabled=true;b.textContent="Drawing";try{onResult(await request("tools/call",{name:"chart",arguments:{coin:b.dataset.sym,interval:"1h",bars:96,indicators:["ema:20","rsi:14"]}}))}catch(e){b.disabled=false;b.textContent="Chart"}return}
  if(a==="positions"){try{onResult(await request("tools/call",{name:"positions",arguments:{symbol:b.dataset.sym}}))}catch(e){}return}
+ if(a==="ftclaim"){try{onResult(await request("tools/call",{name:"prepare_sell_bet",arguments:{venue:"42",market_id:b.dataset.id}}))}catch(e){}return}
  if(a==="close"){b.disabled=true;b.textContent="Preparing";try{onResult(await request("tools/call",{name:"prepare_close_position",arguments:b.dataset.venue?{symbol:b.dataset.sym,venue:b.dataset.venue,side:b.dataset.side}:{symbol:b.dataset.sym}}))}catch(e){b.disabled=false;b.textContent="Close position"}return}
  if(a==="pmsel"){const id=b.dataset.id;pmSel=pmSel===id?null:id;render();return}
  if(a==="pmamt"){pmAmt=Number(b.dataset.v)||1;render();return}
