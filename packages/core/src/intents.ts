@@ -1023,7 +1023,8 @@ export async function prepareBetSell(userId: string, p: { marketId?: string; pos
 export async function recheckIntent(userId: string, intentId: string) {
   const it = await getIntent(userId, intentId);
   if (!it) throw new Error("Unknown intent");
-  if (it.status !== "needs_funding" && it.status !== "blocked" && it.status !== "expired") return { intent: it, confirmToken: null };
+  const retryFailed = it.status === "failed" && it.kind !== "combo" && it.kind !== "launch"; // Try again: a fresh card that still needs Confirm
+  if (it.status !== "needs_funding" && it.status !== "blocked" && it.status !== "expired" && !retryFailed) return { intent: it, confirmToken: null };
   const agent = it.agent;
   const next =
     it.kind === "perp_open" ? await preparePerpOpen(userId, it.params as unknown as PerpOpenParams, agent)

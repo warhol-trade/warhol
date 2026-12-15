@@ -154,6 +154,22 @@ type RelayQuote = {
   };
 };
 
+/** Re-quote at Confirm so the signed route still guarantees the card's "at least" amount. A fresh quote's minimum has the
+ *  slippage buffer taken off again, so a tiny price move used to fail ("Price moved past the card's limit"). If the fresh
+ *  EXPECTED amount still clears the card's minimum, quote once more with just enough slippage to keep that minimum. */
+async function freshWithinCard(quote: (bps: number) => ReturnType<typeof quoteRoute>, bps: number, cardMin: bigint, msg: string) {
+  const f = await quote(bps);
+  const min = (x: Awaited<ReturnType<typeof quoteRoute>>) => BigInt(x.details.currencyOut.minimumAmount ?? x.details.currencyOut.amount);
+  if (min(f) >= cardMin) return f;
+  const out = BigInt(f.details.currencyOut.amount);
+  if (out <= cardMin) throw new Error(msg);
+  const tight = Number((out - cardMin) * 10000n / out);
+  if (tight < 1) throw new Error(msg);
+  const g = await quote(Math.min(tight, bps));
+  if (min(g) < cardMin) throw new Error(msg);
+  return g;
+}
+
 async function quoteRoute(user: string, recipient: string, tin: Cur, tout: Cur, atoms: bigint, slippageBps: number) {
   return relay<RelayQuote>("/quote", {
     user, recipient, originChainId: CHAINS[tin.chain].relayId, originCurrency: tin.address,
@@ -263,11 +279,10 @@ export async function runEvmSwap(userId: string, it: IntentView): Promise<{ hash
   const tout: Cur = { chain: q.toChain, address: q.outMint, symbol: q.outSymbol, name: q.outName, decimals: q.outDecimals, logo: null, verified: true };
   const recipient = q.toChain === "solana" ? acct.wallet : from;
   if (recipient !== q.recipient) throw new Error("The receiving address changed since the card was made");
-  const fresh = await quoteRoute(from, recipient, tin, tout, BigInt(q.raw.inAmount), q.raw.slippageBps);
-  if (fresh.steps.some((s) => s.kind !== "transaction")) throw new Error("Route changed to one Warhol cannot sign");
   // the fresh route's own on-chain minimum must still honour the card's "at least" amount
-  const freshMin = BigInt(fresh.details.currencyOut.minimumAmount ?? fresh.details.currencyOut.amount);
-  if (freshMin < BigInt(q.raw.otherAmountThreshold)) throw new Error(`Price moved past the card's limit (at least ${Number(q.minOut).toPrecision(6)} ${q.outSymbol}). Ask again.`);
+  const fresh = await freshWithinCard((bps) => quoteRoute(from, recipient, tin, tout, BigInt(q.raw.inAmount), bps), q.raw.slippageBps, BigInt(q.raw.otherAmountThreshold),
+    `Price moved past the card's limit (at least ${Number(q.minOut).toPrecision(6)} ${q.outSymbol}). Try again for a fresh price.`);
+  if (fresh.steps.some((s) => s.kind !== "transaction")) throw new Error("Route changed to one Warhol cannot sign");
   const items = txItems(fresh);
   for (const { item } of items) if (item.data.chainId !== CHAINS[k].chainId) throw new Error("Route asks for a transaction on another chain");
   const fees = await feeFields(k);
@@ -352,8 +367,8 @@ export async function runSolanaOut(userId: string, it: IntentView, signer: Walle
   if (!acct.evmAddress || acct.evmAddress !== q.recipient) throw new Error("The receiving address changed since the card was made");
   const tin: Cur = { chain: "solana", address: q.inMint, symbol: q.inSymbol, name: q.inName, decimals: q.inDecimals, logo: null, verified: true };
   const tout: Cur = { chain: q.toChain, address: q.outMint, symbol: q.outSymbol, name: q.outName, decimals: q.outDecimals, logo: null, verified: true };
-  const fresh = await quoteRoute(acct.wallet, q.recipient, tin, tout, BigInt(q.raw.inAmount), q.raw.slippageBps);
-  if (BigInt(fresh.details.currencyOut.minimumAmount ?? fresh.details.currencyOut.amount) < BigInt(q.raw.otherAmountThreshold)) throw new Error(`Price moved past the card's limit (at least ${Number(q.minOut).toPrecision(6)} ${q.outSymbol}). Ask again.`);
+  const fresh = await freshWithinCard((bps) => quoteRoute(acct.wallet, q.recipient, tin, tout, BigInt(q.raw.inAmount), bps), q.raw.slippageBps, BigInt(q.raw.otherAmountThreshold),
+    `Price moved past the card's limit (at least ${Number(q.minOut).toPrecision(6)} ${q.outSymbol}). Try again for a fresh price.`);
   const items = fresh.steps.flatMap((s) => s.items);
   if (fresh.steps.some((s) => s.kind !== "transaction") || items.length !== 1) throw new Error("Route changed to one Warhol cannot sign");
   const data = items[0].data as unknown as { instructions: Parameters<typeof jsonInstruction>[0][]; addressLookupTableAddresses?: string[] };
