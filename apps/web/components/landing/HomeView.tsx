@@ -10,15 +10,16 @@ import { VenueRotator } from "@/components/landing/VenueRotator";
 import { BananaGrove } from "@/components/landing/BananaGrove";
 import { AgentLogos } from "@/components/landing/AgentLogos";
 import { Showcase } from "@/components/landing/Showcase";
-import toolsJson from "@/lib/warhol-tools.json";
 
 /** Tools on the live MCP server (lib/warhol-tools.json, refreshed by scripts/card-samples.ts), rounded down to a 5: never overstated. */
-const TOOL_COUNT = Math.floor(((toolsJson as { tools: unknown[] }).tools.length) / 5) * 5;
+// apps the AI can use: the partner list plus the built-in Solana apps not in it, rounded down to a ten ("60+")
+const APP_COUNT = Math.floor((PARTNERS.length + protocols.filter((p) => p.live && !PARTNERS.some((x) => x.name.toLowerCase() === p.name.toLowerCase())).length) / 10) * 10;
 import { perpMarkets, type PerpMarket } from "@warhol/core/phoenix";
 import { trendingCoins, type TrendingCoin } from "@warhol/core/coingecko";
 import { WalletLink } from "@/components/site/signed-in";
 import { env } from "@warhol/core/env";
 import { links, protocols, safety, site } from "@warhol/core/config";
+import { PARTNERS } from "@warhol/core/partners";
 import { pct, usd } from "@warhol/core/format";
 import type { BananaVibe } from "@/lib/banana-vibes";
 import type React from "react";
@@ -47,12 +48,12 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
           <BinaryBanana side="right" />
         </div>
         <div className="relative mx-auto max-w-[1100px]">
-          <div className="sol-badge" role="note" aria-label={`One MCP for all of crypto, ${TOOL_COUNT}+ tools`}>
+          <div className="sol-badge" role="note" aria-label={`One MCP for all of crypto, ${APP_COUNT}+ apps`}>
             <span className="sb-logo" aria-hidden="true">
               <span className="sb-banana" />
               
             </span>
-            <span className="sb-text">1 MCP for all of crypto <span className="sb-count">· {TOOL_COUNT}+ tools</span></span>
+            <span className="sb-text">1 MCP for all of crypto <span className="sb-count">· {APP_COUNT}+ apps</span></span>
             <svg className="sb-crown" viewBox="0 0 64 48" aria-hidden="true">
               <defs>
                 <linearGradient id="crG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff3b0" /><stop offset=".45" stopColor="#ffd23f" /><stop offset="1" stopColor="#d98e04" /></linearGradient>
