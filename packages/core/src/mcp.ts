@@ -1,4 +1,5 @@
 import { asterMarkets, ethenaYield, opinionMarkets, pendleMarkets } from "./partner-markets";
+import { placesOf } from "./places";
 import { autopilot } from "./autopilot";
 import { PARTNERS, findPartner, partnerNames } from "./partners";
 import { leaderboard, myPoints } from "./points";
@@ -286,16 +287,18 @@ export function registerWarhol(server: Server) {
   async function walletState(userId: string) {
     const acct = (await getAccount(userId))!;
     const evmAddress = await ensureEvmAddress(userId, acct.evmAddress);
-    const [balances, px, spent, sol, tokens, evm] = await Promise.all([
+    const [balances, px, spent, sol, tokens, evm, pl] = await Promise.all([
       getBalances(acct.wallet), phoenixAccount(acct.wallet).catch(() => null), spentToday(userId),
       prices(["solana"]).then((p) => p.prices.solana?.usd ?? null).catch(() => null),
       holdings(acct.wallet).catch(() => []),
       evmAddress ? evmHoldings(evmAddress).catch(() => null) : null,
+      placesOf({ ...acct, evmAddress }).catch(() => null),
     ]);
     const evmHeld = (evm?.holdings ?? []).filter((h) => h.amount > 0);
     const other = tokens.filter((t) => t.symbol !== "USDC" || t.mint !== "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
-    const totalUsd = (sol ? balances.sol * sol : 0) + tokens.reduce((a, t) => a + (t.valueUsd ?? 0), 0) + (px?.portfolioValueUsd ?? 0) + evmHeld.reduce((a, h) => a + (h.usd ?? 0), 0);
+    const totalUsd = (sol ? balances.sol * sol : 0) + tokens.reduce((a, t) => a + (t.valueUsd ?? 0), 0) + (pl ? pl.usd : (px?.portfolioValueUsd ?? 0)) + evmHeld.reduce((a, h) => a + (h.usd ?? 0), 0);
     return {
+      places: pl?.places ?? [], placesSkipped: pl?.skipped ?? [],
       view: "wallet", address: acct.wallet, chain: "solana-mainnet", balances, solUsd: sol ? balances.sol * sol : null,
       evm: evmAddress ? { address: evmAddress, chains: EVM_CHAINS.map((k) => CHAINS[k].name), holdings: evmHeld.map((h) => ({ chain: CHAINS[h.chain].name, chainKey: h.chain, symbol: h.symbol, amount: h.amount, valueUsd: h.usd, logo: h.logo, chainLogo: CHAINS[h.chain].logo })), unreachable: evm?.failed ?? [] } : null, solPriceUsd: sol, totalUsd, tokens: other.slice(0, 20),
       phoenix: px, limits: acct.limits, spentToday: spent, explorer: solscanAccount(acct.wallet),
@@ -315,7 +318,9 @@ export function registerWarhol(server: Server) {
       void touchAgent(userId, clientId);
       const s = await walletState(userId);
       const evmLine = s.evm ? ` EVM address ${s.evm.address} (the same on ${s.evm.chains.join(", ")})${s.evm.holdings.length ? `: ${s.evm.holdings.map((h) => `${+h.amount.toFixed(6)} ${h.symbol} on ${h.chain}`).join(", ")}` : ", empty"}.` : "";
-      return text(`Warhol wallet ${s.address}: ${s.balances.sol.toFixed(4)} SOL, ${s.balances.usdc.toFixed(2)} USDC, total ~$${s.totalUsd.toFixed(2)}.${evmLine} ${json({ tokens: s.tokens.map((t) => ({ symbol: t.symbol, amount: t.amount, valueUsd: t.valueUsd })), evm: s.evm?.holdings, phoenix: s.phoenix, limits: s.limits, spentToday: s.spentToday, asOf: s.asOf })}`, s);
+      const inApps = s.places.length ? ` Money inside apps (counted in the total): ${s.places.map((p) => `${p.app}${p.chainName ? ` (${p.chainName})` : ""} $${p.usd.toFixed(2)}: ${p.sub}`).join("; ")}.` : "";
+      const notRead = s.placesSkipped.length ? ` Not read this time (slow or down, so the total may be low): ${s.placesSkipped.join(", ")}.` : "";
+      return text(`Warhol wallet ${s.address}: ${s.balances.sol.toFixed(4)} SOL, ${s.balances.usdc.toFixed(2)} USDC, total ~$${s.totalUsd.toFixed(2)}.${evmLine}${inApps}${notRead} ${json({ tokens: s.tokens.map((t) => ({ symbol: t.symbol, amount: t.amount, valueUsd: t.valueUsd })), evm: s.evm?.holdings, phoenix: s.phoenix, limits: s.limits, spentToday: s.spentToday, asOf: s.asOf })}`, s);
     } catch (e) { return fail(e); }
   });
 

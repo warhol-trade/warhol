@@ -7,6 +7,7 @@ import { clearBoot } from "./boot-cache";
 import type { IntentView } from "@warhol/core/intents";
 import { ago, compact, pct, shortAddr, usd } from "@warhol/core/format";
 import { protocols } from "@warhol/core/config";
+import { PARTNERS } from "@warhol/core/partners";
 import dynamic from "next/dynamic";
 import type { PrivyLogin } from "@warhol/core/privy";
 import { Glyph } from "./Glyph";
@@ -88,7 +89,8 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
   }, [menu]);
 
   const pending = s.intents.filter((i) => i.status === "needs_confirmation" || i.status === "needs_funding");
-  const walletUsd = s.totalUsd != null ? s.totalUsd - (s.phoenix?.portfolioValueUsd ?? 0) - (s.aster?.usd ?? 0) : null;
+  // spendable: everything except money inside apps (perps accounts, lending, vaults, staking, bets)
+  const walletUsd = s.totalUsd != null ? s.totalUsd - (s.places ?? []).reduce((a, p) => a + p.usd, 0) : null;
   const props = { s, stale, refresh, toast, connectorUrl, deposit, focusIntent, privy };
 
   return (
@@ -398,15 +400,23 @@ function Allocation({ s }: { s: AppState }) {
     if (hit) hit.usd += usdv; else into.push({ label: h.symbol, usd: usdv });
   }
   const tokens = s.tokens.filter((t) => !CASHLIKE.includes(t.symbol) && (t.valueUsd ?? 0) > 0.009);
-  const betParts = (s.bets ?? []).map((b) => ({ label: `${b.side.toUpperCase()} · ${b.eventTitle ?? b.title ?? b.marketId}`, usd: b.valueUsd ?? 0 }));
+  void posParts; void posUsd; void pxTotal;
+  // money inside apps (places.ts): one slice per app and chain, named like "Aster" or "Venus, BNB Chain"
+  const places = s.places ?? [];
+  const placeParts = places.map((p) => ({ label: places.filter((x) => x.app === p.app).length > 1 ? `${p.app}, ${p.chainName}` : p.app, usd: p.usd }));
   let parts: { label: string; usd: number }[];
   if (by === "asset") {
-    const base = [...stableParts, { label: "SOL", usd: solUsd }, ...evmParts, ...posParts, ...betParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
-    if (pxTotal - posUsd > 0.009) base.push({ label: "USDC on Phoenix", usd: pxTotal - posUsd });
+    const base = [...stableParts, { label: "SOL", usd: solUsd }, ...evmParts, ...placeParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
     base.sort((a, b) => b.usd - a.usd);
     parts = base.length > 6 ? [...base.slice(0, 5), { label: "Other", usd: base.slice(5).reduce((a, b) => a + b.usd, 0) }] : base;
   } else {
-    parts = [{ label: "Wallet", usd: (s.totalUsd ?? 0) - pxTotal - (s.betsUsd ?? 0) }, { label: "Phoenix", usd: pxTotal }, { label: "World", usd: s.betsUsd ?? 0 }];
+    // the wallet itself by chain, then every app
+    const byChain = new Map<string, number>();
+    const solWallet = (s.tokens.length ? s.tokens.reduce((a, t) => a + (t.valueUsd ?? 0), 0) : s.balances?.usdc ?? 0) + solUsd;
+    if (solWallet > 0) byChain.set("Solana wallet", solWallet);
+    for (const h of s.evm?.holdings ?? []) byChain.set(`${h.chainName} wallet`, (byChain.get(`${h.chainName} wallet`) ?? 0) + (h.usd ?? 0));
+    const base = [...[...byChain].map(([label, usd]) => ({ label, usd })), ...placeParts].sort((a, b) => b.usd - a.usd);
+    parts = base.length > 6 ? [...base.slice(0, 5), { label: "Other", usd: base.slice(5).reduce((a, b) => a + b.usd, 0) }] : base;
   }
   parts = parts.filter((p) => p.usd > 0.009);
   const total = parts.reduce((a, p) => a + p.usd, 0);
@@ -679,9 +689,9 @@ function walletRows(s: AppState): { cash: Row; coins: Row[]; positions: Row[] } 
   const list = [...coins.values()].map((r) => ({ ...r, sub: `${r.amount!.toLocaleString("en-US", { maximumFractionDigits: r.amount! >= 100 ? 0 : 4 })} ${r.key}` })).sort((a, b) => b.usd - a.usd);
   const cashChains = [...(chainsOf.get("cash") ?? [])];
   const positions: Row[] = [];
-  if ((s.phoenix?.portfolioValueUsd ?? 0) > 0.01) positions.push({ key: "phoenix", name: "Perps on Phoenix", sub: `${s.phoenix!.positions.length} open`, logo: "/protocols/phoenix.png", chains: [], usd: s.phoenix!.portfolioValueUsd });
-  if (s.aster) positions.push({ key: "aster", name: "Perps on Aster", sub: s.aster.positions.length ? `${s.aster.positions.length} open, ${s.aster.positions.map((p) => `${p.side === "long" ? "long" : "short"} ${p.symbol.replace(/USDT$/, "")}${p.unrealizedPnlUsd != null ? ` ${p.unrealizedPnlUsd >= 0 ? "+" : "-"}$${Math.abs(p.unrealizedPnlUsd).toFixed(2)}` : ""}`).join(", ")}` : "USDT in your Aster account", logo: "/partners/aster.png", chains: [], usd: s.aster.usd });
-  if ((s.bets?.length ?? 0) > 0) positions.push({ key: "world", name: "Predictions on World", sub: `${s.bets!.length} open`, logo: "/protocols/world.png", chains: [], usd: s.betsUsd ?? 0 });
+  // every app the money sits in, from places.ts: "Perps on Aster", "Lending on Venus", "Predictions on 42", ...
+  const KIND: Record<string, string> = { perps: "Perps", lending: "Lending", vault: "Vault", staking: "Staking", predictions: "Predictions" };
+  for (const p of s.places ?? []) positions.push({ key: p.key, name: `${KIND[p.kind] ?? ""} on ${p.app}`.trim(), sub: p.sub, logo: p.logo || null, chains: p.chainLogo ? [p.chainLogo] : [], usd: p.usd });
   return { cash: { key: "cash", name: "Cash", sub: "Dollars, ready to spend", logo: null, chains: cashChains, usd: cashUsd }, coins: list, positions };
 }
 
@@ -1216,9 +1226,37 @@ const APPS = [
 
 function Apps({ s, refresh, toast }: P) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("All");
+  const [chain, setChain] = useState("All chains");
+  // every app the AI can reach: the partner list plus the built-in Solana apps not in it
+  const all = useMemo(() => {
+    const seen = new Set(PARTNERS.map((p) => p.name.toLowerCase()));
+    const built = protocols.filter((p) => p.live && !seen.has(p.name.toLowerCase())).map((p) => ({
+      id: p.name.toLowerCase(), name: p.name, aliases: [] as string[], category: "Solana", chains: ["Solana"], url: p.href, logo: p.logo, line: p.what, status: "live" as const, try: [] as string[],
+    }));
+    return [...PARTNERS, ...built];
+  }, []);
+  const cats = useMemo(() => ["All", ...[...new Set(all.map((p) => p.category))].sort()], [all]);
+  const chains = useMemo(() => ["All chains", ...[...new Set(all.flatMap((p) => p.chains))].sort()], [all]);
+  // money the user has in each app (places.ts), matched by name
+  const held = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of s.places ?? []) m.set(p.app.toLowerCase(), (m.get(p.app.toLowerCase()) ?? 0) + p.usd);
+    return m;
+  }, [s.places]);
+  const words = q.trim().toLowerCase();
+  const shown = all
+    .filter((p) => cat === "All" || p.category === cat)
+    .filter((p) => chain === "All chains" || p.chains.includes(chain))
+    .filter((p) => !words || [p.name, p.category, p.line, ...p.aliases, ...p.chains].join(" ").toLowerCase().includes(words))
+    .sort((a, b) => (held.get(b.name.toLowerCase()) ?? 0) - (held.get(a.name.toLowerCase()) ?? 0) || (a.status === b.status ? a.name.localeCompare(b.name) : a.status === "live" ? -1 : 1));
+  const liveN = all.filter((p) => p.status === "live").length;
   return (
     <>
-      <PageHead title="Apps" sub="What your AI may use. Off means it is blocked, whatever it asks." />
+      <PageHead title="Apps" sub={`${all.length} apps your AI can use, ${liveN} live now. Ask your AI in plain words; it opens the right one.`} />
+      <div className="ap-sech"><h2>Permissions</h2></div>
+      <p className="ap-sub" style={{ marginTop: -6 }}>Off means your AI is blocked from that app, whatever it asks.</p>
       <div className="ap-list">
         {APPS.map((a) => {
           const on = s.limits.apps[a.key];
@@ -1243,12 +1281,44 @@ function Apps({ s, refresh, toast }: P) {
           );
         })}
       </div>
-      <div className="ap-sech"><h2>Also built in</h2></div>
-      <div className="ap-chips">
-        {protocols.filter((p) => p.live && !["Phoenix", "Jupiter", "Pump"].includes(p.name)).map((p) => (
-          <a key={p.name} href={p.href} target="_blank" rel="noreferrer" className="ap-chip"><img src={p.logo} alt="" />{p.name}<small>{p.what}</small></a>
-        ))}
+      <div className="ap-sech"><h2>All apps</h2></div>
+      <div className="ax-bar">
+        <input className="ap-inp" placeholder="Search apps: perps, lending, Aster, BNB Chain..." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search apps" />
+        <select className="ap-inp ax-sel" value={chain} onChange={(e) => setChain(e.target.value)} aria-label="Chain">
+          {chains.map((c) => <option key={c}>{c}</option>)}
+        </select>
       </div>
+      <div className="ax-cats" role="tablist" aria-label="Category">
+        {cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{c}</button>)}
+      </div>
+      {shown.length === 0 ? <p className="ap-sub">No app matches that. Try another word, or ask your AI: it may still know a way.</p> : (
+        <div className="ax-grid">
+          {shown.map((p) => {
+            const have = held.get(p.name.toLowerCase());
+            return (
+              <div key={p.id} className="ax-card">
+                <div className="ax-top">
+                  <span className="ax-logo">{p.logo ? <img src={p.logo} alt="" /> : <b>{p.name.slice(0, 2)}</b>}</span>
+                  <span className="ax-name"><b>{p.name}</b><small>{p.category} · {p.chains.join(", ")}</small></span>
+                  <span className={`ax-st ${p.status}`}>{p.status === "live" ? "Live" : "Soon"}</span>
+                </div>
+                <p className="ax-line">{p.line}</p>
+                {have != null && have > 0.005 && <div className="ax-have"><span>You have</span><b className="num">{usd(have)}</b></div>}
+                {p.try.length > 0 && (
+                  <div className="ax-try">
+                    {p.try.slice(0, 2).map((t) => (
+                      <button key={t} className="ax-ask" title="Copy this prompt" onClick={() => { void navigator.clipboard?.writeText(t); toast("Copied. Paste it in your AI chat."); }}>
+                        <Glyph name="copy" size={13} />{t}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {p.url && <a className="ax-site" href={p.url} target="_blank" rel="noreferrer">Open {p.name}<Glyph name="ext" size={13} /></a>}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
