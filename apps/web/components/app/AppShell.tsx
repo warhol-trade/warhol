@@ -206,26 +206,7 @@ function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" |
           </div>
         </div>
       )}
-      {s.evm?.address && (
-        <button
-          className="ap-menu-w"
-          role="menuitem"
-          onClick={async () => { try { await navigator.clipboard.writeText(s.evm!.address); toast("BNB Chain address copied. The same address works on Base, Ethereum, Arbitrum, Optimism, Polygon and Robinhood Chain."); } catch {} }}
-        >
-          <img src="/chains/bnb.png" alt="" />
-          <span className="ap-me-t"><b className="num">{shortAddr(s.evm.address, 6)}</b><small>BNB Chain and other EVM chains</small></span>
-          <Glyph name="copy" size={15} />
-        </button>
-      )}
-      <button
-        className="ap-menu-w"
-        role="menuitem"
-        onClick={async () => { try { await navigator.clipboard.writeText(s.wallet); toast("Solana address copied."); } catch {} }}
-      >
-        <img src="/protocols/solana.png" alt="" />
-        <span className="ap-me-t"><b className="num">{shortAddr(s.wallet, 6)}</b><small>Solana</small></span>
-        <Glyph name="copy" size={15} />
-      </button>
+      <Link href="/app/wallet#add" className="wp-act pri ap-menu-add" role="menuitem"><Glyph name="plus" size={17} />Add money</Link>
       <div className="ap-menu-sep" />
       <Link href="/app/wallet" className="ap-menu-i" role="menuitem"><Glyph name="wallet" size={16} />Wallet and deposits</Link>
       <Link href="/app/limits" className="ap-menu-i" role="menuitem"><Glyph name="limits" size={16} />Limits and address book</Link>

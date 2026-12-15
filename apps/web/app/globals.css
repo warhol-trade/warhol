@@ -1797,3 +1797,6 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .site .hdr.over-dark nav a, .site .hdr.over-dark header > div a[aria-label] { color: #cfcfcf; }
 .site .hdr.over-dark nav a:hover, .site .hdr.over-dark header > div a[aria-label]:hover { color: #fff; background: rgb(255 255 255 / .08); }
 .site .hdr.over-dark .beta-tag { background: #ffc800; color: #141414; }
+
+/* account menu: one gradient Add money button instead of wallet addresses */
+.ap-menu-add { display: flex; width: calc(100% - 4px); justify-content: center; margin: 2px 2px 6px; text-decoration: none; }
