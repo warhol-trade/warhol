@@ -1799,4 +1799,4 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 .site .hdr.over-dark .beta-tag { background: #ffc800; color: #141414; }
 
 /* account menu: one gradient Add money button instead of wallet addresses */
-.ap-menu-add { display: flex; width: calc(100% - 4px); justify-content: center; margin: 2px 2px 6px; text-decoration: none; }
+.ap-menu-add { display: flex; width: calc(100% - 4px); margin: 2px 2px 6px; text-decoration: none; }

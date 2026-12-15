@@ -206,7 +206,7 @@ function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" |
           </div>
         </div>
       )}
-      <Link href="/app/wallet#add" className="wp-act pri ap-menu-add" role="menuitem"><Glyph name="plus" size={17} />Add money</Link>
+      <Link href="/app/wallet#add" className="ap-btn ap-menu-add" role="menuitem"><Glyph name="plus" size={15} />Add money</Link>
       <div className="ap-menu-sep" />
       <Link href="/app/wallet" className="ap-menu-i" role="menuitem"><Glyph name="wallet" size={16} />Wallet and deposits</Link>
       <Link href="/app/limits" className="ap-menu-i" role="menuitem"><Glyph name="limits" size={16} />Limits and address book</Link>
@@ -388,11 +388,20 @@ function Allocation({ s }: { s: AppState }) {
   const STABLE_LABEL: Record<string, string> = { USDC: "USDC", USDT: "USDT", CASH: "CASH (World)" };
   const stableParts = s.tokens.filter((t) => CASHLIKE.includes(t.symbol)).map((t) => ({ label: STABLE_LABEL[t.symbol], usd: t.valueUsd ?? t.amount }));
   if (!stableParts.length && s.balances?.usdc) stableParts.push({ label: "USDC", usd: s.balances.usdc });
+  // EVM chains (BNB Chain, Base, ...): one slice per coin, the same coin on several chains merged, USDT on BNB joins Solana USDT
+  const evmParts: { label: string; usd: number }[] = [];
+  for (const h of s.evm?.holdings ?? []) {
+    const usdv = h.usd ?? (CASHLIKE.includes(h.symbol) ? h.amount : 0);
+    if (usdv <= 0) continue;
+    const into = CASHLIKE.includes(h.symbol) ? stableParts : evmParts;
+    const hit = into.find((x) => x.label === h.symbol);
+    if (hit) hit.usd += usdv; else into.push({ label: h.symbol, usd: usdv });
+  }
   const tokens = s.tokens.filter((t) => !CASHLIKE.includes(t.symbol) && (t.valueUsd ?? 0) > 0.009);
   const betParts = (s.bets ?? []).map((b) => ({ label: `${b.side.toUpperCase()} · ${b.eventTitle ?? b.title ?? b.marketId}`, usd: b.valueUsd ?? 0 }));
   let parts: { label: string; usd: number }[];
   if (by === "asset") {
-    const base = [...stableParts, { label: "SOL", usd: solUsd }, ...posParts, ...betParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
+    const base = [...stableParts, { label: "SOL", usd: solUsd }, ...evmParts, ...posParts, ...betParts, ...tokens.map((t) => ({ label: t.symbol, usd: t.valueUsd ?? 0 }))];
     if (pxTotal - posUsd > 0.009) base.push({ label: "USDC on Phoenix", usd: pxTotal - posUsd });
     base.sort((a, b) => b.usd - a.usd);
     parts = base.length > 6 ? [...base.slice(0, 5), { label: "Other", usd: base.slice(5).reduce((a, b) => a + b.usd, 0) }] : base;
