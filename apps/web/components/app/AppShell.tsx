@@ -1458,7 +1458,8 @@ function StatusBadge({ status }: { status: string }) {
 function title(it: IntentView) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
   const n = (v: unknown) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 });
-  if (it.kind === "perp_open") return `${q.side === "long" ? "Long" : "Short"} ${q.market} ${q.leverage}x with ${usd(Number(q.marginUsd))}`;
+  const at = q.venue && q.venue !== "Phoenix" && q.venue !== "World" ? ` on ${q.venue}` : "";
+  if (it.kind === "perp_open") return `${q.side === "long" ? "Long" : "Short"} ${q.market} ${q.leverage}x with ${usd(Number(q.marginUsd))}${at}`;
   if (it.kind === "perp_close") return `Close ${q.market}${q.venue && q.venue !== "Phoenix" ? ` on ${q.venue}` : ""}`;
   if (it.kind === "launch") return `Launch $${q.symbol} on ${q.venue ?? "pump.fun"}`;
   if ((it.kind === "lend" || it.kind === "lend_withdraw") && q.view) return String((q.view as { t1?: string }).t1) + (q.vaultName ? ` (${q.vaultName})` : q.validator ? ` (${q.validator})` : "");
@@ -1471,8 +1472,10 @@ function title(it: IntentView) {
     return `Converted ${amt(q.inAmount, q.from)} ${q.from} to ${amt(q.outAmount, q.to)} ${q.to}`;
   }
   if (it.kind === "combo") return String(q.label ?? "World + Phoenix");
-  if (it.kind === "bet") return `Bet ${usd(Number(it.usd))} on ${String(q.side ?? "").toUpperCase()}${q.title ? `: ${q.title}` : ""}`;
-  if (it.kind === "bet_sell") return `Sell ${String(q.side ?? "").toUpperCase()} bet${q.title ? `: ${q.title}` : ""}`;
+  const pick = q.outcome ? String(q.outcome) : String(q.side ?? "").toUpperCase();
+  const about = q.eventTitle ?? q.title;
+  if (it.kind === "bet") return `Bet ${usd(Number(it.usd))} on ${pick}${about ? `: ${about}` : ""}${at}`;
+  if (it.kind === "bet_sell") return `Sell ${pick} bet${about ? `: ${about}` : ""}${at}`;
   if (it.kind === "limit") return `${q.stop ? "Stop loss on" : q.side === "buy" ? "Buy" : "Sell"} ${q.symbol} at ${usd(Number(q.priceUsd))}`;
   if (it.kind === "dca") return `DCA ${usd(Number(q.perRoundUsd))} into ${q.symbol} every ${q.every}`;
   if (it.kind === "order_cancel") return `Cancel ${q.family === "dca" ? "DCA" : "order"} ${q.inSymbol ?? ""} to ${q.outSymbol ?? ""}`.trim();
