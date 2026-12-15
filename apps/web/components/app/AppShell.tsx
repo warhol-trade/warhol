@@ -1297,6 +1297,7 @@ function Limits({ s, refresh, toast }: P) {
         <LimitField id="lim-lev" label="Max leverage" hint="The highest leverage a perp can open with" suffix="x" value={f.maxLeverage} err={errs.maxLeverage} onChange={(v) => setF({ ...f, maxLeverage: v })} />
         <button type="submit" className="ap-btn pri" style={{ marginTop: 6, justifySelf: "start" }} disabled={saving || bad || !dirty}>{saving ? "Saving" : "Save limits"}</button>
       </form>
+      <Autopilot s={s} refresh={refresh} toast={toast} />
       <div className="ap-list" style={{ marginTop: 14 }}>
         <div className="ap-li static">
           <span className="ap-gi"><I d="M12 3a9 9 0 100 18 9 9 0 000-18zM8 12h8" /></span>
@@ -1318,6 +1319,87 @@ function Limits({ s, refresh, toast }: P) {
       <p className="ap-sub" style={{ marginTop: -6 }}>Money only leaves to addresses saved here. Never to one your AI read somewhere.</p>
       <Addresses s={s} refresh={refresh} toast={toast} />
     </>
+  );
+}
+
+/** Autopilot: cards under both caps run with no hold. Only here, never from a chat. Sends, launches and new automations still need a hold. */
+function Autopilot({ s, refresh, toast }: Pick<P, "s" | "refresh" | "toast">) {
+  const ap = s.limits.autopilot ?? { on: false, perTradeUsd: 5, perDayUsd: 25 };
+  const [f, setF] = useState({ perTradeUsd: String(ap.perTradeUsd), perDayUsd: String(ap.perDayUsd) });
+  const [saving, setSaving] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const num = (v: string) => Number(v.replace(/[$,\s]/g, ""));
+  const n = { perTradeUsd: num(f.perTradeUsd), perDayUsd: num(f.perDayUsd) };
+  const errs = {
+    perTradeUsd: !(n.perTradeUsd >= 1) ? "Enter $1 or more" : n.perTradeUsd > s.limits.perActionUsd ? `Can't be over your per-trade limit (${usd(s.limits.perActionUsd)})` : "",
+    perDayUsd: !(n.perDayUsd >= 1) ? "Enter $1 or more" : n.perDayUsd < n.perTradeUsd ? "Can't be lower than the per-trade cap" : n.perDayUsd > s.limits.perDayUsd ? `Can't be over your daily limit (${usd(s.limits.perDayUsd)})` : "",
+  };
+  const bad = Boolean(errs.perTradeUsd || errs.perDayUsd);
+  const dirty = n.perTradeUsd !== ap.perTradeUsd || n.perDayUsd !== ap.perDayUsd;
+  const save = async (next: { on?: boolean; perTradeUsd?: number; perDayUsd?: number }) => {
+    setSaving(true);
+    const r = await fetch("/api/app/limits", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ autopilot: next }) });
+    setSaving(false);
+    if (!r.ok) return toast("Could not save autopilot", true);
+    const { limits } = await r.json();
+    if (limits?.autopilot) setF({ perTradeUsd: String(limits.autopilot.perTradeUsd), perDayUsd: String(limits.autopilot.perDayUsd) });
+    toast(next.on === true ? `Autopilot on: trades up to ${usd(limits.autopilot.perTradeUsd)} run without a hold, ${usd(limits.autopilot.perDayUsd)} a day.` : next.on === false ? "Autopilot off: every card waits for your hold." : "Autopilot caps saved.");
+    refresh();
+  };
+  return (
+    <>
+      <div className="ap-sech" id="autopilot"><h2>Autopilot</h2></div>
+      <div className="ap-list">
+        <div className="ap-li static">
+          <span className="ap-gi"><I d="M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 100 8 4 4 0 000-8z" /></span>
+          <span className="ap-t"><b>Trade without holding Confirm</b><small>Your AI's trades under both caps run at once, with the same price checks. Sends to other addresses, coin launches and new automations still wait for your hold.</small></span>
+          <Switch on={ap.on} busy={saving} label="Autopilot" onChange={(v) => (v ? (bad ? toast("Fix the autopilot caps first", true) : setAsk(true)) : save({ on: false }))} />
+        </div>
+      </div>
+      <form className="ap-card ap-lim" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); if (!bad) save(n); }} noValidate>
+        <LimitField id="ap-trade" label="Autopilot per trade" hint="The most one trade can spend without a hold" prefix="$" value={f.perTradeUsd} err={errs.perTradeUsd} onChange={(v) => setF({ ...f, perTradeUsd: v })} />
+        <LimitField id="ap-day" label="Autopilot per day" hint="The most autopilot can spend in 24 hours" prefix="$" value={f.perDayUsd} err={errs.perDayUsd} onChange={(v) => setF({ ...f, perDayUsd: v })} />
+        <button type="submit" className="ap-btn" style={{ marginTop: 6, justifySelf: "start" }} disabled={saving || bad || !dirty}>{saving ? "Saving" : "Save caps"}</button>
+      </form>
+      {ask && (
+        <div className="ap-sheet" role="dialog" aria-modal="true" aria-label="Turn on autopilot" onClick={(e) => e.target === e.currentTarget && setAsk(false)} onKeyDown={(e) => e.key === "Escape" && setAsk(false)}>
+          <div className="ap-sheet-in">
+            <div className="ap-row-sb"><h3 className="ap-h3" style={{ margin: 0 }}>Turn on autopilot</h3><button className="ap-x" aria-label="Close" onClick={() => setAsk(false)}><I d="M6 6l12 12M18 6L6 18" /></button></div>
+            <div className="hm-row" style={{ marginTop: 12 }}><span>Per trade, no hold</span><b className="num">{usd(n.perTradeUsd)}</b></div>
+            <div className="hm-row"><span>Per day, no hold</span><b className="num">{usd(n.perDayUsd)}</b></div>
+            <p className="ap-note" style={{ margin: "12px 0" }}>Any connected AI can then trade up to these amounts without asking you. Price checks still run. Sends to other addresses, coin launches and new automations still wait for your hold. Turn it off here any time.</p>
+            <HoldToConfirm label="Hold to turn on" busy={saving} onDone={async () => { await save({ on: true, ...n }); setAsk(false); }} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Press and hold to confirm (1.5 s); letting go early cancels. Space or Enter held works the same. */
+function HoldToConfirm({ label, onDone, busy, ms = 1500 }: { label: string; onDone: () => void | Promise<void>; busy?: boolean; ms?: number }) {
+  const [p, setP] = useState(0);
+  const t = useRef<{ start: number; raf: number } | null>(null);
+  const stop = () => { if (t.current) cancelAnimationFrame(t.current.raf); t.current = null; setP(0); };
+  const start = () => {
+    if (busy || t.current) return;
+    const begin = performance.now();
+    const step = () => {
+      const v = Math.min(1, (performance.now() - begin) / ms);
+      setP(v);
+      if (v >= 1) { t.current = null; void onDone(); return; }
+      t.current = { start: begin, raf: requestAnimationFrame(step) };
+    };
+    t.current = { start: begin, raf: requestAnimationFrame(step) };
+  };
+  useEffect(() => () => { if (t.current) cancelAnimationFrame(t.current.raf); }, []);
+  return (
+    <button type="button" className="ap-btn pri ap-hold" disabled={busy} style={{ ["--p" as string]: String(p), width: "100%" }}
+      onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); start(); } }}
+      onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") stop(); }}>
+      <span>{busy ? "Turning on" : p > 0 ? "Keep holding" : label}</span>
+    </button>
   );
 }
 
@@ -1535,7 +1617,7 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
           <>
             <span className="ap-td-a">
               <KindMark it={it} />
-              <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{placeOf(it) ? ` · ${placeOf(it)}` : ""}{note ? ` · ${note}` : ""}{settled ? <span className={settled.won ? "up" : "down"}>{settled.won ? ` · Won: World paid ${usd(settled.paidUsd)} in CASH` : ` · Lost: it resolved ${settled.result.toUpperCase()}`}</span> : null}{legs.map((r) => (
+              <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{(it.quote as { autopilot?: boolean } | null)?.autopilot ? " on autopilot" : ""}{placeOf(it) ? ` · ${placeOf(it)}` : ""}{note ? ` · ${note}` : ""}{settled ? <span className={settled.won ? "up" : "down"}>{settled.won ? ` · Won: World paid ${usd(settled.paidUsd)} in CASH` : ` · Lost: it resolved ${settled.result.toUpperCase()}`}</span> : null}{legs.map((r) => (
                 <span key={r.signature}> · <a className="ap-txl" href={`https://solscan.io/tx/${r.signature}`} target="_blank" rel="noreferrer">{r.kind === "bet" ? "World tx" : "Phoenix tx"}</a></span>
               ))}</small></span>
             </span>

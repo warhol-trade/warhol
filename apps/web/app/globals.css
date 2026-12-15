@@ -1800,3 +1800,8 @@ button:hover > .theme-ic { transform: rotate(-12deg) scale(1.06); }
 
 /* account menu: one gradient Add money button instead of wallet addresses */
 .ap-menu-add { display: flex; width: calc(100% - 4px); margin: 2px 2px 6px; text-decoration: none; }
+
+/* hold to confirm: a fill grows left to right while held */
+.ap-hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; justify-content: center; }
+.ap-hold::before { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / .22); transform-origin: left; transform: scaleX(var(--p, 0)); pointer-events: none; }
+.ap-hold > span { position: relative; }

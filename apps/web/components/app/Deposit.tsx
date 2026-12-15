@@ -89,7 +89,7 @@ const STABLE_ORDER = ["USDC", "USDT", "USDG", "USD1", "FDUSD", "PYUSD", "DAI", "
  */
 export function DepositByChain({ deposit, onReceived }: { deposit: DepositBoot; onReceived: () => void }) {
   const chains = useChains(deposit);
-  const [ck, setCk] = useState(deposit.chains[0]?.key ?? "solana");
+  const [ck, setCk] = useState(deposit.chains.some((x) => x.key === "bnb") ? "bnb" : deposit.chains[0]?.key ?? "solana");
   const c = chains.get(ck) ?? deposit.chains[0];
   const coins = useMemo(() => {
     const on = deposit.assets.filter((a) => a.networks.some((x) => x.chain === c.key));
@@ -174,7 +174,9 @@ function MultiWatcher({ chain, chainName, coins, onReceived }: { chain: string; 
 }
 
 /** A dropdown of chains with their logos (button + listbox; arrows, Enter and Escape work). */
-function ChainSelect({ chains, value, onChange }: { chains: ChainPub[]; value: string; onChange: (k: string) => void }) {
+function ChainSelect({ chains: all, value, onChange }: { chains: ChainPub[]; value: string; onChange: (k: string) => void }) {
+  // BNB Chain first: most new money arrives as USDT on BNB Chain
+  const chains = useMemo(() => [...all.filter((c) => c.key === "bnb"), ...all.filter((c) => c.key !== "bnb")], [all]);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -395,7 +397,7 @@ const EXCHANGES = ["Binance", "Coinbase", "OKX", "Bybit", "Kraken", "Other"] as 
 export function DepositFromExchange({ deposit, onReceived }: { deposit: DepositBoot; onReceived: () => void }) {
   const chains = useChains(deposit);
   const [ex, setEx] = useState<(typeof EXCHANGES)[number]>("Binance");
-  const [net, setNet] = useState("solana");
+  const [net, setNet] = useState(chains.has("bnb") ? "bnb" : "solana");
   const c = chains.get(net)!;
   const addr = c.vm === "svm" ? deposit.solana.address : deposit.evm?.address ?? "";
   const usdc = deposit.assets.find((a) => a.id === "usdc")!.networks.find((x) => x.chain === net);
@@ -408,7 +410,7 @@ export function DepositFromExchange({ deposit, onReceived }: { deposit: DepositB
       </div>
       <Step n={2} t="Pick a network both of you have" />
       <div className="dp-nets" role="radiogroup" aria-label="Network">
-        {deposit.chains.map((x) => (
+        {[...deposit.chains].sort((a, b) => Number(b.key === "bnb") - Number(a.key === "bnb")).map((x) => (
           <button key={x.key} role="radio" aria-checked={net === x.key} className={`dp-net ${net === x.key ? "on" : ""}`} onClick={() => setNet(x.key)}>
             <img src={x.logo} alt="" /><span>{x.name}</span>{(x.key === "solana" || x.key === "bnb") && <em>Low fee</em>}
           </button>

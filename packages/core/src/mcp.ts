@@ -1,4 +1,5 @@
 import { asterMarkets, ethenaYield, opinionMarkets, pendleMarkets } from "./partner-markets";
+import { autopilot } from "./autopilot";
 import { PARTNERS, findPartner, partnerNames } from "./partners";
 import { leaderboard, myPoints } from "./points";
 import { AAVE_FORKS, aaveForkOpenRates, aaveForkPositions, aavePositions, aaveRates } from "./aave";
@@ -146,9 +147,11 @@ function intentText(it: IntentView): string {
     return `${head}. The wallet needs money first: send ${f?.solana.send} to the Warhol wallet ${f?.solana.address} on Solana${f?.anyChain ? `, or send ETH/USDC from ${f.anyChain.chains.join(", ")} to ${f.anyChain.address} (Relay delivers it as USDC)` : ""}. The card shows the addresses and QR and checks the balance by itself; once the money lands it turns into a Confirm card. Tell the user how much to send and where, not that it was blocked.`;
   }
   if (it.status === "needs_confirmation")
-    return `${head}. Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}. The card already shows every number and the checks, and it updates itself after Confirm, but your chat text cannot change later. So your whole reply is ONE short sentence of at most ten words, for example "Card's ready: hold Confirm." Do not restate the market, side, numbers, checks, time left, expiry or link, and never write that it is not placed or not done yet. When the card reports the outcome, answer that in a line or two.`;
+    return `${head}.${q.autopilotSkip ? ` Autopilot left this one for a hold: ${q.autopilotSkip}.` : ""} Intent ${it.id} is waiting for the user to press Confirm on the Warhol card (valid ${INTENT_TTL_SECONDS}s). You cannot confirm it. If no card is visible, the user can confirm at ${env.publicUrl}/app?intent=${it.id}. Checks: ${it.checks.map((c) => `${c.name}: ${c.detail}`).join("; ")}. The card already shows every number and the checks, and it updates itself after Confirm, but your chat text cannot change later. So your whole reply is ONE short sentence of at most ten words, for example "Card's ready: hold Confirm." Do not restate the market, side, numbers, checks, time left, expiry or link, and never write that it is not placed or not done yet. When the card reports the outcome, answer that in a line or two.`;
   if (it.status === "blocked") return `${head}. BLOCKED by Warhol's checks: ${it.reason}. Nothing was sent. Tell the user why; they can change limits at ${env.publicUrl}/app.`;
   if (it.status === "done" && it.kind === "combo") return `${head}. Both done on Solana: ${((q.results as { kind: string; signature: string | null }[] | undefined) ?? []).filter((r) => r.signature).map((r) => `${r.kind === "bet" ? "World bet" : "Phoenix perp"} https://solscan.io/tx/${r.signature}`).join("; ")}`;
+  const ap = q.autopilot === true ? " Ran on the user's autopilot (under their caps), no hold needed." : "";
+  if (it.status === "done" && ap) return `${head}.${ap} Done on ${q.chainName ?? "Solana"}${it.explorer ? `: ${it.explorer}` : ""}.`;
   if (it.status === "done") return it.explorer ? `${head}. Done on ${q.chainName ?? "Solana"}: ${it.explorer}${q.bridge ? `. Relay delivers on ${q.toChainName}, usually within ${Math.max(1, Math.round(Number(q.arrivesInSec ?? 30)))}s` : ""}` : `${head}.`;
   if (it.status === "failed") return `${head}. Failed: ${it.error}. Nothing else was sent.`;
   return `${head}. Status: ${it.status}${it.reason ? ` (${it.reason})` : ""}.`;
@@ -643,17 +646,17 @@ export function registerWarhol(server: Server) {
     try {
       const { userId, agent } = who(ctx);
       if (isAsterVenue(a.venue)) {
-        const { intent, confirmToken } = await preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, takeProfit: a.take_profit ?? null, stopLoss: a.stop_loss ?? null, limitPrice: a.limit_price ?? null, marginMode: a.margin_mode, venue: "aster" }, agent);
+        const { intent, confirmToken } = await autopilot(userId, await preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, takeProfit: a.take_profit ?? null, stopLoss: a.stop_loss ?? null, limitPrice: a.limit_price ?? null, marginMode: a.margin_mode, venue: "aster" }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
       if (bnbPerpVenue(a.venue)) {
         if (a.take_profit || a.stop_loss) throw new Error("Take profit and stop loss are not available on HertzFlow through Warhol yet. Open without them, or use Phoenix.");
-        const { intent, confirmToken } = await preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, venue: a.venue }, agent);
+        const { intent, confirmToken } = await autopilot(userId, await preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, venue: a.venue }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
-      const { intent, confirmToken } = await preparePerpOpen(userId, {
+      const { intent, confirmToken } = await autopilot(userId, await preparePerpOpen(userId, {
         symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, takeProfit: a.take_profit ?? null, stopLoss: a.stop_loss ?? null,
-      }, agent);
+      }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -667,7 +670,7 @@ export function registerWarhol(server: Server) {
   }, async ({ symbol, venue, side }: { symbol: string; venue?: string; side?: "long" | "short" }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await preparePerpClose(userId, bnbPerpVenue(venue) || isAsterVenue(venue) ? { symbol, venue, side } : { symbol }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await preparePerpClose(userId, bnbPerpVenue(venue) || isAsterVenue(venue) ? { symbol, venue, side } : { symbol }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -681,7 +684,7 @@ export function registerWarhol(server: Server) {
   }, async ({ amount }: { amount: number | "all" }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareAsterWithdraw(userId, { amount }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareAsterWithdraw(userId, { amount }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -726,30 +729,30 @@ export function registerWarhol(server: Server) {
       if (venue === "42" || (market_id && /^0x[0-9a-fA-F]{40}$/.test(market_id.trim()))) {
         const mid = market_id?.trim() || (market?.trim() ? (await fortyTwoMarkets(market, 1))[0]?.address : null);
         if (!mid) throw new Error("No live 42 market matches. Call partner_markets with app 42 to find one.");
-        const { intent, confirmToken } = await prepareFortyTwoBet(userId, { marketId: mid, outcome, side, usd }, agent);
+        const { intent, confirmToken } = await autopilot(userId, await prepareFortyTwoBet(userId, { marketId: mid, outcome, side, usd }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
       if (venue === "probable") {
         const pid = market_id?.trim();
         if (!pid) throw new Error("Give market_id for Probable. Call partner_markets with app probable to find one.");
-        const { intent, confirmToken } = await prepareProbableBet(userId, { marketId: pid, side, usd }, agent);
+        const { intent, confirmToken } = await autopilot(userId, await prepareProbableBet(userId, { marketId: pid, side, usd }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
       if (venue === "myriad") {
         const mid = market_id?.trim() || (market?.trim() ? (await myriadMarkets(market, 1))[0]?.id?.toString() : null);
         if (!mid) throw new Error("No open Myriad market matches. Call partner_markets with app myriad to find one.");
-        const { intent, confirmToken } = await prepareMyriadBet(userId, { marketId: mid, outcome, side, usd }, agent);
+        const { intent, confirmToken } = await autopilot(userId, await prepareMyriadBet(userId, { marketId: mid, outcome, side, usd }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
       if (PF && (venue === "predict.fun" || (market_id && /^\d+$/.test(market_id.trim())))) {
         const pid = market_id?.trim() || (market?.trim() ? (await predictfunMarkets(market, 1)).markets[0]?.id?.toString() : null);
         if (!pid) throw new Error("No open predict.fun market matches. Call partner_markets with app predict to find one.");
-        const { intent, confirmToken } = await preparePredictfunBet(userId, { marketId: pid, side, usd }, agent);
+        const { intent, confirmToken } = await autopilot(userId, await preparePredictfunBet(userId, { marketId: pid, side, usd }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
       const id = market_id?.trim() || (market?.trim() ? await findWorldMarket(market) : null);
       if (!id) throw new Error("Give market (the user's words) or market_id from prediction_markets.");
-      const { intent, confirmToken } = await prepareBet(userId, { marketId: id, side, usd }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareBet(userId, { marketId: id, side, usd }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -769,7 +772,7 @@ export function registerWarhol(server: Server) {
   }, async (a: { side: "buy" | "sell"; token: string; price_usd: number; usd?: number; amount?: number; when?: "above" | "below"; days?: number }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareLimitOrder(userId, { side: a.side, token: a.token, priceUsd: a.price_usd, usd: a.usd, amount: a.amount, when: a.when, days: a.days }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareLimitOrder(userId, { side: a.side, token: a.token, priceUsd: a.price_usd, usd: a.usd, amount: a.amount, when: a.when, days: a.days }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -858,7 +861,7 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
       }
       const everySec = a.every ? EVERY[a.every] : null;
       need(!everySec || a.times, "Say how many rounds (times), e.g. 30 for a month of daily rounds.");
-      const { intent, confirmToken } = await prepareAutomation(userId, { action, everySec, times: a.times ?? 1, when, startNow: true, startAt: a.start_at ?? null }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareAutomation(userId, { action, everySec, times: a.times ?? 1, when, startNow: true, startAt: a.start_at ?? null }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -899,7 +902,7 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
   }, async (a: { token: string; usd: number; rounds: number; every: "hour" | "day" | "week" }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareDca(userId, a, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareDca(userId, a, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -929,7 +932,7 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
   }, async ({ order_id }: { order_id: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareCancelOrder(userId, order_id, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareCancelOrder(userId, order_id, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -970,10 +973,10 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async (a: { market_id: string; bet_side: "yes" | "no"; bet_usd: number; symbol: string; perp_side: "long" | "short"; margin_usd: number; leverage: number }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareCombo(userId, {
+      const { intent, confirmToken } = await autopilot(userId, await prepareCombo(userId, {
         bet: { marketId: a.market_id, side: a.bet_side, usd: a.bet_usd },
         perp: { symbol: a.symbol, side: a.perp_side, marginUsd: a.margin_usd, leverage: a.leverage },
-      }, agent);
+      }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -988,14 +991,14 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
     try {
       const { userId, agent } = who(ctx);
       if (market_id && venue === "probable") {
-        const { intent, confirmToken } = await prepareProbableSell(userId, { marketId: market_id, side }, agent);
+        const { intent, confirmToken } = await autopilot(userId, await prepareProbableSell(userId, { marketId: market_id, side }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
       if (market_id && (venue === "42" || venue === "myriad" || /^0x[0-9a-fA-F]{40}$/.test(market_id.trim()))) {
-        const { intent, confirmToken } = venue === "myriad" ? await prepareMyriadSell(userId, { marketId: market_id, outcome, side }, agent) : await prepareFortyTwoSell(userId, { marketId: market_id, outcome, side }, agent);
+        const { intent, confirmToken } = await autopilot(userId, venue === "myriad" ? await prepareMyriadSell(userId, { marketId: market_id, outcome, side }, agent) : await prepareFortyTwoSell(userId, { marketId: market_id, outcome, side }, agent));
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
-      const { intent, confirmToken } = await prepareBetSell(userId, { marketId: market_id, positionPubkey: position, side }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareBetSell(userId, { marketId: market_id, positionPubkey: position, side }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1015,7 +1018,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async (a: { asset: string; amount: number; to?: string; chain?: string; address_id?: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareWithdraw(userId, { asset: a.asset, amount: a.amount, to: a.to, chain: a.chain, addressId: a.to ? undefined : a.address_id }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareWithdraw(userId, { asset: a.asset, amount: a.amount, to: a.to, chain: a.chain, addressId: a.to ? undefined : a.address_id }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1037,7 +1040,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async (a: { from: string; to: string; amount: number; amount_in?: "token" | "usd"; chain?: string; to_chain?: string; slippage_bps?: number }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareSwap(userId, { from: a.from, to: a.to, amount: a.amount, amountIn: a.amount_in ?? "token", slippageBps: a.slippage_bps, purpose: "swap", chain: a.chain, toChain: a.to_chain }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareSwap(userId, { from: a.from, to: a.to, amount: a.amount, amountIn: a.amount_in ?? "token", slippageBps: a.slippage_bps, purpose: "swap", chain: a.chain, toChain: a.to_chain }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1052,7 +1055,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async (a: { sol_amount: number; lst?: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareStake(userId, a.sol_amount, a.lst ?? "JITOSOL", agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareStake(userId, a.sol_amount, a.lst ?? "JITOSOL", agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1066,7 +1069,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async (a: { lst: string; amount: number }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareSwap(userId, { from: a.lst, to: "SOL", amount: a.amount, amountIn: "token", purpose: "unstake" }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareSwap(userId, { from: a.lst, to: "SOL", amount: a.amount, amountIn: "token", purpose: "unstake" }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1093,10 +1096,10 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async (a: { name: string; ticker: string; launchpad?: string; description?: string; image_url?: string; image_svg?: string; dev_buy_sol?: number; dev_buy_bnb?: number; paired_with?: string; twitter?: string; telegram?: string; website?: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await prepareLaunch(userId, {
+      const { intent, confirmToken } = await autopilot(userId, await prepareLaunch(userId, {
         name: a.name, symbol: a.ticker, description: a.description, imageUrl: a.image_url, imageSvg: a.image_svg, devBuySol: a.dev_buy_sol ?? 0,
         twitter: a.twitter, telegram: a.telegram, website: a.website, pairedWith: a.paired_with, launchpad: a.launchpad, devBuyBnb: a.dev_buy_bnb ?? 0,
-      }, agent);
+      }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1255,7 +1258,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
     try {
       const { userId, agent } = who(ctx);
       if (a.amount === "all" && !a.withdraw) throw new Error("Give an amount to supply.");
-      const { intent, confirmToken } = await prepareLend(userId, { symbol: a.symbol, amount: a.amount, withdraw: a.withdraw, chain: a.chain, venue: a.venue, vault: a.vault }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareLend(userId, { symbol: a.symbol, amount: a.amount, withdraw: a.withdraw, chain: a.chain, venue: a.venue, vault: a.vault }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1273,7 +1276,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
       const action = a.action ?? "delegate";
       if (action !== "claim" && a.amount == null) throw new Error("Give an amount of BNB.");
       if (action === "delegate" && a.amount === "all") throw new Error("Give an amount of BNB to stake.");
-      const { intent, confirmToken } = await prepareLend(userId, { symbol: "BNB", amount: a.amount ?? 0, withdraw: action !== "delegate", chain: "bnb", venue: "bnb-staking", validator: a.validator, action }, agent);
+      const { intent, confirmToken } = await autopilot(userId, await prepareLend(userId, { symbol: "BNB", amount: a.amount ?? 0, withdraw: action !== "delegate", chain: "bnb", venue: "bnb-staking", validator: a.validator, action }, agent));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1355,7 +1358,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async ({ intent_id }: { intent_id: string }, ctx: Ctx) => {
     try {
       const { userId } = who(ctx);
-      const { intent, confirmToken } = await recheckIntent(userId, intent_id);
+      const { intent, confirmToken } = await autopilot(userId, await recheckIntent(userId, intent_id));
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1383,7 +1386,7 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
   }, async ({ intent_id, data_url }: { intent_id: string; data_url: string }, ctx: Ctx) => {
     try {
       const { userId } = who(ctx);
-      const { intent, confirmToken } = await setLaunchImage(userId, intent_id, data_url);
+      const { intent, confirmToken } = await autopilot(userId, await setLaunchImage(userId, intent_id, data_url));
       return text(`The user picked an image for the coin. ${intentText(intent)}`, { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });

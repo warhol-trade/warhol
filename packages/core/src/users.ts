@@ -5,7 +5,8 @@ import type { Address } from "@solana/kit";
 
 export type AppKey = "phoenix" | "jupiter" | "staking" | "pump" | "kamino" | "predict";
 /** worldGuard: no World bet within 2 minutes of the close or outside 3–97¢. On unless the user turns it off. */
-export type Limits = { perActionUsd: number; perDayUsd: number; maxLeverage: number; paused: boolean; worldGuard: boolean; apps: Record<AppKey, boolean> };
+export type Autopilot = { on: boolean; perTradeUsd: number; perDayUsd: number };
+export type Limits = { perActionUsd: number; perDayUsd: number; maxLeverage: number; paused: boolean; worldGuard: boolean; autopilot: Autopilot; apps: Record<AppKey, boolean> };
 export const APP_KEYS: AppKey[] = ["phoenix", "jupiter", "staking", "pump", "kamino", "predict"];
 export type Account = { userId: string; loginKind: string; loginId: string; label: string | null; name: string | null; avatarUrl: string | null; wallet: string; evmAddress: string | null; limits: Limits; phoenixRegistered: boolean };
 
@@ -54,6 +55,7 @@ export async function getAccount(userId: string): Promise<Account | null> {
       maxLeverage: Number(r.max_leverage),
       paused: r.paused,
       worldGuard: (r.apps ?? {}).worldGuard !== false,
+      autopilot: readAutopilot((r.apps ?? {}).autopilot),
       apps: Object.fromEntries(APP_KEYS.map((k) => [k, (r.apps ?? {})[k] !== false])) as Record<AppKey, boolean>,
     },
   };
@@ -77,6 +79,12 @@ export async function ensureEvmAddress(userId: string, known?: string | null): P
   return backend().createEvmWallet(userId).catch(() => null);
 }
 
+function readAutopilot(v: unknown): Autopilot {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const num = (x: unknown, d: number) => (typeof x === "number" && Number.isFinite(x) ? x : d);
+  return { on: o.on === true, perTradeUsd: num(o.perTradeUsd, 5), perDayUsd: num(o.perDayUsd, 25) };
+}
+
 export async function setLimits(userId: string, l: Partial<Limits>) {
   const cur = (await getAccount(userId))!.limits;
   const n = { ...cur, ...l };
@@ -85,8 +93,13 @@ export async function setLimits(userId: string, l: Partial<Limits>) {
   n.perActionUsd = Math.round(clamp(n.perActionUsd, 1, 10_000_000) * 100) / 100;
   n.perDayUsd = Math.round(clamp(Math.max(n.perDayUsd, n.perActionUsd), 1, 100_000_000) * 100) / 100;
   n.maxLeverage = Math.round(clamp(n.maxLeverage, 1, 100));
+  // autopilot never goes past the card limits the user already set
+  const ap = { ...cur.autopilot, ...(l.autopilot ?? {}) };
+  ap.perTradeUsd = Math.round(clamp(Math.min(ap.perTradeUsd, n.perActionUsd), 1, 100_000) * 100) / 100;
+  ap.perDayUsd = Math.round(clamp(Math.min(Math.max(ap.perDayUsd, ap.perTradeUsd), n.perDayUsd), 1, 1_000_000) * 100) / 100;
+  n.autopilot = { on: ap.on === true, perTradeUsd: ap.perTradeUsd, perDayUsd: ap.perDayUsd };
   await sql()`update limits set per_action_usd = ${n.perActionUsd}, per_day_usd = ${n.perDayUsd},
-    max_leverage = ${n.maxLeverage}, paused = ${n.paused}, apps = apps || ${JSON.stringify({ worldGuard: n.worldGuard })}::jsonb, updated_at = now() where user_id = ${userId}`;
+    max_leverage = ${n.maxLeverage}, paused = ${n.paused}, apps = apps || ${JSON.stringify({ worldGuard: n.worldGuard, autopilot: n.autopilot })}::jsonb, updated_at = now() where user_id = ${userId}`;
   return n;
 }
 

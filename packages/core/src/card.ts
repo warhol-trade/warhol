@@ -370,7 +370,7 @@ function spec(it,q){const k=it.kind;
 function intent(it){const q=it.quote||{};const S=spec(it,q);const st=it.status;
  const pillFor=st==="needs_funding"?pill("Needs money","y"):st==="blocked"?pill("Blocked","r"):st==="failed"?pill("Failed","r"):st==="expired"?pill("Expired","m"):st==="rejected"?pill("Cancelled","m"):"";
  const top='<div class="top">'+S.top+'<div class="tt"><div class="t1">'+S.t1+'</div><div class="t2">'+(S.t2[0]?'<img src="'+esc(S.t2[0])+'" alt="">':'')+'<span>'+S.t2[1]+'</span></div></div><div class="amt"><b class="'+(S.amtCls||"")+'">'+S.amt+'</b><small class="'+(S.amt2Cls||"")+'">'+S.amt2+'</small></div></div>';
- let mid=(st==="needs_confirmation"||st==="needs_funding"||st==="blocked"?(S.pre||""):"")+kv((S.rows||[]).concat(q.router&&q.router.fee?[["Warhol fee",esc(q.router.fee)]]:[],q.router?[["Via","Warhol Router"]]:[])),foot="";
+ let mid=(st==="needs_confirmation"||st==="needs_funding"||st==="blocked"?(S.pre||""):"")+kv((S.rows||[]).concat(q.router&&q.router.fee?[["Warhol fee",esc(q.router.fee)]]:[],q.router?[["Via","Warhol Router"]]:[],q.autopilot?[["Autopilot","Ran without a hold, inside your caps","ok"]]:q.autopilotSkip&&st==="needs_confirmation"?[["Autopilot","Waiting for you: "+esc(q.autopilotSkip)]]:[])),foot="";
  if(st==="needs_confirmation")foot='<button class="hold" id="hold" aria-label="Press and hold to confirm">'+ring+'<span>'+(it.kind==="launch"?"Hold to launch":"Hold to confirm")+'</span></button><div class="hint"><span id="left">Checked against your limits</span><button data-act="cancel">Cancel</button></div>';
  else if(st==="signed"||st==="filling"){mid=outcome(it,q);foot=""}
  else if(st==="done"){mid=outcome(it,q)+compact(it,q);foot=doneFoot(it,q)}
