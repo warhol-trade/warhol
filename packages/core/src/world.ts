@@ -27,7 +27,7 @@ export const worldTicker = (id: string) => id.trim().replace(/^world:/i, "").toU
 export const worldMarketUrl = (eventTicker: string) => `https://world.xyz/event/${encodeURIComponent(eventTicker)}`;
 
 async function get<T>(path: string): Promise<T> {
-  const r = await fetch(WORLD_API + path, { headers: { accept: "application/json", "x-api-key": KEY() }, cache: "no-store" });
+  const r = await fetch(WORLD_API + path, { signal: AbortSignal.timeout(12_000), headers: { accept: "application/json", "x-api-key": KEY() }, cache: "no-store" });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`World: ${(body as { message?: string; msg?: string; error?: string }).message ?? (body as { msg?: string }).msg ?? (body as { error?: string }).error ?? r.status}`);
   return body as T;
@@ -208,7 +208,7 @@ export type WorldOrder = {
 /** Quote (and, with a wallet, the transaction) from World's Order API. */
 async function order(q: Record<string, string>): Promise<WorldOrder> {
   const qs = new URLSearchParams({ dynamicComputeUnitLimit: "true", transactionVersion: "v0", ...q }).toString();
-  const r = await fetch(`${WORLD_ORDER_API}/order?${qs}`, { headers: { accept: "application/json", "x-api-key": KEY() }, cache: "no-store" });
+  const r = await fetch(`${WORLD_ORDER_API}/order?${qs}`, { signal: AbortSignal.timeout(12_000), headers: { accept: "application/json", "x-api-key": KEY() }, cache: "no-store" });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = body as { code?: string; msg?: string; message?: string; error?: string };
@@ -246,7 +246,7 @@ export async function worldQuoteSell(outcomeMint: string, contracts: number) {
 /** Lander implements sendTransaction only; reads and confirmation go to our own RPC. */
 async function land(wire: string): Promise<void> {
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [wire, { encoding: "base64", skipPreflight: true, maxRetries: 2 }] });
-  const r = await fetch(WORLD_LANDER, { method: "POST", cache: "no-store", headers: { "content-type": "application/json", "x-api-key": KEY() }, body });
+  const r = await fetch(WORLD_LANDER, { signal: AbortSignal.timeout(12_000), method: "POST", cache: "no-store", headers: { "content-type": "application/json", "x-api-key": KEY() }, body });
   const out = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
   if (!r.ok || out.error) throw new Error(`World Lander: ${out.error?.message ?? r.status}`);
 }

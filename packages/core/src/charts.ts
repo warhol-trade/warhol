@@ -13,7 +13,7 @@ export type Interval = (typeof INTERVALS)[number];
 const MS: Record<Interval, number> = { "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 3.6e6, "4h": 1.44e7, "1d": 8.64e7 };
 
 export async function phoenixCandles(symbol: string, interval: Interval, bars: number): Promise<Candle[]> {
-  const r = await fetch(`https://perp-api.phoenix.trade/v1/candles/${encodeURIComponent(symbol)}?timeframe=${interval}&limit=${bars}&endTime=${Date.now()}`, { cache: "no-store" });
+  const r = await fetch(`https://perp-api.phoenix.trade/v1/candles/${encodeURIComponent(symbol)}?timeframe=${interval}&limit=${bars}&endTime=${Date.now()}`, { signal: AbortSignal.timeout(12_000), cache: "no-store" });
   if (!r.ok) throw new Error(`Phoenix candles ${r.status}`);
   const d = (await r.json()) as { time: number; open: number; high: number; low: number; close: number; volume: number }[];
   return d.map((k) => ({ t: k.time, o: k.open, h: k.high, l: k.low, c: k.close, v: k.volume })).sort((x, y) => x.t - y.t).slice(-bars);
@@ -25,7 +25,7 @@ let perpCoins: { at: number; v: string[] } | null = null;
 async function perpCoin(q: string): Promise<string | null> {
   if (!PERP_DATA) return null;
   if (!perpCoins || Date.now() - perpCoins.at > 3_600_000) {
-    const r = await fetch(PERP_DATA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "meta" }), cache: "no-store" });
+    const r = await fetch(PERP_DATA, { signal: AbortSignal.timeout(12_000), method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "meta" }), cache: "no-store" });
     if (!r.ok) return null;
     const m = (await r.json()) as { universe: { name: string; isDelisted?: boolean }[] };
     perpCoins = { at: Date.now(), v: m.universe.filter((u) => !u.isDelisted).map((u) => u.name) };
@@ -34,7 +34,7 @@ async function perpCoin(q: string): Promise<string | null> {
   return perpCoins.v.find((c) => c.toUpperCase() === u) ?? perpCoins.v.find((c) => c.toUpperCase() === `K${u}`) ?? null;
 }
 async function perpCandles(coin: string, interval: Interval, bars: number): Promise<Candle[]> {
-  const r = await fetch(PERP_DATA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "candleSnapshot", req: { coin, interval, startTime: Date.now() - MS[interval] * (bars + 2) } }), cache: "no-store" });
+  const r = await fetch(PERP_DATA, { signal: AbortSignal.timeout(12_000), method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "candleSnapshot", req: { coin, interval, startTime: Date.now() - MS[interval] * (bars + 2) } }), cache: "no-store" });
   if (!r.ok) throw new Error(`Perp market data ${r.status}`);
   const d = (await r.json()) as { t: number; o: string; h: string; l: string; c: string; v: string }[];
   return d.slice(-bars).map((k) => ({ t: k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v }));

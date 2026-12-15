@@ -78,6 +78,7 @@ One EVM address works on BNB Chain, Base, Ethereum, Arbitrum, Optimism, Polygon 
 | "Stake BNB into slisBNB", "Buy sUSD1+", "Buy USDat" | `prepare_swap` | Liquid staking and yield tokens: slisBNB, ankrBNB, BNBx, asBNB, wBETH, SolvBTC, USDu, sUSDu, asUSDF, sUSD1+, USDat, sUSDat |
 | "Bet $2 YES on …" on predict.fun, 42 or Myriad / "sell my 42 tokens" | `prepare_bet`, `prepare_sell_bet` | predict.fun order book (USDT); 42 event tokens on bonding curves (USDT); Myriad AMM markets |
 | "Long BTC 3x with $10 on HertzFlow" / "close it" | `prepare_perp_order`, `prepare_close_position` | HertzFlow perps on BNB Chain: BTC, ETH, BNB, gold; USD1 margin, keeper fee in BNB |
+| "Long BTC 5x with $5 on Aster" / "close my Aster BTC" / "withdraw 10 USDT from Aster" | `prepare_perp_order`, `prepare_close_position` (venue aster), `prepare_aster_withdraw`, `positions` | Aster perps on the user's own Aster account (their Warhol EVM address), USDT margin, market or limit, take profit / stop loss. One card does everything: the first one moves USDT from the BNB Chain wallet into Aster and turns on trade-only access (never withdraw, 30 days, renewed by the next card). Behind the ASTER_TRADING switch; until it is on, Aster is read-only (`partner_markets` app aster) |
 | "Buy $20 of NVDA stock on BNB", "Tesla stock" | `prepare_swap` | US stocks as tokens on BNB Chain (AlloX bStocks and similar): they track the share price and are not the share itself |
 | "Send 5 USDC to 0x… on Base" | `prepare_withdraw` | Any token to any EVM address |
 

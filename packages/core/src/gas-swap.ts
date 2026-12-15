@@ -9,7 +9,7 @@ import { id } from "./crypto";
 const RENT_EXEMPT_SOL = 0.00089088;
 
 async function exactOutQuote(inputMint: string, lamports: bigint): Promise<Quote | null> {
-  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${inputMint}&outputMint=${SOL_MINT}&amount=${lamports}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store", headers: jupHeaders() });
+  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${inputMint}&outputMint=${SOL_MINT}&amount=${lamports}&slippageBps=50&swapMode=ExactOut`, { signal: AbortSignal.timeout(12_000), cache: "no-store", headers: jupHeaders() });
   return r.ok ? ((await r.json()) as Quote) : null;
 }
 
@@ -21,7 +21,7 @@ export async function cashToSolQuote(lamports: bigint): Promise<Quote | null> {
   const ref = await exactOutQuote(USDC_MINT, lamports);
   if (!ref) return null;
   const cashIn = BigInt(Math.ceil(Number(ref.otherAmountThreshold ?? ref.inAmount) * 1.02));
-  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${CASH_MINT}&outputMint=${SOL_MINT}&amount=${cashIn}&slippageBps=50`, { cache: "no-store", headers: jupHeaders() });
+  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${CASH_MINT}&outputMint=${SOL_MINT}&amount=${cashIn}&slippageBps=50`, { signal: AbortSignal.timeout(12_000), cache: "no-store", headers: jupHeaders() });
   if (!r.ok) return null;
   const q = (await r.json()) as Quote;
   return BigInt(q.otherAmountThreshold ?? q.outAmount) >= lamports ? q : null;
@@ -100,7 +100,7 @@ export async function ensureUsdc(userId: string, signer: WalletSigner, needUsd: 
   const cash = await tokenBalance(signer.address, CASH_MINT).catch(() => 0);
   if (cash > 0.01) {
     const want = Math.min(cash, (needUsd - bal.usdc) * 1.003 + 0.001);
-    const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${CASH_MINT}&outputMint=${USDC_MINT}&amount=${BigInt(Math.floor(want * 1e6))}&slippageBps=30`, { cache: "no-store", headers: jupHeaders() });
+    const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${CASH_MINT}&outputMint=${USDC_MINT}&amount=${BigInt(Math.floor(want * 1e6))}&slippageBps=30`, { signal: AbortSignal.timeout(12_000), cache: "no-store", headers: jupHeaders() });
     if (r.ok) {
       const q = (await r.json()) as Quote;
       const sig = await executeSwap(signer, q);
@@ -110,7 +110,7 @@ export async function ensureUsdc(userId: string, signer: WalletSigner, needUsd: 
     }
   }
   const atoms = BigInt(Math.ceil((needUsd - bal.usdc) * 1.005 * 1e6));
-  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=${atoms}&slippageBps=50&swapMode=ExactOut`, { cache: "no-store", headers: jupHeaders() });
+  const r = await fetch(`${JUP}/swap/v1/quote?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=${atoms}&slippageBps=50&swapMode=ExactOut`, { signal: AbortSignal.timeout(12_000), cache: "no-store", headers: jupHeaders() });
   if (!r.ok) throw new Error("Could not turn SOL into USDC right now. Try again in a moment.");
   const q = (await r.json()) as Quote;
   const maxSol = Number(q.otherAmountThreshold ?? q.inAmount) / 1e9;

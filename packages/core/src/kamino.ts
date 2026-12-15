@@ -17,7 +17,7 @@ let rateCache: { at: number; v: KaminoReserveRate[] } | null = null;
 
 export async function kaminoRates(): Promise<KaminoReserveRate[]> {
   if (rateCache && Date.now() - rateCache.at < 120_000) return rateCache.v;
-  const r = await fetch(`https://api.kamino.finance/kamino-market/${KAMINO_MAIN}/reserves/metrics?env=mainnet-beta`, { cache: "no-store" });
+  const r = await fetch(`https://api.kamino.finance/kamino-market/${KAMINO_MAIN}/reserves/metrics?env=mainnet-beta`, { signal: AbortSignal.timeout(12_000), cache: "no-store" });
   if (!r.ok) throw new Error(`Kamino ${r.status}`);
   const d = (await r.json()) as { reserve: string; liquidityToken: string; liquidityTokenMint: string; supplyApy: string; borrowApy: string; totalSupplyUsd: string; maxLtv: string }[];
   // one reserve per token: the deepest

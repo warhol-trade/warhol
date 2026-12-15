@@ -20,6 +20,7 @@ import { isEvmSwap, planBring, prepareEvmSwap, prepareSolanaOut, runBring, runEv
 import { isAaveForkLend, isAaveLend, prepareAave, runAave } from "./aave";
 import { isVenusLend, prepareVenus, runVenus } from "./venus";
 import { bnbPerpVenue, prepareBnbPerpClose, prepareBnbPerpOpen, runBnbPerp } from "./bnb-perps";
+import { isAsterIntent, isAsterVenue, prepareAsterClose, prepareAsterOpen, runAster } from "./aster";
 import { isListaLend, prepareLista, runLista } from "./lista-lend";
 import { isVaultLend, prepareVault, runVault } from "./vaults";
 import { isBnbStake, prepareBnbStake, runBnbStake } from "./bnb-stake";
@@ -63,7 +64,7 @@ export const SOL_KEEP = 0.015;
 
 export type SwapParams = { from: string; to: string; amount: number; amountIn: "token" | "usd"; purpose?: "swap" | "stake" | "unstake"; slippageBps?: number; chain?: string; toChain?: string };
 
-export type PerpOpenParams = { symbol: string; side: "long" | "short"; marginUsd: number; leverage: number; takeProfit?: number | null; stopLoss?: number | null; venue?: string };
+export type PerpOpenParams = { symbol: string; side: "long" | "short"; marginUsd: number; leverage: number; takeProfit?: number | null; stopLoss?: number | null; venue?: string; limitPrice?: number | null; marginMode?: "isolated" | "cross" };
 export type PerpCloseParams = { symbol: string; venue?: string; side?: "long" | "short" };
 /** Send out: to a saved address (addressId) or to any Solana address typed in chat (to). asset is USDC, SOL or any token the wallet holds. */
 export type WithdrawParams = { asset: string; amount: number; addressId?: string; to?: string; mint?: string; chain?: string; token?: string };
@@ -86,8 +87,8 @@ function view(r: Record<string, unknown>): IntentView {
   return {
     id: r.id as string, kind: r.kind as IntentKind, status: expired ? "expired" : status, reason: (r.reason as string) ?? null,
     usd: Number(r.usd), params: r.params as Record<string, unknown>, quote, checks: ((quote?.checks as Check[]) ?? []),
-    signature: (r.signature as string) ?? null, explorer: r.signature ? (quote?.venue === "predict.fun" || quote?.venue === "Probable" ? String(quote.url ?? "https://predict.fun") : evmKey(quote) ? explorerTx(evmKey(quote)!, r.signature as string) : solscanTx(r.signature as string)) : null,
-    explorerName: quote?.venue === "predict.fun" || quote?.venue === "Probable" ? String(quote.venue) : evmKey(quote) ? CHAINS[evmKey(quote)!].explorer.name : "Solscan",
+    signature: (r.signature as string) ?? null, explorer: r.signature ? (quote?.venue === "predict.fun" || quote?.venue === "Probable" || (quote?.venue === "Aster" && !/^0x[0-9a-f]{64}$/i.test(String(r.signature))) ? String(quote.url ?? "https://predict.fun") : evmKey(quote) ? explorerTx(evmKey(quote)!, r.signature as string) : solscanTx(r.signature as string)) : null,
+    explorerName: quote?.venue === "predict.fun" || quote?.venue === "Probable" || (quote?.venue === "Aster" && !/^0x[0-9a-f]{64}$/i.test(String(r.signature ?? ""))) ? String(quote.venue) : evmKey(quote) ? CHAINS[evmKey(quote)!].explorer.name : "Solscan",
     error: (r.error as string) ?? null, expiresAt: new Date(r.expires_at as string).toISOString(),
     createdAt: new Date(r.created_at as string).toISOString(), agent: (r.agent as string) ?? null,
   };
@@ -266,6 +267,7 @@ function intentTitle(it: IntentView): string {
 export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: string | null) {
   // a BNB Chain venue (HertzFlow): bnb-perps.ts
   if (bnbPerpVenue(p.venue)) return prepareBnbPerpOpen(userId, { ...p, venue: p.venue! }, agent);
+  if (isAsterVenue(p.venue)) return prepareAsterOpen(userId, { ...p, venue: "aster" }, agent);
   const acct = (await getAccount(userId))!;
   const m = await findMarket(p.symbol);
   if (!m) throw new Error(`Phoenix has no ${p.symbol} perp. Call perp_markets to see what is listed.`);
@@ -310,6 +312,7 @@ export async function preparePerpOpen(userId: string, p: PerpOpenParams, agent: 
 
 export async function preparePerpClose(userId: string, p: PerpCloseParams, agent: string | null) {
   if (bnbPerpVenue(p.venue)) return prepareBnbPerpClose(userId, { ...p, venue: p.venue! }, agent);
+  if (isAsterVenue(p.venue)) return prepareAsterClose(userId, { ...p, venue: "aster" }, agent);
   const acct = (await getAccount(userId))!;
   const px = await phoenixAccount(acct.wallet);
   const m = await findMarket(p.symbol);
@@ -418,7 +421,22 @@ async function setStatus(intentId: string, status: IntentStatus, extra: { signat
  * The only path that signs. Called by the confirm card (app-only tool) or by the website,
  * never by the model. Needs the one-time token that was handed to the card, not the model.
  */
+/** Confirm with timing: one log line per Confirm (kind, venue, final status, total ms) so slow paths show up in the server logs. */
 export async function confirmIntent(
+  userId: string,
+  intentId: string,
+  proof: { token: string } | { signedInOnWarhol: true } | { automation: string },
+): Promise<IntentView> {
+  const t0 = Date.now();
+  let out: IntentView | null = null;
+  try { out = await confirmIntentInner(userId, intentId, proof); return out; }
+  finally {
+    const q = (out?.quote ?? {}) as { venue?: string; chainName?: string };
+    console.log(JSON.stringify({ evt: "confirm_ms", ms: Date.now() - t0, kind: out?.kind, venue: q.venue ?? null, chain: q.chainName ?? null, status: out?.status ?? "error", intent: intentId }));
+  }
+}
+
+async function confirmIntentInner(
   userId: string,
   intentId: string,
   proof: { token: string } | { signedInOnWarhol: true } | { automation: string },
@@ -452,6 +470,11 @@ export async function confirmIntent(
     const gasNeedSol = Number(((it.quote ?? {}) as Record<string, unknown>).gasNeedSol ?? 0);
     const parent: Parent = { id: it.id, title: intentTitle(it) };
     if (gasNeedSol > 0) await ensureSol(userId, signer, gasNeedSol, parent);
+    // Aster (aster.ts): trade cards (with any deposit and access step they need) and the withdraw card
+    if (isAsterIntent(it) && (it.kind === "perp_open" || it.kind === "perp_close" || it.kind === "lend_withdraw")) {
+      await setStatus(intentId, "filling");
+      return setStatus(intentId, "done", await runAster(userId, it));
+    }
     if ((it.kind === "perp_open" || it.kind === "perp_close") && bnbPerpVenue((it.quote as { venue?: string } | null)?.venue)) {
       await setStatus(intentId, "filling");
       return setStatus(intentId, "done", { signature: await runBnbPerp(userId, it) });

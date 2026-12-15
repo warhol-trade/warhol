@@ -43,7 +43,11 @@ const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabiliti
 console.log("init", init.result?.serverInfo, (init.result?.instructions ?? "").slice(0, 60));
 const tools = await rpc("tools/list");
 console.log("tools", tools.result?.tools?.map((t: { name: string; _meta?: { ui?: { visibility?: string[] } } }) => t.name + (t._meta?.ui?.visibility ? `[${t._meta.ui.visibility}]` : "")).join(", "));
-const call = async (name: string, args: unknown = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return r.result ?? r.error; };
+const TIMES: [string, number][] = [];
+const call = async (name: string, args: unknown = {}) => { const t0 = Date.now(); const r = await rpc("tools/call", { name, arguments: args }); TIMES.push([name, Date.now() - t0]); return r.result ?? r.error; };
+process.on("exit", () => { if (!process.env.E2E_TIMES) return; const by = new Map<string, number[]>(); for (const [n, ms] of TIMES) by.set(n, [...(by.get(n) ?? []), ms]);
+  const rows = [...by].map(([n, a]) => { const s = [...a].sort((x, y) => x - y); return [n, a.length, s[Math.floor(s.length / 2)], s[s.length - 1]] as const; }).sort((x, y) => y[3] - x[3]);
+  console.log("\nTIMES tool calls median_ms max_ms"); for (const r of rows) console.log("TIMES", ...r); });
 // A new account can already have an extensive relationship with its assistant.
 const fresh = await call("agent_pov");
 assert(typeof fresh.structuredContent.card.pay === "number" && fresh.structuredContent.card.top.length === 3, "every card is full: salary and three apps");

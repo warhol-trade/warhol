@@ -37,10 +37,10 @@ export const LSTS: Record<string, { mint: string; name: string; by: string }> = 
 const KNOWN: Record<string, string> = { SOL: SOL_MINT, WSOL: SOL_MINT, USDC: USDC_MINT, CASH: "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH", USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", ...Object.fromEntries(Object.entries(LSTS).map(([k, v]) => [k, v.mint])) };
 
 async function j<T>(path: string, init?: RequestInit): Promise<T> {
-  let r = await fetch(API + path, { ...init, headers: { accept: "application/json", "content-type": "application/json", ...(KEY() ? { "x-api-key": KEY() } : {}), ...(init?.headers ?? {}) }, cache: "no-store" });
+  let r = await fetch(API + path, { signal: AbortSignal.timeout(12_000), ...init, headers: { accept: "application/json", "content-type": "application/json", ...(KEY() ? { "x-api-key": KEY() } : {}), ...(init?.headers ?? {}) }, cache: "no-store" });
   if (r.status === 429 && KEY()) {
     // free-tier key over its limit: one retry on the keyless endpoint
-    r = await fetch("https://lite-api.jup.ag" + path, { ...init, headers: { accept: "application/json", "content-type": "application/json", ...(init?.headers ?? {}) }, cache: "no-store" });
+    r = await fetch("https://lite-api.jup.ag" + path, { signal: AbortSignal.timeout(12_000), ...init, headers: { accept: "application/json", "content-type": "application/json", ...(init?.headers ?? {}) }, cache: "no-store" });
   }
   const body = await r.json().catch(() => ({}));
   if (r.status === 429) throw new Error("Jupiter is busy for a moment. Try again in a few seconds.");

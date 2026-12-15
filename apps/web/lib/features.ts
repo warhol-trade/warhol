@@ -59,10 +59,10 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     ],
   },
   {
-    id: "perps", title: "Perps", blurb: "100+ perpetual futures on Phoenix (crypto, memecoins, stocks, commodities), and HertzFlow on BNB Chain.",
+    id: "perps", title: "Perps", blurb: process.env.ASTER_TRADING === "1" ? "100+ perpetual futures on Phoenix (crypto, memecoins, stocks, commodities), HertzFlow on BNB Chain, and Aster on your own Aster account." : "100+ perpetual futures on Phoenix (crypto, memecoins, stocks, commodities), and HertzFlow on BNB Chain.",
     items: [
       { tool: "perp_markets", say: ["Perp markets", "Funding on SOL and BTC"], card: "markets" },
-      { tool: "prepare_perp_order", say: ["Long SOL 3x with $20", "Short BTC 5x with $50, stop at 72k", "Long BTC 3x with $10 on HertzFlow"], args: { symbol: "SOL", side: "long", margin_usd: 20, leverage: 3 }, card: "perp" },
+      { tool: "prepare_perp_order", say: ["Long SOL 3x with $20", "Short BTC 5x with $50, stop at 72k", "Long BTC 3x with $10 on HertzFlow", ...(process.env.ASTER_TRADING === "1" ? ["Long BTC 5x with $5 on Aster"] : [])], args: { symbol: "SOL", side: "long", margin_usd: 20, leverage: 3 }, card: "perp" },
       { tool: "prepare_close_position", say: ["Close my SOL long"] },
     ],
   },

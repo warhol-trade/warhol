@@ -69,6 +69,7 @@ export const protocols = [
   { name: "HertzFlow", what: "Perps on BNB Chain: BTC, ETH, BNB, gold", via: "direct", logo: "/partners/hertzflow.png", href: "https://www.hertzflow.xyz", live: true },
   { name: "BNB Chain staking", what: "Stake BNB with a validator (BitLV and more)", via: "direct", logo: "/chains/bnb.png", href: "https://www.bnbchain.org/en/bnb-staking", live: true },
   { name: "Unitas", what: "Earn on USDu as sUSDu", via: "direct", logo: "/partners/unitas.png", href: "https://app.unitas.so", live: true },
+  // Aster perps go live with ASTER_TRADING=1 (aster.ts): then this tile can read "Perps on your own Aster account, earn as asUSDF" and via "direct"
   { name: "Aster", what: "Earn as asUSDF, stake BNB as asBNB", via: "Relay", logo: "/partners/aster.png", href: "https://www.asterdex.com", live: true },
   { name: "Saturn", what: "Hold USDat, earn as sUSDat", via: "Relay", logo: "/partners/saturn.png", href: "https://saturn.credit", live: true },
   { name: "Lorenzo", what: "Earn on USD1 as sUSD1+", via: "Relay", logo: "/partners/lorenzo.png", href: "https://lorenzo-protocol.xyz", live: true },

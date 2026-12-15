@@ -35,7 +35,7 @@ function phi(x: number): number {
 
 type MarkCandle = { time: number; markOpen: number; markClose: number };
 async function markCandles(symbol: string, bars: number): Promise<MarkCandle[]> {
-  const r = await fetch(`https://perp-api.phoenix.trade/v1/candles/${encodeURIComponent(symbol)}?timeframe=1m&limit=${bars}&endTime=${Date.now()}`, { cache: "no-store" });
+  const r = await fetch(`https://perp-api.phoenix.trade/v1/candles/${encodeURIComponent(symbol)}?timeframe=1m&limit=${bars}&endTime=${Date.now()}`, { signal: AbortSignal.timeout(12_000), cache: "no-store" });
   if (!r.ok) throw new Error(`Phoenix candles ${r.status}`);
   return ((await r.json()) as MarkCandle[]).filter((k) => k.markOpen > 0 && k.markClose > 0).sort((a, b) => a.time - b.time);
 }

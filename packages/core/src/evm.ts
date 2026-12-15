@@ -25,7 +25,7 @@ export function evmClient(k: EvmChainKey): PublicClient {
     c = createPublicClient({
       chain: VIEM[k],
       batch: { multicall: !NO_MULTICALL.has(k) },
-      transport: fallback(urls.map((u) => http(u, { timeout: 10_000, retryCount: 1 })), { rank: false }),
+      transport: fallback(urls.map((u) => http(u, { timeout: 6_000, retryCount: 1 })), { rank: false }),
     }) as PublicClient;
     clients.set(k, c);
   }

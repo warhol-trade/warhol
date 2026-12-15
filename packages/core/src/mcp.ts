@@ -47,6 +47,7 @@ import { ensureEvmAddress, getAccount, savedAddresses, spentToday } from "./user
 import { getBalances, solscanAccount } from "./solana";
 import { perpMarkets, findMarket, phoenixAccount } from "./phoenix";
 import { bnbPerpMarkets, bnbPerpPositions, bnbPerpVenue, BNB_PERP_MAX_LEVERAGE } from "./bnb-perps";
+import { asterMarketsList, asterOn, asterPositionsFor, isAsterVenue, prepareAsterWithdraw, ASTER_MAX_LEVERAGE, ASTER_SOURCE } from "./aster";
 import { prices, searchCoin, tokenResearch, trendingCoins, trendingPools } from "./coingecko";
 import {
   confirmIntent, getIntent, saveSendAddress, setLaunchImage, INTENT_TTL_SECONDS, prepareLaunch, prepareLend, preparePerpClose, preparePerpOpen, prepareSwap, prepareStake, prepareWithdraw, recheckIntent, rejectIntent, type IntentView, prepareBet, prepareBetSell, prepareCombo, prepareLimitOrder, prepareDca, prepareCancelOrder, listOrders } from "./intents";
@@ -72,7 +73,7 @@ News: the news tool gives crypto headlines with source and time (CoinDesk, Coint
 Act on Solana: buy or sell any Solana token through Jupiter (routes across Raydium, Orca, Meteora, Pump and more),
 stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), lend on Kamino for yield, and trade perpetual futures on Phoenix
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
-Perps on BNB Chain: HertzFlow (BTC, ETH, BNB, gold), margin in USD1 or USDT on BNB Chain: perp_markets, prepare_perp_order and prepare_close_position with venue hertzflow; positions shows them next to Phoenix's.
+Perps on BNB Chain: HertzFlow (BTC, ETH, BNB, gold), margin in USD1 or USDT on BNB Chain: perp_markets, prepare_perp_order and prepare_close_position with venue hertzflow; positions shows them next to Phoenix's.${asterOn() ? " Aster perps on the user's own Aster account (their Warhol EVM address), margin in USDT: perp_markets, prepare_perp_order (market, or limit_price; take_profit / stop_loss; margin_mode) and prepare_close_position with venue aster; positions shows them with the Aster balance and open orders; prepare_aster_withdraw moves USDT back to the BNB Chain wallet. One trade card does everything it needs on Confirm: when the Aster balance is short it first moves the shortfall plus a little from the BNB Chain wallet into Aster, and the first card turns on trade-only access for Warhol (it can never withdraw; renewed by a later card). Aster does not serve the US, Canada, the UK, China, Russia, Ukraine and a few more: say so before a first Aster trade." : ""}
 pump.fun: see trending, new and top coins and buy one by its address. Launch a new coin with prepare_launch on pump.fun (Solana; paired with SOL, USDC or a tokenized stock like NVDAx), Four.meme or Flap (BNB Chain, priced in BNB); ask where if the user did not say, and for several launchpads call it once per launchpad.
 ${PF ? "Prediction markets on predict.fun (BNB Chain, paid in USDT): find markets with partner_markets app predict, bet with prepare_bet venue predict.fun and the market id. " : ""}BNB Chain event markets on 42 (outcome tokens on a curve, USDT) and Myriad (USDT AMM markets): find them with partner_markets app 42 or myriad, bet with prepare_bet venue 42 or myriad, market_id and outcome, and sell with prepare_sell_bet the same way. Probable (order-book YES/NO markets, USDT): partner_markets app probable, then prepare_bet venue probable with market_id and side, and prepare_sell_bet venue probable to sell. Prediction markets on World (world.xyz, Solana-native): crypto up/down every 5 minutes, sports, politics, economics, culture; bet YES or NO from $1 and sell any time before the market resolves. Winning contracts pay out by themselves in CASH (World's dollar, 1:1); later bets spend CASH first, and prepare_swap turns CASH into USDC. When the user names the market to bet on, call prepare_bet straight away with market set to their words (one card, no list first); use prediction_markets to browse or when they ask what is out there.
 World vs Phoenix: market_gap puts World's up-or-down odds next to what Phoenix perps imply for the same coin and window, and shows where they disagree; prepare_combo places a World bet and a Phoenix perp on one card with one Confirm.
@@ -115,6 +116,8 @@ function intentText(it: IntentView): string {
   const q = it.quote ?? {};
   const head =
     (it.kind === "lend" || it.kind === "lend_withdraw") && q.view ? String((q.view as { text?: string }).text)
+    : it.kind === "perp_open" && q.venue === "Aster" ? `${String(q.side).toUpperCase()} ${q.market} ${q.leverage}x on Aster, $${q.marginUsd} margin ($${Number(q.notionalUsd).toFixed(2)} position, ${q.qty} ${q.market}) ${q.limitPrice ? `limit at $${q.limitPrice}` : `at mark about $${q.markPrice}`}, ${q.marginMode} margin${q.takeProfit ? `, take profit $${q.takeProfit}` : ""}${q.stopLoss ? `, stop loss $${q.stopLoss}` : ""}, from the user's own Aster account`
+    : it.kind === "perp_close" && q.venue === "Aster" ? `Close the ${q.market} position on Aster at market; the USDT stays in the user's Aster account (prepare_aster_withdraw moves it to the wallet)`
     : it.kind === "perp_open" ? `${String(q.side).toUpperCase()} ${q.market} ${q.leverage}x, $${it.usd} margin ($${Number(q.notionalUsd).toFixed(2)} position) at mark $${q.markPrice}${q.chainId ? ` on ${q.venue}, BNB Chain, paid in USD1${q.payUsdt ? ` (about ${Number(q.payUsdt).toFixed(2)} USDT turned into USD1 first)` : ""}; HertzFlow's keeper fee about $${Number(q.executionFeeUsd ?? 0).toFixed(2)} in BNB, the unused part refunded` : ""}`
     : it.kind === "perp_close" ? `Close ${q.market}${q.chainId ? ` on ${q.venue}, BNB Chain (USD1 comes back to the wallet)` : ""}`
     : it.kind === "swap" && q.venue === "Relay" ? `${q.bridge ? "Bridge" : "Swap"} ${amt(q.inAmount)} ${q.inSymbol} on ${q.chainName} for about ${amt(q.outAmount)} ${q.outSymbol}${q.bridge ? ` on ${q.toChainName}` : ""} via Relay (at least ${amt(q.minOut)}, ${q.bridge ? "cost" : "impact"} ${Number(q.priceImpactPct).toFixed(2)}%${q.arrivesInSec ? `, arrives in about ${Math.max(1, Math.round(Number(q.arrivesInSec)))}s` : ""})`
@@ -157,7 +160,9 @@ export function registerWarhol(server: Server) {
     const reg = server.registerTool.bind(server) as (...a: unknown[]) => unknown;
     (server as unknown as { registerTool: (...a: unknown[]) => unknown }).registerTool = (name: unknown, cfg: unknown, handler: unknown) =>
       reg(name, cfg, async (args: unknown, ctx: Ctx) => {
+        const t0 = Date.now();
         const r = await (handler as (a: unknown, c: Ctx) => Promise<Result>)(args, ctx);
+        console.log(JSON.stringify({ evt: "tool_ms", tool: String(name), ms: Date.now() - t0 }));
         if (name !== "agent_pov_types") void logToolCall(ctx?.http?.authInfo?.extra?.userId as string | undefined, String(name), args, r);
         return r;
       });
@@ -322,19 +327,20 @@ export function registerWarhol(server: Server) {
       const { userId, clientId } = who(ctx);
       void touchAgent(userId, clientId);
       const acct = (await getAccount(userId))!;
-      const [px, bnbPx] = await Promise.all([phoenixAccount(acct.wallet), acct.evmAddress ? bnbPerpPositions(acct.evmAddress).catch(() => null) : null]);
+      const [px, bnbPx, ast] = await Promise.all([phoenixAccount(acct.wallet), acct.evmAddress ? bnbPerpPositions(acct.evmAddress).catch(() => null) : null, asterPositionsFor(userId, acct.evmAddress)]);
       const want = symbol?.trim().toUpperCase();
-      const all = [...px.positions, ...(bnbPx?.positions ?? [])] as (typeof px.positions[number] & { venue?: string })[];
+      const all = [...px.positions, ...(bnbPx?.positions ?? []), ...(ast?.positions ?? [])] as (typeof px.positions[number] & { venue?: string })[];
       const list = want ? all.filter((p) => p.symbol.toUpperCase() === want) : all;
       const f = (n: number | null | undefined, d = 2) => (n == null ? "n/a" : `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(Math.abs(n) < 1 ? 4 : d)}`);
       const lines = list.map((p) => {
         const away = p.liquidationPrice && p.markPrice ? Math.abs((p.markPrice - p.liquidationPrice) / p.markPrice) * 100 : null;
-        return `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}${p.venue ? ` on ${p.venue} (BNB Chain; close with venue ${p.venue.toLowerCase()})` : ""}: size ${p.size} ${p.symbol} (${f(p.notionalUsd)}), entry ${f(p.entryPrice, 4)}, mark ${f(p.markPrice, 4)}, unrealized PnL ${f(p.unrealizedPnlUsd)}${p.pnlPct != null ? ` (${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct.toFixed(2)}% of ${f(p.marginUsd)} margin)` : ""}, liquidation ${f(p.liquidationPrice, 4)}${away != null ? ` (${away.toFixed(1)}% from mark)` : ""}, funding owed ${f(p.fundingOwedUsd)}${p.hasTpSl ? ", take-profit/stop-loss set" : ""}.`;
+        return `${p.side === "long" ? "Long" : "Short"} ${p.symbol}${p.leverage ? ` ${p.leverage.toFixed(1)}x` : ""}${p.venue ? ` on ${p.venue} (${p.venue === "Aster" ? "the user's Aster account" : "BNB Chain"}; close with venue ${p.venue.toLowerCase()})` : ""}: size ${p.size} ${p.symbol} (${f(p.notionalUsd)}), entry ${f(p.entryPrice, 4)}, mark ${f(p.markPrice, 4)}, unrealized PnL ${f(p.unrealizedPnlUsd)}${p.pnlPct != null ? ` (${p.pnlPct >= 0 ? "+" : ""}${p.pnlPct.toFixed(2)}% of ${f(p.marginUsd)} margin)` : ""}, liquidation ${f(p.liquidationPrice, 4)}${away != null ? ` (${away.toFixed(1)}% from mark)` : ""}, funding owed ${f(p.fundingOwedUsd)}${p.hasTpSl ? ", take-profit/stop-loss set" : ""}.`;
       });
-      const head = (list.length ? lines.join(" ") : want ? `No open ${want} position on Phoenix${bnbPx ? " or HertzFlow" : ""}.` : `No open Phoenix${bnbPx ? " or HertzFlow" : ""} positions.`) + (bnbPx?.pendingOrders ? ` ${bnbPx.pendingOrders} HertzFlow order(s) waiting for the keeper.` : "");
+      const head = (list.length ? lines.join(" ") : want ? `No open ${want} position on Phoenix${bnbPx ? " or HertzFlow" : ""}.` : `No open Phoenix${bnbPx ? " or HertzFlow" : ""} positions.`) + (bnbPx?.pendingOrders ? ` ${bnbPx.pendingOrders} HertzFlow order(s) waiting for the keeper.` : "")
+        + (ast ? ` Aster account: ${ast.usdt != null ? `${ast.usdt.toFixed(2)} USDT (${(ast.usdtAvailable ?? 0).toFixed(2)} free, ${(ast.maxWithdraw ?? 0).toFixed(2)} can be withdrawn)` : "balance unavailable"}${ast.openOrders.length ? `, ${ast.openOrders.length} open order(s): ${ast.openOrders.slice(0, 5).map((o) => `${o.type} ${o.side} ${o.symbol}${Number(o.stopPrice) ? ` at ${o.stopPrice}` : Number(o.price) ? ` at ${o.price}` : ""}`).join(", ")}` : ""}; Warhol's trade-only access until ${ast.expiresAt?.slice(0, 10)} (renewed by the next Aster card).` : "");
       const [bets, ft] = want ? [[], null] : await Promise.all([worldPositions(acct.wallet).catch(() => []), acct.evmAddress ? fortyTwoPositions(acct.evmAddress).catch(() => null) : null]);
       const betLine = bets.length ? " Prediction positions: " + bets.map((b) => `${b.side.toUpperCase()} on "${b.title ?? b.marketId}" [${b.marketId}], ${b.contracts.toFixed(2)} contracts${b.valueUsd != null ? `, worth about $${b.valueUsd.toFixed(2)}` : ""}${b.pnlUsd != null ? `, PnL ${b.pnlUsd >= 0 ? "+" : "-"}$${Math.abs(b.pnlUsd).toFixed(2)}` : ""}${b.claimable ? ", market decided: a win pays out in CASH by itself" : ""}`).join("; ") + "." : "";
-      const source = `${px.source}${bnbPx?.positions.length ? `, ${bnbPx.source}` : ""}`;
+      const source = `${px.source}${bnbPx?.positions.length ? `, ${bnbPx.source}` : ""}${ast ? `, ${ASTER_SOURCE}` : ""}`;
       const ftLine = ft ? fortyTwoPositionsText(ft.rows, ft.asOf) : "";
       return text(`${head}${betLine} Source: ${source}${bets.length ? ", World" : ""}, ${px.asOf}.${ftLine}`, { view: "positions", positions: list, bets, ft: ft?.rows ?? [], focus: want ?? null, asOf: px.asOf, source });
     } catch (e) { return fail(e); }
@@ -578,7 +584,7 @@ export function registerWarhol(server: Server) {
     title: "Perp markets",
     description: "Solana perpetual futures on Phoenix: mark price, 24h change, volume, open interest, funding rate and max leverage. Covers crypto (SOL, BTC, ETH, HYPE...), memecoins (kBONK, kPEPE, FARTCOIN, PUMP...), stocks (NVDA, TSLA, SPY...) and commodities (GOLD, OIL). Filter by symbol or class, sort by volume, change or funding. With venue hertzflow: BNB Chain perps on HertzFlow (oracle price, max leverage, open fee, open interest; margin in USD1 or USDT).",
     inputSchema: z.object({
-      venue: z.enum(["phoenix", "hertzflow"]).optional().describe("Leave out for Phoenix (Solana). hertzflow: BNB Chain"),
+      venue: z.enum(["phoenix", "hertzflow", "aster"]).optional().describe("Leave out for Phoenix (Solana). hertzflow: BNB Chain. aster: Aster perps (USDT margin)"),
       symbols: z.array(z.string()).optional().describe("e.g. ['SOL','BTC','BONK']"),
       asset_class: z.enum(["crypto", "equities", "commodities", "fx"]).optional(),
       sort: z.enum(["volume", "change", "funding", "open_interest"]).optional(),
@@ -588,6 +594,12 @@ export function registerWarhol(server: Server) {
     _meta: uiMeta,
   }, async ({ symbols, asset_class, sort, limit, venue }: { symbols?: string[]; asset_class?: string; sort?: string; limit?: number; venue?: string }) => {
     try {
+      if (isAsterVenue(venue)) {
+        const markets = await asterMarketsList(symbols);
+        const out = { view: "markets", venue: "Aster", markets, count: markets.length, trading: asterOn(), source: ASTER_SOURCE, asOf: new Date().toISOString(),
+          note: asterOn() ? `Trade on the user's own Aster account, margin in USDT (the first card moves USDT from their BNB Chain wallet into Aster and turns on trade-only access). At least $5 a position; Warhol caps leverage at ${ASTER_MAX_LEVERAGE}x or the user's lower limit.` : "Read-only: Aster trading is not on in Warhol yet." };
+        return text(json(out), out);
+      }
       const bv = bnbPerpVenue(venue);
       if (bv) {
         const r = await bnbPerpMarkets(bv);
@@ -620,13 +632,19 @@ export function registerWarhol(server: Server) {
       leverage: z.number().min(1).max(50).default(1),
       take_profit: z.number().positive().optional().describe("Take-profit trigger price in USD"),
       stop_loss: z.number().positive().optional().describe("Stop-loss trigger price in USD"),
-      venue: z.enum(["phoenix", "hertzflow"]).optional().describe("Leave out for Phoenix (Solana). hertzflow: BNB Chain, margin in USD1/USDT"),
+      venue: z.enum(["phoenix", "hertzflow", "aster"]).optional().describe("Leave out for Phoenix (Solana). hertzflow: BNB Chain, margin in USD1/USDT. aster: the user's own Aster account, margin in USDT (only when Aster trading is on)"),
+      limit_price: z.number().positive().optional().describe("Aster only: a limit order at this price (within about 2% of the mark); leave out for a market order"),
+      margin_mode: z.enum(["isolated", "cross"]).optional().describe("Aster only: isolated (default, only this margin at risk) or cross"),
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
-  }, async (a: { symbol: string; side: "long" | "short"; margin_usd: number; leverage: number; take_profit?: number; stop_loss?: number; venue?: string }, ctx: Ctx) => {
+  }, async (a: { symbol: string; side: "long" | "short"; margin_usd: number; leverage: number; take_profit?: number; stop_loss?: number; venue?: string; limit_price?: number; margin_mode?: "isolated" | "cross" }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
+      if (isAsterVenue(a.venue)) {
+        const { intent, confirmToken } = await preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, takeProfit: a.take_profit ?? null, stopLoss: a.stop_loss ?? null, limitPrice: a.limit_price ?? null, marginMode: a.margin_mode, venue: "aster" }, agent);
+        return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+      }
       if (bnbPerpVenue(a.venue)) {
         if (a.take_profit || a.stop_loss) throw new Error("Take profit and stop loss are not available on HertzFlow through Warhol yet. Open without them, or use Phoenix.");
         const { intent, confirmToken } = await preparePerpOpen(userId, { symbol: a.symbol, side: a.side, marginUsd: a.margin_usd, leverage: a.leverage ?? 1, venue: a.venue }, agent);
@@ -642,13 +660,27 @@ export function registerWarhol(server: Server) {
   server.registerTool("prepare_close_position", {
     title: "Prepare closing a perp position",
     description: "Prepare closing the user's whole open perp position in one market at market price: Phoenix by default (freed USDC returns to the wallet), or with venue hertzflow a HertzFlow position on BNB Chain (USD1 returns to the wallet). Shows a confirm card; the user presses Confirm.",
-    inputSchema: z.object({ symbol: z.string(), venue: z.enum(["phoenix", "hertzflow"]).optional().describe("hertzflow for a BNB Chain position (positions says which venue)"), side: z.enum(["long", "short"]).optional().describe("Only when the user holds both a long and a short on that market") }),
+    inputSchema: z.object({ symbol: z.string(), venue: z.enum(["phoenix", "hertzflow", "aster"]).optional().describe("hertzflow for a BNB Chain position, aster for an Aster position (positions says which venue)"), side: z.enum(["long", "short"]).optional().describe("Only when the user holds both a long and a short on that market") }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async ({ symbol, venue, side }: { symbol: string; venue?: string; side?: "long" | "short" }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
-      const { intent, confirmToken } = await preparePerpClose(userId, bnbPerpVenue(venue) ? { symbol, venue, side } : { symbol }, agent);
+      const { intent, confirmToken } = await preparePerpClose(userId, bnbPerpVenue(venue) || isAsterVenue(venue) ? { symbol, venue, side } : { symbol }, agent);
+      return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+    } catch (e) { return fail(e); }
+  });
+
+  if (asterOn()) server.registerTool("prepare_aster_withdraw", {
+    title: "Prepare a withdrawal from Aster",
+    description: "Prepare moving USDT out of the user's Aster futures account into their Warhol wallet on BNB Chain (the only place it can go). amount in USDT, or 'all'. Aster charges about 0.11 USDT and it arrives in a few minutes. Shows a confirm card; the user presses Confirm. Use only when the user asked to take money out of Aster.",
+    inputSchema: z.object({ amount: z.union([z.number().positive(), z.literal("all")]) }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ amount }: { amount: number | "all" }, ctx: Ctx) => {
+    try {
+      const { userId, agent } = who(ctx);
+      const { intent, confirmToken } = await prepareAsterWithdraw(userId, { amount }, agent);
       return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
     } catch (e) { return fail(e); }
   });
@@ -1128,10 +1160,12 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
     try {
       const { userId } = who(ctx);
       const save = a.chains || a.other_chains || a.risk || a.note != null;
-      const p = save ? await setPrefs(userId, { chains: a.chains, otherChains: a.other_chains, risk: a.risk, note: a.note }) : await getPrefs(userId);
-      const s = await walletState(userId).catch(() => null);
+      const [p, s, activity] = await Promise.all([
+        save ? setPrefs(userId, { chains: a.chains, otherChains: a.other_chains, risk: a.risk, note: a.note }) : getPrefs(userId),
+        walletState(userId).catch(() => null),
+        activityByChain(userId).catch(() => []),
+      ]);
       const moneyOn = [...new Set([...(s && (s.balances.sol > 0.001 || s.tokens.some((t) => (t.valueUsd ?? 0) >= 1)) ? ["solana"] : []), ...(s?.evm?.holdings ?? []).filter((h) => (h.valueUsd ?? 0) >= 1).map((h) => h.chainKey)])];
-      const activity = await activityByChain(userId).catch(() => []);
       const out = { preferences: p, moneyOn, activityLast30Days: activity, riskMeans: p.risk ? RISK_TEXT[p.risk] : null,
         howToRead: "Saved preferences win. Then what the user has said in this chat or your memory of them (e.g. they talk about BNB coins: they like BNB Chain), then where they act in Warhol, then where their money is. Where money sits is not a preference: a user can hold SOL and prefer BNB Chain; offer to move it (prepare_swap with to_chain)." };
       return text(`${save ? "Saved. " : ""}${json(out)}${!p.chains?.length ? " No chains saved: go by where their money is." : ""}${!p.otherChains ? " Not said yet whether other chains are welcome." : ""}`);

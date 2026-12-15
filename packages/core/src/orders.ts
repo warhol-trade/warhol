@@ -32,7 +32,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown, jwt
   let r: Response;
   // Jupiter's gateway rate-limits per key; wait and retry instead of failing the user
   for (let i = 0; ; i++) {
-    r = await fetch(ORDERS_API + path, {
+    r = await fetch(ORDERS_API + path, { signal: AbortSignal.timeout(12_000),
       method, cache: "no-store",
       headers: { accept: "application/json", "content-type": "application/json", "x-api-key": KEY(), ...(jwt ? { authorization: `Bearer ${jwt}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),

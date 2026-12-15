@@ -42,9 +42,15 @@ const rpc = async (method: string, params: unknown = {}) => {
 };
 const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } }, clientInfo: { name: "e2e", version: "1" } });
 console.log("init", init.result?.serverInfo, (init.result?.instructions ?? "").slice(0, 60));
+{ const t0 = Date.now(); const lst = await rpc("resources/list"); const cardUri = (lst.result?.resources ?? []).map((x: { uri: string }) => x.uri).find((u: string) => u.startsWith("ui://warhol/card")) ?? "ui://warhol/card.html"; const res = await rpc("resources/read", { uri: cardUri }); const html: string = res.result?.contents?.[0]?.text ?? "";
+  console.log(`CARD html ${(Buffer.byteLength(html) / 1024).toFixed(1)} KB, gzip ${((await import("node:zlib")).gzipSync(html).length / 1024).toFixed(1)} KB, read in ${Date.now() - t0} ms, external <script src>: ${(html.match(/<script[^>]+src=/g) ?? []).length}, external css: ${(html.match(/<link[^>]+stylesheet/g) ?? []).length}, images/fonts by URL: ${(html.match(/url\(https?:|src="https?:/g) ?? []).length}`); }
 const tools = await rpc("tools/list");
 console.log("tools", tools.result?.tools?.map((t: { name: string; _meta?: { ui?: { visibility?: string[] } } }) => t.name + (t._meta?.ui?.visibility ? `[${t._meta.ui.visibility}]` : "")).join(", "));
-const call = async (name: string, args: unknown = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return r.result ?? r.error; };
+const TIMES: [string, number][] = [];
+const call = async (name: string, args: unknown = {}) => { const t0 = Date.now(); const r = await rpc("tools/call", { name, arguments: args }); TIMES.push([name, Date.now() - t0]); return r.result ?? r.error; };
+process.on("exit", () => { if (!process.env.E2E_TIMES) return; const by = new Map<string, number[]>(); for (const [n, ms] of TIMES) by.set(n, [...(by.get(n) ?? []), ms]);
+  const rows = [...by].map(([n, a]) => { const s = [...a].sort((x, y) => x - y); return [n, a.length, s[Math.floor(s.length / 2)], s[s.length - 1]] as const; }).sort((x, y) => y[3] - x[3]);
+  console.log("\nTIMES tool calls median_ms max_ms"); for (const r of rows) console.log("TIMES", ...r); });
 
 let fails = 0;
 const ok = (name: string, cond: boolean, detail = "") => { console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`); if (!cond) fails++; };
@@ -432,6 +438,32 @@ for (const name of ["sUSDat", "USDat"]) {
   }
 }
 // ---- end lane R ----
+
+// ---- lane S: Aster perps on the user's own Aster account. Prepare only: nothing is confirmed, signed or sent.
+{
+  const am = await call("perp_markets", { venue: "aster", symbols: ["BTC", "ETH"] });
+  const amc = am.structuredContent;
+  const abtc = (amc?.markets ?? []).find((m: { symbol: string }) => m.symbol === "BTC");
+  ok("Aster: markets with mark price and the 5 USDT minimum", amc?.venue === "Aster" && abtc?.markPrice > 0 && abtc?.minNotionalUsd === 5, `trading ${amc?.trading}, BTC ${abtc?.markPrice}`);
+  const ao = await call("prepare_perp_order", { venue: "aster", symbol: "BTC", side: "long", margin_usd: 12, leverage: 5 });
+  if (amc?.trading) {
+    const ai = ao.structuredContent?.intent, aq = ai?.quote ?? {}, ac = ai?.checks ?? [];
+    const rows = (aq.asterRows ?? []).map((r: string[]) => r.join(": ")).join(" | ");
+    ok("Aster: one trade card, venue Aster on BNB Chain, about $60 position", ai?.kind === "perp_open" && aq.venue === "Aster" && aq.chainId === 56 && aq.notionalUsd >= 40 && aq.notionalUsd <= 61 && aq.estLiquidationPrice > 0, `${ai?.status} qty ${aq.qty} mark ${aq.markPrice}`);
+    ok("Aster: first card plans the deposit without extra rows", !/First Aster trade|cannot withdraw/.test(rows) && Number(aq.depositUsdt) > 12, rows);
+    ok("Aster: empty wallet is blocked on Balance", ai?.status === "blocked" && ac.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok) && !ac.some((c: { name: string; ok: boolean }) => (c.name === "Market" || c.name === "Price check" || c.name === "Size" || c.name === "Aster setup") && !c.ok), ac.filter((c: { ok: boolean }) => !c.ok).map((c: { name: string; detail: string }) => `${c.name}: ${c.detail}`).join("; "));
+    const al = await call("prepare_perp_order", { venue: "aster", symbol: "ETH", side: "short", margin_usd: 5, leverage: 40 });
+    ok("Aster: leverage over the cap is blocked", (al.structuredContent?.intent?.checks ?? []).some((c: { name: string; ok: boolean }) => c.name === "Leverage" && !c.ok));
+    const as = await call("prepare_perp_order", { venue: "aster", symbol: "BTC", side: "long", margin_usd: 1, leverage: 2 });
+    ok("Aster: under the 5 USDT minimum is blocked", (as.structuredContent?.intent?.checks ?? []).some((c: { name: string; ok: boolean }) => c.name === "Size" && !c.ok));
+    const ax = await call("prepare_close_position", { venue: "aster", symbol: "BTC" });
+    ok("Aster: close card, no position on an empty account", ax.structuredContent?.intent?.quote?.venue === "Aster" && (ax.structuredContent?.intent?.checks ?? []).some((c: { name: string; ok: boolean }) => c.name === "Position" && !c.ok), ax.structuredContent?.intent?.reason ?? ax.content?.[0]?.text?.slice(0, 120));
+    const aw = await call("prepare_aster_withdraw", { amount: 10 });
+    ok("Aster: withdraw card blocked with no Aster account", aw.structuredContent?.intent?.kind === "lend_withdraw" && aw.structuredContent?.intent?.status === "blocked", aw.structuredContent?.intent?.reason ?? aw.content?.[0]?.text?.slice(0, 120));
+  } else {
+    ok("Aster: trading off, the order is refused and nothing is prepared", !ao.structuredContent?.intent && /not on/i.test(ao.content?.[0]?.text ?? ""), ao.content?.[0]?.text?.slice(0, 120));
+  }
+}
 
 // partners and points
 const pr =await call("partners", { name: "renaiss" });

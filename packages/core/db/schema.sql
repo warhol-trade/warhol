@@ -279,3 +279,8 @@ alter table limits add column if not exists prefs jsonb not null default '{}'::j
 -- Probable (15 Dec 2026): the user's Probable API key, secret and passphrase (Probable shows the secret once), sealed
 -- with PROBABLE_CREDS_KEY (or WALLET_MASTER_KEY where the process has it). Empty: Warhol makes a fresh key on the next bet.
 alter table wallets add column if not exists probable_creds_enc text;
+
+-- Aster (15 Dec 2026): the user's Aster agent key (trade-only API wallet their main key approved, never withdraw) and
+-- its expiry/referral state, as sealed JSON with ASTER_AGENT_KEY (or WALLET_MASTER_KEY where the process has it).
+-- Empty: the next confirmed Aster card makes and approves a fresh agent.
+alter table wallets add column if not exists aster_agent_enc text;

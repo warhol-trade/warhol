@@ -18,6 +18,7 @@ import {
 import { publicKeyToAddress } from "viem/accounts";
 import { CHAINS, evmChainById } from "./chains/registry";
 import { ROUTER_ADMIN_SELECTORS, ROUTER_SELECTORS } from "./warhol-router-abi";
+import { asterTypedPolicy, isAsterDomain } from "./aster-sign";
 
 export type EvmSignKind = "evm_tx" | "evm_typed" | "evm_message";
 export const EVM_KINDS: EvmSignKind[] = ["evm_tx", "evm_typed", "evm_message"];
@@ -133,6 +134,8 @@ export function evmPolicy(kind: EvmSignKind, payload: Uint8Array, ctx: EvmPolicy
     if (ctx.signer === "tank") throw new Error("Signer: the gas tank signs no typed data");
     const t = decodeTyped(payload);
     const d = t.domain ?? {};
+    // Aster: agent approval and withdrawals for the user's own account only (aster-sign.ts)
+    if (isAsterDomain(d as { name?: unknown })) return asterTypedPolicy(t, ctx.userEvmAddress, ctx.intentChainId);
     const c = d.chainId != null ? evmChainById(Number(d.chainId)) : null;
     if (!c) throw new Error("Signer: typed data must name a chain in the registry");
     if (ctx.intentChainId !== Number(d.chainId)) throw new Error("Signer: typed data is for another chain than this intent");

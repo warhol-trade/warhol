@@ -10,7 +10,7 @@ async function gt<T>(path: string, ttlMs = 60_000): Promise<T> {
   const key = "gt:" + path;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.v as T;
-  const res = await fetch("https://api.geckoterminal.com/api/v2" + path, { headers: { accept: "application/json" }, cache: "no-store" });
+  const res = await fetch("https://api.geckoterminal.com/api/v2" + path, { signal: AbortSignal.timeout(12_000), headers: { accept: "application/json" }, cache: "no-store" });
   if (!res.ok) {
     if (hit) return hit.v as T;
     throw new Error(`GeckoTerminal ${res.status}`);
@@ -27,7 +27,9 @@ export async function cg<T>(path: string, ttlMs = 30_000): Promise<T> {
   const base = pro ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
   const headers: Record<string, string> = { accept: "application/json" };
   if (env.coingeckoKey) headers[pro ? "x-cg-pro-api-key" : "x-cg-demo-api-key"] = env.coingeckoKey;
-  const res = await fetch(base + path, { headers, cache: "no-store" });
+  let res: Response;
+  try { res = await fetch(base + path, { headers, cache: "no-store", signal: AbortSignal.timeout(8_000) }); }
+  catch (e) { if (hit) return hit.v as T; throw new Error(`CoinGecko did not answer in time on ${path.split("?")[0]}`); }
   if (res.status === 429) {
     if (hit) return hit.v as T; // hold the last real value rather than fail
     throw new Error("CoinGecko rate limit hit. Try again in a minute.");

@@ -9,6 +9,7 @@ import { encodeFunctionData, getAddress, parseEther, recoverMessageAddress, reco
 import { encodeTyped, evmAddressOfSecret, evmPolicy, evmSign, newEvmSecret, type EvmPolicyCtx } from "../packages/core/src/evm-sign";
 import { CHAINS } from "../packages/core/src/chains/registry";
 import { ROUTER_ABI, ROUTER_ADMIN_ABI } from "../packages/core/src/warhol-router-abi";
+import { approveAgentTyped, asterMessageTyped, asterQuery, registerAgentMsg, withdrawActionTyped, withdrawParams } from "../packages/core/src/aster-sign";
 
 const secret = newEvmSecret();
 const me = evmAddressOfSecret(secret);
@@ -97,6 +98,44 @@ console.log("Warhol Router");
     refuses(`router owner function ${name} from a user wallet`, () => evmPolicy("evm_tx", tx({ to: router, data, value: 0n }), on), /owner functions/);
   }
   refuses("gas tank cannot call the router", () => evmPolicy("evm_tx", tx({ to: router, data: sendData, value: 0n }), { ...tank, warholRouter: router }), /gas tank only sends gas/);
+}
+
+console.log("Aster (main key: agent approval and withdrawals for the user's own account only)");
+{
+  const agentAddr = getAddress("0x4444444444444444444444444444444444444444");
+  const ap = (o: Partial<Parameters<typeof approveAgentTyped>[0]> = {}) => approveAgentTyped({ agentName: "warhol", agentAddress: agentAddr, ipWhitelist: "", expired: 1768392000000, canSpotTrade: false, canPerpTrade: true, user: me, nonce: 1765800000000000, ...o });
+  const T = (t: unknown) => encodeTyped(t as never);
+  allows("Aster ApproveAgent for the user's own account", () => evmPolicy("evm_typed", T(ap()), user));
+  refuses("Aster ApproveAgent for someone else", () => evmPolicy("evm_typed", T(ap({ user: other })), user), /own Mainnet account/);
+  { const t = ap() as any; t.message.CanWithdraw = true; refuses("Aster ApproveAgent that can withdraw", () => evmPolicy("evm_typed", T(t), user), /never withdraw/); }
+  { const t = ap() as any; t.message.AsterChain = "Testnet"; refuses("Aster ApproveAgent on Testnet", () => evmPolicy("evm_typed", T(t), user), /Mainnet/); }
+  { const t = ap() as any; t.types.ApproveAgent = t.types.ApproveAgent.filter((f: { name: string }) => f.name !== "CanWithdraw"); delete t.message.CanWithdraw; refuses("Aster ApproveAgent without the CanWithdraw field", () => evmPolicy("evm_typed", T(t), user), /fields/); }
+  refuses("Aster ApproveAgent with a builder when none is configured", () => evmPolicy("evm_typed", T(ap({ builder: { address: other, maxFeeRate: "0", name: "x" } })), user), /no Aster builder/);
+  process.env.WARHOL_ASTER_BUILDER = other;
+  allows("Aster ApproveAgent with the configured builder, fee 0", () => evmPolicy("evm_typed", T(ap({ builder: { address: other, maxFeeRate: "0", name: "Warhol" } })), user));
+  refuses("Aster ApproveAgent with a builder fee over 0.001", () => evmPolicy("evm_typed", T(ap({ builder: { address: other, maxFeeRate: "0.01", name: "Warhol" } })), user), /over the cap/);
+  refuses("Aster ApproveAgent with another builder", () => evmPolicy("evm_typed", T(ap({ builder: { address: agentAddr, maxFeeRate: "0", name: "x" } })), user), /no Aster builder/);
+  delete process.env.WARHOL_ASTER_BUILDER;
+  refuses("Aster approval on a Base intent", () => evmPolicy("evm_typed", T(ap()), { ...user, intentChainId: 8453 }), /BNB Chain intent/);
+  refuses("Aster approval from read scope", () => evmPolicy("evm_typed", T(ap()), read), /read access/);
+  refuses("Aster approval by the gas tank", () => evmPolicy("evm_typed", T(ap()), tank), /tank signs no typed data/);
+  const reg = (o: Partial<Parameters<typeof registerAgentMsg>[0]> = {}) => asterMessageTyped(registerAgentMsg({ user: me, nonce: 1, agentName: "warhol", agentAddress: agentAddr, expired: 2, canSpotTrade: false, canPerpTrade: true, ipWhitelist: "", ...o }), 56);
+  allows("Aster registerAndApproveAgent for the user", () => evmPolicy("evm_typed", T(reg()), user));
+  allows("Aster registerAndApproveAgent with an IP whitelist", () => evmPolicy("evm_typed", T(reg({ ipWhitelist: "1.2.3.4" })), user));
+  refuses("Aster registerAndApproveAgent for someone else", () => evmPolicy("evm_typed", T(reg({ user: other })), user), /own address/);
+  refuses("Aster registerAndApproveAgent that can withdraw", () => evmPolicy("evm_typed", T(asterMessageTyped(registerAgentMsg({ user: me, nonce: 1, agentName: "w", agentAddress: agentAddr, expired: 2, canSpotTrade: false, canPerpTrade: true, ipWhitelist: "" }).replace("canWithdraw=false", "canWithdraw=true"), 56)), user), /never withdraw/);
+  const order = asterQuery([["symbol", "BTCUSDT"], ["side", "BUY"], ["type", "MARKET"], ["quantity", "1"], ["nonce", "1"], ["user", me], ["signer", agentAddr]]);
+  refuses("main key signing an Aster order (chain 1666)", () => evmPolicy("evm_typed", T(asterMessageTyped(order)), user), /signs no Aster orders/);
+  refuses("main key signing an Aster order in the chain-56 domain", () => evmPolicy("evm_typed", T(asterMessageTyped(order, 56)), user), /registration/);
+  const w = { receiver: me, asset: "USDT", amount: "10", fee: "0.11", userNonce: 1n };
+  allows("Aster withdraw action to the user's own address", () => evmPolicy("evm_typed", T(withdrawActionTyped(w)), user));
+  refuses("Aster withdraw action to someone else", () => evmPolicy("evm_typed", T(withdrawActionTyped({ ...w, receiver: other })), user), /own address/);
+  { const t = withdrawActionTyped(w) as any; t.message["destination Chain"] = "ETH"; refuses("Aster withdraw to another chain", () => evmPolicy("evm_typed", T(t), user), /BNB Chain/); }
+  allows("Aster withdraw API auth for the user", () => evmPolicy("evm_typed", T(asterMessageTyped(asterQuery(withdrawParams(w, "0xab", 1, me)))), user));
+  refuses("Aster withdraw API auth to someone else", () => evmPolicy("evm_typed", T(asterMessageTyped(asterQuery(withdrawParams({ ...w, receiver: other }, "0xab", 1, me)))), user), /own address/);
+  refuses("Aster domain on an unknown chain", () => evmPolicy("evm_typed", T(asterMessageTyped(order, 714)), user), /unknown chain/);
+  refuses("Aster domain with a contract", () => evmPolicy("evm_typed", T({ ...ap(), domain: { ...ap().domain, verifyingContract: other } }), user), /not Aster's domain/);
+  refuses("Aster domain, another primary type (DelAgent)", () => evmPolicy("evm_typed", T({ domain: ap().domain, types: { DelAgent: [{ name: "AgentAddress", type: "string" }] }, primaryType: "DelAgent", message: { AgentAddress: agentAddr } }), user), /only agent approvals/);
 }
 
 console.log("signatures recover to the key's address");
