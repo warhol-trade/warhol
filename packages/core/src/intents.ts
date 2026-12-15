@@ -199,7 +199,7 @@ async function insert(acct: Account, kind: IntentKind, params: object, quote: ob
     const legs = await planBring(acct, fund.totalUsd).catch(() => null);
     if (legs) {
       const from = legs.map((l) => `${fmtUsd(l.usd)} ${l.symbol} from ${l.chainName}`).join(" and ");
-      checks = checks.map((c) => (!c.ok && c.funding ? { ...c, ok: true, detail: `${c.detail}. Warhol first moves ${from} to Solana (about a minute, fees on us)` } : c));
+      checks = checks.map((c) => (!c.ok && c.funding ? { ...c, ok: true, detail: `${c.detail}. Warhol first moves ${from} to Solana (about a minute; the bridge fee comes out of that amount, the rest stays in the wallet)` } : c));
       quote = { ...quote, bring: legs };
       failed = [];
       status = "needs_confirmation";

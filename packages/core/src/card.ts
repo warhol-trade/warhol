@@ -296,7 +296,7 @@ const ring='<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" 
 /** the parts of card B for one intent: logo, title, amount, detail rows, the app it runs on */
 function spec(it,q){const k=it.kind;
  const lim=it.usd?['Limit',usd(it.usd)+' of '+usd(limitOf(it))]:null;
- const conv=q.autoConvert?['First',esc(q.autoConvert)]:null;
+ const brought=(q.bring||[]).filter(b=>b&&b.usd>0); const conv=q.autoConvert?['First',esc(q.autoConvert)]:brought.length?['First','moves '+brought.map(b=>usd(b.usd)+' '+esc(b.symbol)+' from '+esc(b.chainName||b.chain)).join(' and ')+' to Solana, about a minute; what the trade does not use stays in your wallet']:null;
  const gasr=q.chainId?(q.gas&&q.gas.by==="warhol"?['Network fee','about $'+(Math.ceil(((q.gas.usd||0)*1.05+0.03)*100)/100).toFixed(2)+' of your USDT or USDC, no '+(q.chainId===56?'BNB':q.chainId===137?'POL':'ETH')+' needed; unused '+(q.chainId===56?'BNB':q.chainId===137?'POL':'ETH')+' stays yours']:q.gas?['Network fee','paid from your '+esc(q.gasNote&&q.gasNote.split(" paid from your ")[1]||"gas coin")]:['Network fee',q.gasNote?esc(q.gasNote):'priced at confirm']):q.gasNote&&/turns/i.test(q.gasNote)?['Network fee','paid from your USDC']:['Network fee','about $0.001'];
  const chainr=q.chainId?['Network','<span class="netv"><img src="'+esc(PUBLIC_URL+q.chainLogo)+'" alt="">'+esc(q.chainName)+(q.bridge?' to <img src="'+esc(PUBLIC_URL+q.toChainLogo)+'" alt="">'+esc(q.toChainName):'')+'</span>']:null;
  if(k==="automate"){const ph=PROTO(q.venue==="Kamino"?"kamino":q.venue==="pump.fun"?"pump":q.venue==="World"?"world":"phoenix");const a=q.action||{};const w=q.when;
