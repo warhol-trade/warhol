@@ -1181,7 +1181,7 @@ function Approvals({ items, refresh, toast, focusIntent }: P & { items: IntentVi
             <div key={it.id} className={`ap-li static col ${focusIntent === it.id ? "focus" : ""}`}>
               <div className="ap-row-sb" style={{ width: "100%", justifyContent: "flex-start" }}>
                 <KindMark it={it} />
-                <span className="ap-t"><b>{title(it)}</b><small>From {it.agent ?? "your AI"} · {it.status === "needs_funding" ? "needs money first" : `expires ${new Date(it.expiresAt).toLocaleTimeString()}`}</small></span>
+                <span className="ap-t"><b>{title(it)}</b><small>From {it.agent ?? "your AI"}{placeOf(it) ? ` · ${placeOf(it)}` : ""} · {it.status === "needs_funding" ? "needs money first" : `expires ${new Date(it.expiresAt).toLocaleTimeString()}`}</small></span>
                 <StatusBadge status={it.status} />
               </div>
               {it.status === "needs_funding" ? (
@@ -1455,18 +1455,27 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`ap-sb ${cls}`}><i />{label}</span>;
 }
 
+/** Where a move happens, for the grey line under its title: "42, BNB Chain", "Jupiter, Solana". */
+function placeOf(it: IntentView): string {
+  const q = (it.quote ?? {}) as Record<string, unknown>;
+  const chain = q.chainId ? String(q.chainName ?? "") : "Solana";
+  const v = q.pancake ? "PancakeSwap" : q.vaultName ? String(q.vaultName) : q.venue ? String(q.venue)
+    : it.kind === "swap" || it.kind === "limit" || it.kind === "dca" || it.kind === "order_cancel" || it.kind === "convert" ? "Jupiter"
+    : it.kind === "lend" || it.kind === "lend_withdraw" ? "Kamino" : it.kind === "bet" || it.kind === "bet_sell" ? "World"
+    : it.kind === "perp_open" || it.kind === "perp_close" ? "Phoenix" : it.kind === "launch" ? "pump.fun" : "";
+  return [v, chain].filter((x, i, a) => x && a.indexOf(x) === i).join(", ");
+}
+
 function title(it: IntentView) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
   const n = (v: unknown) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 });
-  const at = q.venue && q.venue !== "Phoenix" && q.venue !== "World" ? ` on ${q.venue}` : "";
-  if (it.kind === "perp_open") return `${q.side === "long" ? "Long" : "Short"} ${q.market} ${q.leverage}x with ${usd(Number(q.marginUsd))}${at}`;
+  if (it.kind === "perp_open") return `${q.side === "long" ? "Long" : "Short"} ${q.market} ${q.leverage}x with ${usd(Number(q.marginUsd))}`;
   if (it.kind === "perp_close") return `Close ${q.market}${q.venue && q.venue !== "Phoenix" ? ` on ${q.venue}` : ""}`;
-  if (it.kind === "launch") return `Launch $${q.symbol} on ${q.venue ?? "pump.fun"}`;
+  if (it.kind === "launch") return `Launch $${q.symbol}`;
   if ((it.kind === "lend" || it.kind === "lend_withdraw") && q.view) return String((q.view as { t1?: string }).t1) + (q.vaultName ? ` (${q.vaultName})` : q.validator ? ` (${q.validator})` : "");
-  const lendAt = String(q.vaultName ?? (q.venue && q.venue !== "Kamino" ? `${q.venue}${q.chainName ? `, ${q.chainName}` : ""}` : "Kamino"));
-  if (it.kind === "lend") return `Supply ${n(q.amount)} ${q.symbol} on ${lendAt}`;
-  if (it.kind === "lend_withdraw") return `Withdraw ${q.all ? "all" : n(q.amount)} ${q.symbol} from ${lendAt}`;
-  if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : q.bridge ? "Bridge" : "Swap"} ${n(q.inAmount)} ${q.inSymbol} for ${n(q.outAmount)} ${q.outSymbol}${q.chainId ? (q.bridge ? ` to ${q.toChainName}` : ` on ${q.chainName}`) : ""}`;
+  if (it.kind === "lend") return `Supply ${n(q.amount)} ${q.symbol}`;
+  if (it.kind === "lend_withdraw") return `Withdraw ${q.all ? "all" : n(q.amount)} ${q.symbol}`;
+  if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : q.bridge ? "Bridge" : "Swap"} ${n(q.inAmount)} ${q.inSymbol} for ${n(q.outAmount)} ${q.outSymbol}${q.bridge ? ` to ${q.toChainName}` : ""}`;
   if (it.kind === "convert") {
     const amt = (v: unknown, sym: unknown) => (sym === "USDC" || sym === "USDT" ? Number(v).toFixed(2) : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 }));
     return `Converted ${amt(q.inAmount, q.from)} ${q.from} to ${amt(q.outAmount, q.to)} ${q.to}`;
@@ -1474,8 +1483,8 @@ function title(it: IntentView) {
   if (it.kind === "combo") return String(q.label ?? "World + Phoenix");
   const pick = q.outcome ? String(q.outcome) : String(q.side ?? "").toUpperCase();
   const about = q.eventTitle ?? q.title;
-  if (it.kind === "bet") return `Bet ${usd(Number(it.usd))} on ${pick}${about ? `: ${about}` : ""}${at}`;
-  if (it.kind === "bet_sell") return `Sell ${pick} bet${about ? `: ${about}` : ""}${at}`;
+  if (it.kind === "bet") return `Bet ${usd(Number(it.usd))} on ${pick}${about ? `: ${about}` : ""}`;
+  if (it.kind === "bet_sell") return `Sell ${pick} bet${about ? `: ${about}` : ""}`;
   if (it.kind === "limit") return `${q.stop ? "Stop loss on" : q.side === "buy" ? "Buy" : "Sell"} ${q.symbol} at ${usd(Number(q.priceUsd))}`;
   if (it.kind === "dca") return `DCA ${usd(Number(q.perRoundUsd))} into ${q.symbol} every ${q.every}`;
   if (it.kind === "order_cancel") return `Cancel ${q.family === "dca" ? "DCA" : "order"} ${q.inSymbol ?? ""} to ${q.outSymbol ?? ""}`.trim();
@@ -1526,7 +1535,7 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
           <>
             <span className="ap-td-a">
               <KindMark it={it} />
-              <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{note ? ` · ${note}` : ""}{settled ? <span className={settled.won ? "up" : "down"}>{settled.won ? ` · Won: World paid ${usd(settled.paidUsd)} in CASH` : ` · Lost: it resolved ${settled.result.toUpperCase()}`}</span> : null}{legs.map((r) => (
+              <span className="ap-t"><b className="ap-trunc">{title(it)}</b><small className="ap-trunc">{it.agent ?? "AI"}{placeOf(it) ? ` · ${placeOf(it)}` : ""}{note ? ` · ${note}` : ""}{settled ? <span className={settled.won ? "up" : "down"}>{settled.won ? ` · Won: World paid ${usd(settled.paidUsd)} in CASH` : ` · Lost: it resolved ${settled.result.toUpperCase()}`}</span> : null}{legs.map((r) => (
                 <span key={r.signature}> · <a className="ap-txl" href={`https://solscan.io/tx/${r.signature}`} target="_blank" rel="noreferrer">{r.kind === "bet" ? "World tx" : "Phoenix tx"}</a></span>
               ))}</small></span>
             </span>

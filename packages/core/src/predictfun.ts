@@ -52,6 +52,17 @@ export type PfMarket = {
 };
 type Book = { asks: [number, number][]; bids: [number, number][] };
 
+/** When a market's event ends (its category's endsAt), cached an hour. */
+const endsCache = new Map<string, { at: number; v: string | null }>();
+async function endsAt(slug?: string | null): Promise<string | null> {
+  if (!slug) return null;
+  const hit = endsCache.get(slug);
+  if (hit && Date.now() - hit.at < 3_600_000) return hit.v;
+  const v = await pf<{ endsAt?: string | null }>(`/categories/${encodeURIComponent(slug)}`).then((c) => c?.endsAt ?? null).catch(() => null);
+  endsCache.set(slug, { at: Date.now(), v });
+  return v;
+}
+
 export const pfUrl = (m: { categorySlug?: string | null }) => (m.categorySlug ? `https://predict.fun/market/${m.categorySlug}` : "https://predict.fun");
 
 /** Open markets matching a search, or the most traded ones; each with its YES price (best ask). */
@@ -191,8 +202,9 @@ export async function preparePredictfunBet(userId: string, p: PfBetParams, agent
   // taker fee, taken in shares: rate × min(p, 1-p) × shares / p (predict.fun fees doc)
   const feeShares = price && shares ? (m.feeRateBps / 10000) * Math.min(price, 1 - price) * shares / price : 0;
   const payout = shares != null ? shares - feeShares : null;
+  const closeTime = await endsAt(m.categorySlug);
   const quote = {
-    venue: "predict.fun", provider: "predictfun", chain: "bnb", chainId: CHAINS.bnb.chainId, chainName: CHAINS.bnb.name, chainLogo: CHAINS.bnb.logo,
+    venue: "predict.fun", provider: "predictfun", closeTime, chain: "bnb", chainId: CHAINS.bnb.chainId, chainName: CHAINS.bnb.name, chainLogo: CHAINS.bnb.logo,
     marketId: m.id, eventTitle: m.question, title: m.title !== m.question ? m.title : null, side: p.side, image: m.imageUrl ?? null, logo: "/partners/predict.png",
     price, impliedPct: price != null ? price * 100 : null, contracts: payout, payoutIfWinUsd: payout, profitIfWinUsd: payout != null ? payout - p.usd : null,
     minContracts: amt ? Number(formatUnits(amt.takerAmount, 18)) : null, feeRateBps: m.feeRateBps, payWith: "USDT", from,
