@@ -1,9 +1,8 @@
 /**
- * Probable (probable.markets): an order-book YES/NO prediction market on BNB Chain, paid in USDT. Read-only in
- * Warhol: listings come from Probable's public market API (market-api.probable.markets, no key) and the best bid
- * and ask from its public order book (api.probable.markets/public/api/v1/book). Placing orders needs per-user API
- * credentials made by signing Probable's ClobAuthDomain message, and EIP-712 orders for Probable's exchange; the
- * signer does not allow either yet, so trading stays on probable.markets.
+ * Probable (probable.markets): an order-book YES/NO prediction market on BNB Chain, paid in USDT. Listings come from
+ * Probable's public market API (market-api.probable.markets, no key) and the best bid and ask from its public order
+ * book (api.probable.markets/public/api/v1/book). Each row carries the market id that prepare_bet takes with venue
+ * probable; betting and selling are in probable-trade.ts.
  */
 import { getJson } from "./bnb-bets";
 import type { ListRow } from "./partner-markets";
@@ -36,10 +35,10 @@ export async function probableRows(query?: string): Promise<{ rows: ListRow[]; t
   const rows = all.map(({ e, m }, i): ListRow => {
     const { bid, ask } = best(books[i]);
     return {
-      title: m.question, sub: `YES bid ${c(bid)} / ask ${c(ask)} · ends ${m.endDate.slice(0, 10)}`, right: ask != null ? c(ask) : "n/a", rightSub: "YES ask",
+      title: m.question, sub: `market ${m.id} · YES bid ${c(bid)} / ask ${c(ask)} · ends ${m.endDate.slice(0, 10)}`, right: ask != null ? c(ask) : "n/a", rightSub: "YES ask",
       img: m.icon ?? e.icon ?? null, href: `https://probable.markets/event/${e.slug}`,
     };
   });
-  const text = all.map(({ m }, i) => { const { bid, ask } = best(books[i]); return `"${m.question}": YES bid ${c(bid)}, ask ${c(ask)}, ends ${m.endDate.slice(0, 10)}`; }).join("; ");
+  const text = all.map(({ m }, i) => { const { bid, ask } = best(books[i]); return `"${m.question}" [market_id ${m.id}]: YES bid ${c(bid)}, ask ${c(ask)}, ends ${m.endDate.slice(0, 10)}`; }).join("; ");
   return { rows, text };
 }

@@ -63,7 +63,7 @@ app.get("/c/:id/image.png", (c) => povImage(c.req.raw, c.req.param("id")));
 app.get("/c/:id", (c) => call(r_card_page.GET, c.req.raw, { params: Promise.resolve({ id: c.req.param("id") }) }));
 
 // ERC-8004 agent registration file (registration-v1): the agentURI Warhol registers on BNB Chain's IdentityRegistry
-// 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432. `registrations` gets the agent id once the owner has registered.
+// 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432. Registered 15 Dec 2026 as agent 425056 (tx 0x1203a645…4016298).
 const AGENT_REGISTRATION = {
   type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
   name: "Warhol",
@@ -75,7 +75,7 @@ const AGENT_REGISTRATION = {
   ],
   x402Support: false,
   active: true,
-  registrations: [] as { agentId: number; agentRegistry: string }[],
+  registrations: [{ agentId: 425056, agentRegistry: "eip155:56:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432" }],
   supportedTrust: ["reputation"],
 };
 app.get("/.well-known/agent-registration.json", (c) => c.json(AGENT_REGISTRATION, 200, { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }));

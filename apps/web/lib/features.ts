@@ -21,13 +21,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     ],
   },
   {
-    id: "research", title: "Research", blurb: "Prices, trending coins, charts and token stats on every chain, each number with its source.",
+    id: "research", title: "Research", blurb: "Prices, trending coins, charts, token stats and the latest news on every chain, each with its source.",
     items: [
       { tool: "price", say: ["Price of BTC, ETH and SOL", "How's BNB today?"], card: "price" },
       { tool: "trending", say: ["What's trending?", "Trending pools on BNB Chain"], card: "trending" },
       { tool: "token_research", say: ["Tell me about JUP", "Is this token safe? 0x..."], card: "token" },
       { tool: "chart", say: ["SOL chart, 1 hour, with RSI", "BTC 4h with Bollinger bands"], args: { coin: "SOL", interval: "1h", bars: 60, indicators: ["ema", "rsi"] }, card: "chart" },
       { tool: "pump_coins", say: ["Hot pump.fun coins", "New coins about to graduate"], card: "memes" },
+      { tool: "news", say: ["Latest crypto news", "Any BNB news today?", "What's new on Binance's Telegram?", "News about Solana"], args: { coin: "BNB", limit: 8 } },
+      { tool: "read_post", say: ["What does this post say? x.com/.../status/...", "Read t.me/bnbchain"], args: { link: "https://t.me/bnbchain", limit: 5 } },
       { tool: "bnb_projects", say: ["What is Lista?", "Is Taco Trade safe?", "Newest projects on BNB Chain", "Perps apps on BNB Chain"], args: { query: "lista" }, card: "bnb_projects" },
       { tool: "partners", say: ["What can I do with Aster?", "Show me Warhol's partners"], card: "partner" },
       { tool: "agent_identity", say: ["Who is agent 1 on BNB Chain?", "Check this agent's reputation"], args: { agent_id: "1" } },

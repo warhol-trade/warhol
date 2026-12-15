@@ -13,6 +13,8 @@ import { predictfunMarkets, preparePredictfunBet } from "./predictfun";
 import { fortyTwoRows, fortyTwoMarkets, prepareFortyTwoBet, prepareFortyTwoSell } from "./fortytwo";
 import { myriadRows, myriadMarkets, prepareMyriadBet, prepareMyriadSell } from "./myriad";
 import { probableRows } from "./probable";
+import { prepareProbableBet, prepareProbableSell } from "./probable-trade";
+import { news, newsSourceNames, telegramRead, xPost, xPostId, coinHeadlines, ago as newsAgo } from "./news";
 
 /** predict.fun is on only where its API key is set (the preview today, not production). */
 const PF = Boolean(process.env.PREDICT_API_KEY);
@@ -65,12 +67,13 @@ type Result = { content: { type: "text"; text: string }[]; structuredContent?: R
 export const SERVER_INSTRUCTIONS = `Warhol is the user's own crypto wallet, connected to this chat: one balance across Solana and ${EVM_CHAINS.map((k) => CHAINS[k].name).join(", ")}.
 When to use Warhol: whenever the conversation touches crypto, call the matching Warhol tool first instead of answering from memory (prices and balances from memory are stale). That means any coin, token or price ("how's BTC", "is PEPE up"), the user's wallet, balance, deposits or withdrawals, swaps, bridges, yields, lending, perps, prediction markets, memecoins, launches, airdrops or points, and any app Warhol connects to by name (${partnerNames()}): for a named app call partners with its name, so its card and page come up here. Use price or token_research for prices, wallet for balances, deposit for adding money, points for points and invites.
 Research: any coin on any chain with CoinGecko data (trending coins, trending DEX pools, token stats, prices), and candlestick charts with technical indicators (SMA, EMA, Bollinger, VWAP, RSI, MACD) from Phoenix and CoinGecko data, drawn in the chat.
+News: the news tool gives crypto headlines with source and time (CoinDesk, Cointelegraph, The Block, Decrypt and 10 more, Binance and BNB Chain announcements, public Telegram channels), by coin, project or chain; cite the source and time of each. When the user pastes an x.com or twitter.com post link, or a t.me link, call read_post with it instead of guessing what it says.
 Act on Solana: buy or sell any Solana token through Jupiter (routes across Raydium, Orca, Meteora, Pump and more),
 stake SOL into liquid staking tokens (JitoSOL, JupSOL, mSOL, bSOL, INF), lend on Kamino for yield, and trade perpetual futures on Phoenix
 (115+ markets: SOL, BTC, ETH, memecoins like kBONK, FARTCOIN, PUMP, plus stocks and commodities).
 Perps on BNB Chain: HertzFlow (BTC, ETH, BNB, gold), margin in USD1 or USDT on BNB Chain: perp_markets, prepare_perp_order and prepare_close_position with venue hertzflow; positions shows them next to Phoenix's.
 pump.fun: see trending, new and top coins and buy one by its address. Launch a new coin with prepare_launch on pump.fun (Solana; paired with SOL, USDC or a tokenized stock like NVDAx), Four.meme or Flap (BNB Chain, priced in BNB); ask where if the user did not say, and for several launchpads call it once per launchpad.
-${PF ? "Prediction markets on predict.fun (BNB Chain, paid in USDT): find markets with partner_markets app predict, bet with prepare_bet venue predict.fun and the market id. " : ""}BNB Chain event markets on 42 (outcome tokens on a curve, USDT) and Myriad (USDT AMM markets): find them with partner_markets app 42 or myriad, bet with prepare_bet venue 42 or myriad, market_id and outcome, and sell with prepare_sell_bet the same way; Probable's markets are read-only (partner_markets app probable). Prediction markets on World (world.xyz, Solana-native): crypto up/down every 5 minutes, sports, politics, economics, culture; bet YES or NO from $1 and sell any time before the market resolves. Winning contracts pay out by themselves in CASH (World's dollar, 1:1); later bets spend CASH first, and prepare_swap turns CASH into USDC. When the user names the market to bet on, call prepare_bet straight away with market set to their words (one card, no list first); use prediction_markets to browse or when they ask what is out there.
+${PF ? "Prediction markets on predict.fun (BNB Chain, paid in USDT): find markets with partner_markets app predict, bet with prepare_bet venue predict.fun and the market id. " : ""}BNB Chain event markets on 42 (outcome tokens on a curve, USDT) and Myriad (USDT AMM markets): find them with partner_markets app 42 or myriad, bet with prepare_bet venue 42 or myriad, market_id and outcome, and sell with prepare_sell_bet the same way. Probable (order-book YES/NO markets, USDT): partner_markets app probable, then prepare_bet venue probable with market_id and side, and prepare_sell_bet venue probable to sell. Prediction markets on World (world.xyz, Solana-native): crypto up/down every 5 minutes, sports, politics, economics, culture; bet YES or NO from $1 and sell any time before the market resolves. Winning contracts pay out by themselves in CASH (World's dollar, 1:1); later bets spend CASH first, and prepare_swap turns CASH into USDC. When the user names the market to bet on, call prepare_bet straight away with market set to their words (one card, no list first); use prediction_markets to browse or when they ask what is out there.
 World vs Phoenix: market_gap puts World's up-or-down odds next to what Phoenix perps imply for the same coin and window, and shows where they disagree; prepare_combo places a World bet and a Phoenix perp on one card with one Confirm.
 Automations: perp DCA (long SOL 5x with $10 every day), entries at a price or after a % move, stop losses, take profits and trailing stops on Phoenix positions (by price or PnL %), launches at a set time, recurring prediction bets; approved once on a card, then each round runs inside the limits (prepare_automation, automations, stop_automation).
 Orders that run on their own: limit and stop orders (buy at a lower price, take profit, stop loss) and DCA (buy a token every hour, day or week), from $10; list and cancel them any time.
@@ -125,7 +128,7 @@ function intentText(it: IntentView): string {
     : it.kind === "lend_withdraw" ? `Withdraw ${amt(q.amount)} ${q.symbol} from Kamino`
     : it.kind === "launch" ? `Launch ${q.name} ($${q.symbol}) on pump.fun${Number(q.devBuySol) > 0 ? ` with a ${q.devBuySol} SOL first buy` : ""}${q.customImage ? ", with its image" : q.imageNote ? `; the image failed (${q.imageNote}), so it shows the Warhol banana: try another link, draw one as image_svg, or the user can tap Add image` : ", Warhol banana as the image (the user can tap Add image on the card)"}`
     : it.kind === "bet" ? `Bet $${it.usd} on ${q.outcome ? String(q.outcome) : String(q.side).toUpperCase()} for "${q.title || q.eventTitle}"${q.eventTitle && q.title ? ` (${q.eventTitle})` : ""} at ${q.price != null ? (Number(q.price) * 100).toFixed(1) + "¢" : "market"} (${q.impliedPct != null ? Number(q.impliedPct).toFixed(0) + "% implied" : ""}); pays about $${Number(q.payoutIfWinUsd ?? 0).toFixed(2)} if it wins.${q.filledContracts != null ? ` Filled: ${Number(q.filledContracts).toFixed(4)} contracts, paying $${Number(q.filledContracts).toFixed(2)} if it wins.` : ""} Source ${q.source}, ${q.asOf}`
-    : it.kind === "bet_sell" ? (q.filledUsd != null ? `Sold ${String(q.side).toUpperCase()} on "${q.title || q.eventTitle}": ${Number(q.contracts).toFixed(2)} contracts for $${Number(q.filledUsd).toFixed(2)} ${q.payOut === "CASH" ? "CASH" : "USDC"} (the card estimated $${Number(q.valueUsd ?? 0).toFixed(2)})` : `Sell ${q.outcome ? String(q.outcome) : String(q.side).toUpperCase()}${q.venue === "42" || q.venue === "Myriad" ? ` (${q.venue}, paid in ${q.payOut})` : ""} on "${q.title || q.eventTitle}": ${Number(q.contracts).toFixed(2)} contracts for about $${Number(q.valueUsd ?? 0).toFixed(2)}`)
+    : it.kind === "bet_sell" ? (q.filledUsd != null ? `Sold ${String(q.side).toUpperCase()} on "${q.title || q.eventTitle}": ${Number(q.contracts).toFixed(2)} contracts for $${Number(q.filledUsd).toFixed(2)} ${q.payOut || "USDC"} (the card estimated $${Number(q.valueUsd ?? 0).toFixed(2)})` : `Sell ${q.outcome ? String(q.outcome) : String(q.side).toUpperCase()}${q.venue === "42" || q.venue === "Myriad" || q.venue === "Probable" ? ` (${q.venue}, paid in ${q.payOut})` : ""} on "${q.title || q.eventTitle}": ${Number(q.contracts).toFixed(2)} contracts for about $${Number(q.valueUsd ?? 0).toFixed(2)}`)
     : it.kind === "limit" ? `${q.stop ? "Stop" : "Limit"} order: ${q.side === "buy" ? "buy" : "sell"} ${q.side === "buy" ? "$" + Number(q.inAmount).toFixed(2) + " of " + q.symbol : Number(q.inAmount).toPrecision(6) + " " + q.symbol} when ${q.symbol} goes ${q.condition} $${q.priceUsd} (now ${q.nowUsd != null ? "$" + Number(q.nowUsd).toPrecision(6) : "unknown"}), valid until ${String(q.expiresAt).slice(0, 10)}. The money waits in Jupiter's order vault until it fills or is cancelled`
     : it.kind === "dca" ? `DCA: $${Number(q.perRoundUsd).toFixed(2)} of ${q.symbol} every ${q.every}, ${q.rounds} rounds ($${Number(q.totalUsd).toFixed(2)} total, deposited up front into Jupiter's order vault), first buy now, last around ${String(q.endsAt).slice(0, 10)}`
     : it.kind === "automate" ? `Automation: ${q.label}${q.every ? `, every ${q.every}` : ""}${q.whenLabel ? `, when ${q.whenLabel}` : ""}${q.startAt ? `, starting ${q.startAt}` : ""}, ${q.times} round${Number(q.times) > 1 ? "s" : ""}${Number(q.usdPerRound) > 0 ? ` ($${Number(q.usdPerRound).toFixed(2)} each, up to $${Number(q.totalUsd).toFixed(2)})` : ""}. Approved once, then Warhol runs each round inside the user's limits; stop any time with stop_automation${it.status === "done" && q.firstRound ? `. First round: ${(q.firstRound as { status: string }).status}${(q.firstRound as { reason?: string }).reason ? ` (${(q.firstRound as { reason?: string }).reason})` : ""}` : ""}`
@@ -354,7 +357,7 @@ export function registerWarhol(server: Server) {
 
   server.registerTool("partner_markets", {
     title: PF ? "Live markets on partner apps (predict.fun, 42, Myriad, Probable, Aster, Opinion, Pendle, Ethena)" : "Live markets on partner apps (42, Myriad, Probable, Aster, Opinion, Pendle, Ethena)",
-    description: (PF ? "app 'predict' for predict.fun prediction markets on BNB Chain (query a topic; each row has its market id, which prepare_bet takes with venue predict.fun to bet in USDT); " : "") + "app '42' for 42.space event markets on BNB Chain (each outcome is a token; rows give the market_id address and outcome names, which prepare_bet takes with venue 42 to buy in USDT); app 'myriad' for Myriad markets on BNB Chain (AMM markets are bettable with prepare_bet venue myriad, market_id and outcome; order-book ones are view only); app 'probable' for Probable's order-book markets on BNB Chain (read-only); app 'pendle' for Pendle fixed yields on Ethereum, BNB Chain, Base and Arbitrum (query a coin or chain); app 'ethena' for the sUSDe staking yield; Live prices from partner apps on BNB Chain, read-only: app 'aster' for Aster perpetual futures (price, 24h change, volume, funding; query a coin like BTC), app 'opinion' for Opinion prediction markets (YES odds, volume, end date; query a topic like bitcoin or election). Use when the user names Aster or Opinion or asks what's trading there. Rows link to the app.",
+    description: (PF ? "app 'predict' for predict.fun prediction markets on BNB Chain (query a topic; each row has its market id, which prepare_bet takes with venue predict.fun to bet in USDT); " : "") + "app '42' for 42.space event markets on BNB Chain (each outcome is a token; rows give the market_id address and outcome names, which prepare_bet takes with venue 42 to buy in USDT); app 'myriad' for Myriad markets on BNB Chain (AMM markets are bettable with prepare_bet venue myriad, market_id and outcome; order-book ones are view only); app 'probable' for Probable's order-book YES/NO markets on BNB Chain (each row has its market id; prepare_bet takes it with venue probable); app 'pendle' for Pendle fixed yields on Ethereum, BNB Chain, Base and Arbitrum (query a coin or chain); app 'ethena' for the sUSDe staking yield; Live prices from partner apps on BNB Chain, read-only: app 'aster' for Aster perpetual futures (price, 24h change, volume, funding; query a coin like BTC), app 'opinion' for Opinion prediction markets (YES odds, volume, end date; query a topic like bitcoin or election). Use when the user names Aster or Opinion or asks what's trading there. Rows link to the app.",
     inputSchema: z.object({ app: z.enum(PF ? ["predict", "42", "myriad", "probable", "aster", "opinion", "pendle", "ethena"] : ["42", "myriad", "probable", "aster", "opinion", "pendle", "ethena"]), query: z.string().optional() }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: uiMeta,
@@ -365,7 +368,7 @@ export function registerWarhol(server: Server) {
       const TITLES = { predict: "predict.fun markets", "42": "42 event markets", myriad: "Myriad markets", probable: "Probable markets", aster: "Aster perps", opinion: "Opinion markets", pendle: "Pendle fixed yields", ethena: "Ethena sUSDe yield" };
       const SOURCES = { predict: "predict.fun API (api.predict.fun)", "42": "42 API (rest.ft.42.space)", myriad: "Myriad API (api-v2.myriadprotocol.com)", probable: "Probable API (market-api.probable.markets)", aster: "Aster API (fapi.asterdex.com)", opinion: "Opinion API (opinion.trade)", pendle: "Pendle API (api-v2.pendle.finance)", ethena: "Ethena (ethena.fi)" };
       const out = { view: "list", title: TITLES[a.app], partner: p, rows: r.rows, asOf: new Date().toISOString(), source: SOURCES[a.app] };
-      return text(`${out.title}, live (${out.source}, ${out.asOf}): ${r.text}. ${a.app === "predict" ? "To bet, call prepare_bet with venue predict.fun, market_id and side; it pays in USDT on BNB Chain." : a.app === "42" ? "To bet, call prepare_bet with venue 42, market_id (the 0x address) and outcome (its name); it pays in USDT on BNB Chain. Winners share the pool, so a token pays the multiple shown only at today's pool." : a.app === "myriad" ? "To bet on an AMM market, call prepare_bet with venue myriad, market_id and outcome (or side for Yes/No); it pays in USDT on BNB Chain. Order-book markets open on myriad.markets." : a.app === "probable" ? "Betting on Probable from Warhol is not available yet; the card links to each market." : "Trading there from Warhol is coming; the card links to each market."}`, out);
+      return text(`${out.title}, live (${out.source}, ${out.asOf}): ${r.text}. ${a.app === "predict" ? "To bet, call prepare_bet with venue predict.fun, market_id and side; it pays in USDT on BNB Chain." : a.app === "42" ? "To bet, call prepare_bet with venue 42, market_id (the 0x address) and outcome (its name); it pays in USDT on BNB Chain. Winners share the pool, so a token pays the multiple shown only at today's pool." : a.app === "myriad" ? "To bet on an AMM market, call prepare_bet with venue myriad, market_id and outcome (or side for Yes/No); it pays in USDT on BNB Chain. Order-book markets open on myriad.markets." : a.app === "probable" ? "To bet, call prepare_bet with venue probable, market_id and side (yes or no); it pays in USDT on BNB Chain. Sell with prepare_sell_bet venue probable." : "Trading there from Warhol is coming; the card links to each market."}`, out);
     } catch (e) { return fail(e); }
   });
 
@@ -469,8 +472,8 @@ export function registerWarhol(server: Server) {
     try {
       const r = await tokenResearch(query);
       if (!r) return text(`CoinGecko has no token matching "${query}".`);
-      const m = await findMarket(r.symbol).catch(() => null);
-      const out = { view: "token", ...r, phoenixPerp: m ? { symbol: m.symbol, markPrice: m.markPrice, maxLeverage: m.maxLeverage, fundingAnnualPct: m.fundingAnnualPct } : null };
+      const [m, headlines] = await Promise.all([findMarket(r.symbol).catch(() => null), Promise.race([coinHeadlines(r.name, r.symbol, 3), new Promise<[]>((ok) => setTimeout(() => ok([]), 4500))]).catch(() => [])]);
+      const out = { view: "token", ...r, headlines: headlines.map((h) => ({ title: h.title, source: h.source, url: h.url, publishedAt: h.publishedAt, ago: h.ago })), phoenixPerp: m ? { symbol: m.symbol, markPrice: m.markPrice, maxLeverage: m.maxLeverage, fundingAnnualPct: m.fundingAnnualPct } : null };
       return text(json(out), out);
     } catch (e) { return fail(e); }
   });
@@ -488,6 +491,57 @@ export function registerWarhol(server: Server) {
       const p = await prices(Object.values(ids));
       const out = { view: "prices", prices: Object.fromEntries(Object.entries(ids).map(([t, i]) => [t, { coingeckoId: i, ...p.prices[i] }])), source: p.source, asOf: p.asOf };
       return text(json(out), out);
+    } catch (e) { return fail(e); }
+  });
+
+  // ---------- news and social (lane F) ----------
+  server.registerTool("news", {
+    title: "Crypto news",
+    description: `Latest crypto headlines from free public sources, newest first, with the same story from several outlets grouped: publisher feeds, Binance and BNB Chain announcements, the Ethereum and Base blogs, Hacker News, and public Telegram channels (Binance, BNB Chain, Wu Blockchain, Jupiter, pump.fun). Each item has title, source, link, time and at most one sentence of summary; never the full article. query/coin/project narrow it to items that name them; chain (bnb, solana, ethereum, base) narrows to that chain and adds its own channels; source picks one: ${newsSourceNames()}, or t.me/<channel> for any public Telegram channel. Cite source and time.`,
+    inputSchema: z.object({
+      query: z.string().optional().describe("Words to look for, e.g. 'ETF', 'hack', 'listing'"),
+      coin: z.string().optional().describe("A coin's ticker or name, e.g. BNB, SOL, bitcoin"),
+      project: z.string().optional().describe("A project or app, e.g. PancakeSwap, Four.meme"),
+      source: z.string().optional().describe("One source: a key from the list, 'telegram', or t.me/<channel>"),
+      chain: z.string().optional().describe("bnb, solana, ethereum or base"),
+      limit: z.number().int().min(1).max(50).optional(),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
+  }, async (a: { query?: string; coin?: string; project?: string; source?: string; chain?: string; limit?: number }) => {
+    try {
+      const r = await news(a);
+      const what = [a.query, a.coin, a.project].filter(Boolean).join(" ");
+      const title = a.source ? `News: ${a.source}` : what ? `News: ${what}` : a.chain ? `News: ${a.chain}` : "Crypto news";
+      const rows = r.items.map((i) => ({ title: i.title, sub: `${i.source}${i.also?.length ? ` +${i.also.length} more` : ""}${i.views ? ` · ${i.views} views` : ""}`, right: i.ago, href: i.url }));
+      const out = { view: "list", title, rows, items: r.items, asOf: r.asOf, source: `${r.sources.ok.length} free sources (publisher RSS, Binance, Telegram public preview)`, failed: r.sources.failed };
+      const lines = r.items.map((i) => `- ${i.title} (${i.source}, ${i.publishedAt}, ${i.ago}) ${i.url}${i.summary ? ` | ${i.summary}` : ""}${i.also?.length ? ` | also: ${i.also.map((x) => x.source).join(", ")}` : ""}`);
+      return text(`${r.note ?? `${r.items.length} headlines`} (as of ${r.asOf}; sources answered: ${r.sources.ok.join(", ") || "none"}${r.sources.failed.length ? `; skipped: ${r.sources.failed.map((f) => `${f.source} (${f.error})`).join(", ")}` : ""}).\n${lines.join("\n")}\nHeadlines and links only: for the full story, the user opens the link. Cite source and time.`, out);
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool("read_post", {
+    title: "Read an X or Telegram post",
+    description: "Read one public post the user links: an X post (x.com or twitter.com status link, or the post id) through X's public embed, giving author, handle, text, time, quoted post, media and counts; or a public Telegram channel (t.me/<channel>, its latest posts) or post (t.me/<channel>/<id>). Call it whenever the user pastes such a link. It cannot search X, read timelines, or open private or deleted posts.",
+    inputSchema: z.object({
+      link: z.string().min(1).describe("x.com/<user>/status/<id>, twitter.com/..., an X post id, t.me/<channel> or t.me/<channel>/<id>"),
+      limit: z.number().int().min(1).max(20).optional().describe("Telegram channel: how many latest posts (default 10)"),
+    }),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    _meta: uiMeta,
+  }, async ({ link, limit }: { link: string; limit?: number }) => {
+    try {
+      if (/t\.me\/|telegram\.me\//i.test(link) || (!xPostId(link) && /^@?[A-Za-z][A-Za-z0-9_]{3,}$/.test(link.trim()))) {
+        const r = await telegramRead(link, limit ?? 10);
+        const rows = r.posts.map((p) => ({ title: p.text.split("\n")[0].slice(0, 140) || "(media post)", sub: `@${p.channel}${p.views ? ` · ${p.views} views` : ""}`, right: newsAgo(p.publishedAt), href: p.url }));
+        const out = { view: "list", title: r.title ? `Telegram: ${r.title}` : `Telegram @${r.channel}`, rows, posts: r.posts, source: r.source, asOf: r.asOf };
+        return text(`${out.title} (${r.source}, ${r.asOf}):\n${r.posts.map((p) => `- ${p.publishedAt} ${p.url}${p.views ? ` (${p.views} views)` : ""}: ${p.text}`).join("\n")}`, out);
+      }
+      const x = await xPost(link);
+      const rows = [{ title: x.text.slice(0, 200) || "(media only)", sub: `${x.author} ${x.handle}${x.likes != null ? ` · ${x.likes.toLocaleString("en-US")} likes` : ""}`, right: x.ago, href: x.url },
+        ...(x.quoted ? [{ title: x.quoted.text.slice(0, 200), sub: `Quoting ${x.quoted.author} ${x.quoted.handle}`, right: x.quoted.publishedAt ? newsAgo(x.quoted.publishedAt) : "", href: x.quoted.url }] : [])];
+      const out = { view: "list", title: `Post by ${x.handle}`, rows, post: x, source: x.source, asOf: new Date().toISOString() };
+      return text(`${x.author} (${x.handle}${x.verified ? ", verified" : ""}) on X, ${x.publishedAt} (${x.ago}): "${x.text}"${x.replyTo ? ` (reply to ${x.replyTo})` : ""}${x.quoted ? `. Quoting ${x.quoted.author} (${x.quoted.handle}): "${x.quoted.text}" ${x.quoted.url}` : ""}${x.media.length ? `. Media: ${x.media.map((m) => m.type).join(", ")}` : ""}${x.likes != null ? `. ${x.likes} likes, ${x.replies ?? 0} replies` : ""}. Link: ${x.url}. Source: ${x.source}.`, out);
     } catch (e) { return fail(e); }
   });
 
@@ -622,8 +676,8 @@ export function registerWarhol(server: Server) {
     title: "Prepare a prediction market bet",
     description: `Prepare buying YES or NO on one World prediction market with USDC (minimum $${MIN_WORLD_BET_USD}). When the user already names the market ("buy $1 of Anthropic up", "$5 NO on the Lakers", "bitcoin up in 5 minutes"), call this tool straight away with market set to their words, without calling prediction_markets first, so the chat shows just this one card. Otherwise pass market_id (starts with WX) from prediction_markets or market_gap. "Up" means YES and "down" means NO on an up-or-down market. A winning contract pays $1 and pays out by itself when the market resolves; the card shows the price, contracts, implied chance and payout. Checks limits; the user presses Confirm.`,
     inputSchema: z.object({
-      venue: z.enum(PF ? ["world", "predict.fun", "42", "myriad"] : ["world", "42", "myriad"]).default("world").describe(`world (Solana, USDC)${PF ? ", predict.fun (BNB Chain, USDT; market_id from partner_markets app predict)" : ""}, 42 (BNB Chain, USDT; market_id is the 0x address from partner_markets app 42) or myriad (BNB Chain; market_id from partner_markets app myriad)`),
-      market_id: z.string().optional().describe("Market id: World ids start with WX (from prediction_markets or market_gap); predict.fun ids are numbers; 42 ids are 0x addresses; Myriad ids are numbers (set venue myriad)"),
+      venue: z.enum(PF ? ["world", "predict.fun", "42", "myriad", "probable"] : ["world", "42", "myriad", "probable"]).default("world").describe(`world (Solana, USDC)${PF ? ", predict.fun (BNB Chain, USDT; market_id from partner_markets app predict)" : ""}, 42 (BNB Chain, USDT; market_id is the 0x address from partner_markets app 42), myriad (BNB Chain; market_id from partner_markets app myriad) or probable (BNB Chain, USDT, YES/NO; market_id from partner_markets app probable)`),
+      market_id: z.string().optional().describe("Market id: World ids start with WX (from prediction_markets or market_gap); predict.fun ids are numbers; 42 ids are 0x addresses; Myriad and Probable ids are numbers (set venue myriad or probable)"),
       outcome: z.string().optional().describe("42 and Myriad: the outcome's name, e.g. BTC or $160 (side is used for Yes/No markets)"),
       market: z.string().optional().describe("Or the market in the user's words, e.g. \"anthropic up 5 minutes\"; Warhol finds it"),
       side: z.enum(["yes", "no"]), usd: z.number().positive(),
@@ -637,6 +691,12 @@ export function registerWarhol(server: Server) {
         const mid = market_id?.trim() || (market?.trim() ? (await fortyTwoMarkets(market, 1))[0]?.address : null);
         if (!mid) throw new Error("No live 42 market matches. Call partner_markets with app 42 to find one.");
         const { intent, confirmToken } = await prepareFortyTwoBet(userId, { marketId: mid, outcome, side, usd }, agent);
+        return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+      }
+      if (venue === "probable") {
+        const pid = market_id?.trim();
+        if (!pid) throw new Error("Give market_id for Probable. Call partner_markets with app probable to find one.");
+        const { intent, confirmToken } = await prepareProbableBet(userId, { marketId: pid, side, usd }, agent);
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
       }
       if (venue === "myriad") {
@@ -884,13 +944,17 @@ The card shows all of this with a gap bar and buttons. Reply in two or three sho
 
   server.registerTool("prepare_sell_bet", {
     title: "Prepare selling a prediction position",
-    description: "Prepare selling all contracts of one open World prediction position back to USDC before it resolves (by market_id from positions; add side when both YES and NO are held), or all of a 42 or Myriad position on BNB Chain back to USDT (venue 42 or myriad, market_id, and outcome when more than one is held). Shows a confirm card; the user presses Confirm.",
-    inputSchema: z.object({ market_id: z.string().optional(), position: z.string().optional(), side: z.enum(["yes", "no"]).optional(), venue: z.enum(["world", "42", "myriad"]).optional(), outcome: z.string().optional().describe("42 and Myriad: the outcome's name") }),
+    description: "Prepare selling all contracts of one open World prediction position back to USDC before it resolves (by market_id from positions; add side when both YES and NO are held), or all of a 42, Myriad or Probable position on BNB Chain back to USDT (venue 42, myriad or probable, market_id, and outcome or side when more than one is held). Shows a confirm card; the user presses Confirm.",
+    inputSchema: z.object({ market_id: z.string().optional(), position: z.string().optional(), side: z.enum(["yes", "no"]).optional(), venue: z.enum(["world", "42", "myriad", "probable"]).optional(), outcome: z.string().optional().describe("42 and Myriad: the outcome's name") }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     _meta: uiMeta,
   }, async ({ market_id, position, side, venue, outcome }: { market_id?: string; position?: string; side?: "yes" | "no"; venue?: string; outcome?: string }, ctx: Ctx) => {
     try {
       const { userId, agent } = who(ctx);
+      if (market_id && venue === "probable") {
+        const { intent, confirmToken } = await prepareProbableSell(userId, { marketId: market_id, side }, agent);
+        return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);
+      }
       if (market_id && (venue === "42" || venue === "myriad" || /^0x[0-9a-fA-F]{40}$/.test(market_id.trim()))) {
         const { intent, confirmToken } = venue === "myriad" ? await prepareMyriadSell(userId, { marketId: market_id, outcome, side }, agent) : await prepareFortyTwoSell(userId, { marketId: market_id, outcome, side }, agent);
         return text(intentText(intent), { view: "intent", intent }, confirmToken ? { warhol: { confirmToken } } : undefined);

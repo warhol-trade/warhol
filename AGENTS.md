@@ -41,6 +41,7 @@ With an empty wallet the card says exactly what to send and where (Solana, or Ba
 | Any coin, any chain | `token_research`, `price` | CoinGecko |
 | Charts with SMA, EMA, Bollinger, VWAP, RSI, MACD, drawn in the chat | `chart` | Phoenix candles; CoinGecko on-chain OHLCV for other coins |
 | pump.fun trending, new and top coins: market cap, age, % to graduation, what it is paired with | `pump_coins` | CoinGecko on-chain |
+| Crypto news by coin, project or chain (headline, source, time, link; duplicates grouped), public Telegram channels, and one X post or Telegram post read from its link | `news`, `read_post` | 14 publishers' RSS (Cointelegraph, The Block, Decrypt, CoinDesk, ...), Binance announcements, BNB Chain, Ethereum and Base blogs, Hacker News, Telegram public preview (t.me/s), X public embed |
 | Perp markets, mark price, funding, open interest | `perp_markets` | Phoenix |
 | Prediction markets: search any topic, or the rolling up-or-down markets for BTC, ETH, SOL, XRP and HYPE every 5, 15 and 60 minutes | `prediction_markets` | World (world.xyz) |
 | World vs Phoenix for the same coin and window, the gap in points, the cheap side after the spread | `market_gap` | World + Phoenix |

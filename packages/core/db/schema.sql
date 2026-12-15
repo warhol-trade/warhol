@@ -275,3 +275,7 @@ create index if not exists key_exports_user on key_exports (user_id, created_at 
 -- what the user prefers, so the AI suggests the right things: chains they use, whether other chains are welcome,
 -- how much risk they take (14 Dec 2026)
 alter table limits add column if not exists prefs jsonb not null default '{}'::jsonb;
+
+-- Probable (15 Dec 2026): the user's Probable API key, secret and passphrase (Probable shows the secret once), sealed
+-- with PROBABLE_CREDS_KEY (or WALLET_MASTER_KEY where the process has it). Empty: Warhol makes a fresh key on the next bet.
+alter table wallets add column if not exists probable_creds_enc text;

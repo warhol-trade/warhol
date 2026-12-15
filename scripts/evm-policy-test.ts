@@ -60,6 +60,25 @@ allows("predict.fun order on its neg-risk exchange", () => evmPolicy("evm_typed"
 refuses("predict.fun name on another contract", () => evmPolicy("evm_typed", pfOrder("predict.fun CTF Exchange", other), user), /allow list/);
 refuses("another name on predict.fun's exchange", () => evmPolicy("evm_typed", pfOrder("Permit2", "0x6bEb5a40C032AFc305961162d8204CDA16DECFa5"), user), /allow list/);
 refuses("typed data: read scope", () => evmPolicy("evm_typed", typed(56, other), read), /read access/);
+const PB_EX = "0xF99F5367ce708c66F0860B77B4331301A5597c86", PB_FACTORY = "0xB99159aBF0bF59a512970586F38292f8b9029924";
+const pbAuth = (address: string, chainId = 56) => encodeTyped({
+  domain: { name: "ClobAuthDomain", version: "1", chainId }, primaryType: "ClobAuth",
+  types: { ClobAuth: [{ name: "address", type: "address" }, { name: "timestamp", type: "string" }, { name: "nonce", type: "uint256" }, { name: "message", type: "string" }] },
+  message: { address, timestamp: "1", nonce: 0n, message: "This message attests that I control the given wallet" },
+});
+const pbProxy = (payment: bigint) => encodeTyped({
+  domain: { name: "Probable Contract Proxy Factory", chainId: 56, verifyingContract: PB_FACTORY }, primaryType: "CreateProxy",
+  types: { CreateProxy: [{ name: "paymentToken", type: "address" }, { name: "payment", type: "uint256" }, { name: "paymentReceiver", type: "address" }] },
+  message: { paymentToken: other, payment, paymentReceiver: other },
+});
+allows("Probable order on its exchange", () => evmPolicy("evm_typed", pfOrder("Probable CTF Exchange", PB_EX), user));
+refuses("Probable exchange: another message type", () => evmPolicy("evm_typed", encodeTyped({ domain: { name: "Probable CTF Exchange", version: "1", chainId: 56, verifyingContract: PB_EX }, types: { Permit: [{ name: "amount", type: "uint256" }] }, primaryType: "Permit", message: { amount: 1n } }), user), /only Order/);
+allows("Probable API login for the user's own address", () => evmPolicy("evm_typed", pbAuth(me), user));
+refuses("Probable API login for someone else's address", () => evmPolicy("evm_typed", pbAuth(other), user), /own address/);
+refuses("Probable API login on another chain", () => evmPolicy("evm_typed", pbAuth(me, 8453), user), /another chain/);
+allows("Probable wallet creation with no payment", () => evmPolicy("evm_typed", pbProxy(0n), user));
+refuses("Probable wallet creation that pays out", () => evmPolicy("evm_typed", pbProxy(1n), user), /no payment/);
+refuses("Probable factory name on another contract", () => evmPolicy("evm_typed", encodeTyped({ domain: { name: "Probable Contract Proxy Factory", chainId: 56, verifyingContract: other }, types: { CreateProxy: [{ name: "payment", type: "uint256" }] }, primaryType: "CreateProxy", message: { payment: 0n } }), user), /allow list/);
 
 console.log("signatures recover to the key's address");
 const signedTx = evmSign("evm_tx", tx(), secret);

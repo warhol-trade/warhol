@@ -125,7 +125,12 @@ export function evmPolicy(kind: EvmSignKind, payload: Uint8Array, ctx: EvmPolicy
     if (!c) throw new Error("Signer: typed data must name a chain in the registry");
     if (ctx.intentChainId !== Number(d.chainId)) throw new Error("Signer: typed data is for another chain than this intent");
     const vc = String(d.verifyingContract ?? "").toLowerCase();
-    if (!CHAINS[c.key].typedDomains.some((x) => x.verifyingContract === vc && x.name === d.name)) throw new Error(`Signer: ${d.name ?? "this"} domain is not on the allow list for ${c.name}`);
+    const allowed = CHAINS[c.key].typedDomains.find((x) => x.verifyingContract === vc && x.name === d.name);
+    if (!allowed) throw new Error(`Signer: ${d.name ?? "this"} domain is not on the allow list for ${c.name}`);
+    if (allowed.primaryType && t.primaryType !== allowed.primaryType) throw new Error(`Signer: only ${allowed.primaryType} messages in the ${d.name} domain`);
+    const m = (t.message ?? {}) as Record<string, unknown>;
+    if (allowed.rule === "own-address" && (!ctx.userEvmAddress || typeof m.address !== "string" || getAddress(m.address) !== getAddress(ctx.userEvmAddress))) throw new Error("Signer: this login is only for the user's own address");
+    if (allowed.rule === "no-payment" && BigInt(String(m.payment ?? 1)) !== 0n) throw new Error("Signer: no payment out of a new wallet");
     return;
   }
   throw new Error("Signer: bad kind");

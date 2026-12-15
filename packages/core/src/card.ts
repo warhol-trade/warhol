@@ -221,6 +221,7 @@ function token(s){const c=s.priceUsd!=null;
  rows([["Market cap",cmp(s.marketCapUsd)],["Volume, 24h",cmp(s.volume24hUsd)],s.fdvUsd?["Fully diluted",cmp(s.fdvUsd)]:null,s.athUsd?["All-time high",px(s.athUsd)+(s.athChangePct!=null?' <small class="mute">'+Number(s.athChangePct).toFixed(0)+'%</small>':'')]:null,
   Object.keys(s.chains||{}).length?["Chains",esc(Object.keys(s.chains).slice(0,3).join(", "))+(Object.keys(s.chains).length>3?" +"+(Object.keys(s.chains).length-3):"")]:null,
   s.phoenixPerp?["Phoenix perp",esc(s.phoenixPerp.symbol)+", up to "+s.phoenixPerp.maxLeverage+"x"]:null],true)+
+ ((s.headlines||[]).length?'<div class="lab" style="margin-top:12px">In the news</div><div class="lst">'+s.headlines.map(h=>'<div class="li" data-href="'+esc(h.url)+'" style="cursor:pointer;padding:6px 0"><span class="nm"><b>'+esc(h.title)+'</b><small>'+esc(h.source)+', '+esc(h.ago)+'</small></span></div>').join("")+'</div>':'')+
  '<div class="btns"><button class="ghost" data-href="'+esc(s.url||"https://www.coingecko.com")+'">CoinGecko</button><button class="key" data-act="chart" data-sym="'+esc(s.symbol)+'">Chart</button></div></div>'+srcLine(s)+'</div>'}
 function trending(s){const coins=(s.coins||[]).slice(0,8),pools=(s.pools||[]).slice(0,5);
  return '<div class="card">'+head("Trending",'<span class="r">CoinGecko</span>')+'<div class="bd tight">'+

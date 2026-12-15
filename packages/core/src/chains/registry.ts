@@ -34,8 +34,12 @@ export type ChainInfo = {
   confirmations: number;
   /** Gas tank: the most native gas one top-up may send (in whole units of the gas token), and the target it fills to. */
   tank: { maxTopUp: number; target: number } | null;
-  /** EIP-712 domains the signer will sign for on this chain (verifyingContract, lowercase). Empty: none. */
-  typedDomains: { name: string; verifyingContract: string }[];
+  /**
+   * EIP-712 domains the signer will sign for on this chain (verifyingContract, lowercase; "" for a domain with no
+   * contract). Empty: none. primaryType, when set, is the only message type allowed in that domain; rule adds a check
+   * on the message (see evmPolicy).
+   */
+  typedDomains: { name: string; verifyingContract: string; primaryType?: string; rule?: "own-address" | "no-payment" }[];
 };
 
 const usdc = (address: string, decimals = 6): Stable => ({ symbol: "USDC", address, decimals });
@@ -62,7 +66,16 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
     typedDomains: [
       "0x8bc070bedab741406f4b1eb65a72bee27894b689", "0x365fb81bd4a24d6303cd2f19c349de6894d8d58a",
       "0x6beb5a40c032afc305961162d8204cda16decfa5", "0x8a289d458f5a134ba40015085a8f50ffb681b41d",
-    ].map((verifyingContract) => ({ name: "predict.fun CTF Exchange", verifyingContract })),
+    ].map((verifyingContract) => ({ name: "predict.fun CTF Exchange", verifyingContract } as ChainInfo["typedDomains"][number])).concat([
+      // Probable (probable.markets), from its official SDK @prob/core 0.3.0 (npm, published by dev@probable.markets) and
+      // checked on chain 15 Dec 2026: the exchange's domainSeparator() and the factory's equal these domains' hashes.
+      // Orders on Probable's CTF exchange:
+      { name: "Probable CTF Exchange", verifyingContract: "0xf99f5367ce708c66f0860b77b4331301a5597c86", primaryType: "Order" },
+      // the login that makes the user's Probable API key (no contract in this domain); only for the user's own address
+      { name: "ClobAuthDomain", verifyingContract: "", primaryType: "ClobAuth", rule: "own-address" },
+      // creating the user's Probable wallet (a Safe owned by their key) on Probable's Safe factory; no payment out of it
+      { name: "Probable Contract Proxy Factory", verifyingContract: "0xb99159abf0bf59a512970586f38292f8b9029924", primaryType: "CreateProxy", rule: "no-payment" },
+    ]),
   },
   base: {
     key: "base", name: "Base", vm: "evm", chainId: 8453, relayId: 8453, cgPlatform: "base",

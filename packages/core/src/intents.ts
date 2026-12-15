@@ -26,6 +26,7 @@ import { isBnbStake, prepareBnbStake, runBnbStake } from "./bnb-stake";
 import { preparePredictfunBet, runPredictfunBet, type PfBetParams } from "./predictfun";
 import { prepareFortyTwoBet, prepareFortyTwoSell, runFortyTwoBet, runFortyTwoSell, type FtBetParams, type FtSellParams } from "./fortytwo";
 import { prepareMyriadBet, prepareMyriadSell, runMyriadBet, runMyriadSell, type MyBetParams, type MySellParams } from "./myriad";
+import { prepareProbableBet, prepareProbableSell, runProbableBet, runProbableSell, type PbBetParams, type PbSellParams } from "./probable-trade";
 import { isEvmAddress } from "./evm";
 import { findKaminoReserve, kaminoDeposit, kaminoPositions, kaminoWithdraw } from "./kamino";
 import QRCode from "qrcode";
@@ -85,8 +86,8 @@ function view(r: Record<string, unknown>): IntentView {
   return {
     id: r.id as string, kind: r.kind as IntentKind, status: expired ? "expired" : status, reason: (r.reason as string) ?? null,
     usd: Number(r.usd), params: r.params as Record<string, unknown>, quote, checks: ((quote?.checks as Check[]) ?? []),
-    signature: (r.signature as string) ?? null, explorer: r.signature ? (quote?.venue === "predict.fun" ? String(quote.url ?? "https://predict.fun") : evmKey(quote) ? explorerTx(evmKey(quote)!, r.signature as string) : solscanTx(r.signature as string)) : null,
-    explorerName: quote?.venue === "predict.fun" ? "predict.fun" : evmKey(quote) ? CHAINS[evmKey(quote)!].explorer.name : "Solscan",
+    signature: (r.signature as string) ?? null, explorer: r.signature ? (quote?.venue === "predict.fun" || quote?.venue === "Probable" ? String(quote.url ?? "https://predict.fun") : evmKey(quote) ? explorerTx(evmKey(quote)!, r.signature as string) : solscanTx(r.signature as string)) : null,
+    explorerName: quote?.venue === "predict.fun" || quote?.venue === "Probable" ? String(quote.venue) : evmKey(quote) ? CHAINS[evmKey(quote)!].explorer.name : "Solscan",
     error: (r.error as string) ?? null, expiresAt: new Date(r.expires_at as string).toISOString(),
     createdAt: new Date(r.created_at as string).toISOString(), agent: (r.agent as string) ?? null,
   };
@@ -560,6 +561,10 @@ export async function confirmIntent(
         return setStatus(intentId, "done", { signature: r.signature });
       }
     }
+    if ((it.kind === "bet" || it.kind === "bet_sell") && (it.quote as { venue?: string } | null)?.venue === "Probable") {
+      await setStatus(intentId, "filling");
+      return setStatus(intentId, "done", { signature: await (it.kind === "bet" ? runProbableBet : runProbableSell)(userId, it) });
+    }
     if ((it.kind === "bet" || it.kind === "bet_sell") && ["42", "Myriad"].includes(String((it.quote as { venue?: string } | null)?.venue))) {
       const v = (it.quote as { venue: string }).venue, buy = it.kind === "bet";
       await setStatus(intentId, "filling");
@@ -1030,6 +1035,8 @@ export async function recheckIntent(userId: string, intentId: string) {
     : it.kind === "bet" && (it.params as { venue?: string }).venue === "myriad" ? await prepareMyriadBet(userId, it.params as unknown as MyBetParams, agent)
     : it.kind === "bet_sell" && (it.params as { venue?: string }).venue === "42" ? await prepareFortyTwoSell(userId, it.params as unknown as FtSellParams, agent)
     : it.kind === "bet_sell" && (it.params as { venue?: string }).venue === "myriad" ? await prepareMyriadSell(userId, it.params as unknown as MySellParams, agent)
+    : it.kind === "bet" && (it.params as { venue?: string }).venue === "probable" ? await prepareProbableBet(userId, it.params as unknown as PbBetParams, agent)
+    : it.kind === "bet_sell" && (it.params as { venue?: string }).venue === "probable" ? await prepareProbableSell(userId, it.params as unknown as PbSellParams, agent)
     : it.kind === "bet" && (it.params as { venue?: string }).venue === "predict.fun" ? await preparePredictfunBet(userId, it.params as unknown as PfBetParams, agent)
     : it.kind === "bet" ? await prepareBet(userId, it.params as unknown as BetParams, agent)
     : it.kind === "combo" ? await prepareCombo(userId, it.params as unknown as ComboParams, agent)

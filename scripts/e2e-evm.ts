@@ -245,7 +245,18 @@ const myb = await call("prepare_bet", { venue: "myriad", market_id: myM?.[1], ou
 const myq = myb.structuredContent?.intent;
 ok("Myriad bet card blocked on Balance (empty wallet)", myq?.quote?.venue === "Myriad" && Number(myq?.quote?.contracts) > 0 && noBal(myq), `${myq?.status} ${myq?.quote?.contracts} shares (${failed(myq) || myb.content?.[0]?.text?.slice(0, 140)})`);
 const pbl = await call("partner_markets", { app: "probable" });
-ok("Probable markets (read-only)", Boolean(pbl.structuredContent?.rows?.length) && /probable\.markets\/event\//.test(pbl.structuredContent?.rows?.[0]?.href ?? ""), pbl.structuredContent?.rows?.[0]?.title?.slice(0, 60));
+const pbId = /\[market_id (\d+)\]/.exec(pbl.content?.[0]?.text ?? "")?.[1];
+ok("Probable markets with ids", Boolean(pbl.structuredContent?.rows?.length) && Boolean(pbId) && /probable\.markets\/event\//.test(pbl.structuredContent?.rows?.[0]?.href ?? ""), `${pbl.structuredContent?.rows?.[0]?.title?.slice(0, 60)} (${pbId})`);
+for (const side of ["yes", "no"] as const) {
+  const pbb = await call("prepare_bet", { venue: "probable", market_id: pbId, side, usd: 2 });
+  const pbq = pbb.structuredContent?.intent, pbc = pbq?.checks ?? [];
+  const thin = pbc.find((c: { name: string; ok: boolean }) => c.name === "Order book" && !c.ok);
+  ok(`Probable ${side.toUpperCase()} card blocked on Balance (empty wallet)`, pbq?.quote?.venue === "Probable" && pbq?.quote?.chainId === 56 && noBal(pbq) && (Number(pbq?.quote?.contracts) > 0 || /Nobody is selling|Only about/.test(thin?.detail ?? "")) && pbc.some((c: { name: string }) => c.name === "Region"), `${pbq?.status} ${pbq?.quote?.contracts} shares at ${pbq?.quote?.price} (${failed(pbq) || pbb.content?.[0]?.text?.slice(0, 140)})`);
+}
+const pbs = await call("prepare_sell_bet", { venue: "probable", market_id: pbId, side: "yes" });
+ok("Probable sell: empty wallet holds nothing", pbs.structuredContent?.intent?.checks?.some((c: { name: string; ok: boolean }) => c.name === "Holding" && !c.ok) ?? /hold no/i.test(pbs.content?.[0]?.text ?? ""), pbs.content?.[0]?.text?.slice(0, 120));
+const ppb = await call("partners", { name: "Probable" });
+ok("partners: Probable is live", ppb.structuredContent?.partner?.id === "probable" && ppb.structuredContent?.partner?.status === "live");
 const p42 = await call("partners", { name: "42.space" });
 ok("partners: 42 is live", p42.structuredContent?.partner?.id === "42" && p42.structuredContent?.partner?.status === "live");
 // ---- end lane A ----
@@ -344,6 +355,27 @@ for (const name of ["sUSDat", "USDat"]) {
     ok(`swap USDT to ${name} by name`, tq?.outSymbol?.toUpperCase() === sym.toUpperCase() && tq?.outAmount > 0 && (!name.includes("stock") || Boolean(tq?.stock)), `${tq?.outAmount} ${tq?.outSymbol} ${tq?.stock ?? ""} ${t.structuredContent?.intent?.status ?? t.content?.[0]?.text?.slice(0, 140)}`);
   }
 }
+
+// ---- lane F: crypto news, Telegram public channels, one X post (read only, 15 Dec 2026) ----
+{
+  const n = await call("news", { limit: 20 });
+  const it = (n.structuredContent?.items ?? []) as { title: string; url: string; source: string; publishedAt: string }[];
+  ok("news: at least 10 headlines with title, link, source and time", it.length >= 10 && it.every((i) => i.title && /^https?:\/\//.test(i.url) && i.source && !Number.isNaN(Date.parse(i.publishedAt))), `${it.length} items, failed: ${JSON.stringify(n.structuredContent?.failed ?? [])}`);
+  ok("news: list card rows", n.structuredContent?.view === "list" && (n.structuredContent?.rows ?? []).length === it.length);
+  const b = await call("news", { coin: "BNB", limit: 8 });
+  const bi = (b.structuredContent?.items ?? []) as { title: string; summary?: string; source: string }[];
+  ok("news: BNB items mention BNB", bi.length > 0 && bi.every((i) => /bnb|bsc/i.test(`${i.title} ${i.summary ?? ""}`) || /binance|bnb/i.test(i.source)), bi.map((i) => i.title).slice(0, 3).join(" | "));
+  const tg = await call("read_post", { link: "https://t.me/binance_announcements", limit: 3 });
+  const posts = (tg.structuredContent?.posts ?? []) as { url: string; text: string; publishedAt: string }[];
+  ok("read_post: Telegram channel returns posts", posts.length > 0 && posts.every((p) => /^https:\/\/t\.me\/binance_announcements\/\d+$/.test(p.url) && p.publishedAt), posts[0]?.url);
+  const tn = await call("news", { source: "telegram", limit: 5 });
+  ok("news: telegram source", (tn.structuredContent?.items ?? []).length > 0 && (tn.structuredContent?.items ?? []).every((i: { source: string }) => i.source.startsWith("Telegram @")));
+  const x = await call("read_post", { link: "https://x.com/jack/status/20" });
+  ok("read_post: public X post text", x.structuredContent?.post?.text === "just setting up my twttr" && x.structuredContent?.post?.handle === "@jack", x.content?.[0]?.text?.slice(0, 80));
+  const u = await call("news", { source: "nosuchsite" });
+  ok("news: unknown source says so", u.isError === true && /Unknown news source/.test(u.content?.[0]?.text ?? ""), u.content?.[0]?.text?.slice(0, 60));
+}
+// ---- end lane F ----
 
 // partners and points
 const pr =await call("partners", { name: "renaiss" });
