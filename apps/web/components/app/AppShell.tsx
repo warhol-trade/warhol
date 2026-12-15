@@ -1459,12 +1459,13 @@ function title(it: IntentView) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
   const n = (v: unknown) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 });
   if (it.kind === "perp_open") return `${q.side === "long" ? "Long" : "Short"} ${q.market} ${q.leverage}x with ${usd(Number(q.marginUsd))}`;
-  if (it.kind === "perp_close") return `Close ${q.market}`;
-  if (it.kind === "launch") return `Launch $${q.symbol} on pump.fun`;
+  if (it.kind === "perp_close") return `Close ${q.market}${q.venue && q.venue !== "Phoenix" ? ` on ${q.venue}` : ""}`;
+  if (it.kind === "launch") return `Launch $${q.symbol} on ${q.venue ?? "pump.fun"}`;
   if ((it.kind === "lend" || it.kind === "lend_withdraw") && q.view) return String((q.view as { t1?: string }).t1) + (q.vaultName ? ` (${q.vaultName})` : q.validator ? ` (${q.validator})` : "");
-  if (it.kind === "lend") return `Supply ${n(q.amount)} ${q.symbol} on Kamino`;
-  if (it.kind === "lend_withdraw") return `Withdraw ${n(q.amount)} ${q.symbol} from Kamino`;
-  if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : "Swap"} ${n(q.inAmount)} ${q.inSymbol} for ${n(q.outAmount)} ${q.outSymbol}`;
+  const lendAt = String(q.vaultName ?? (q.venue && q.venue !== "Kamino" ? `${q.venue}${q.chainName ? `, ${q.chainName}` : ""}` : "Kamino"));
+  if (it.kind === "lend") return `Supply ${n(q.amount)} ${q.symbol} on ${lendAt}`;
+  if (it.kind === "lend_withdraw") return `Withdraw ${q.all ? "all" : n(q.amount)} ${q.symbol} from ${lendAt}`;
+  if (it.kind === "swap") return `${q.purpose === "stake" ? "Stake" : q.purpose === "unstake" ? "Unstake" : q.bridge ? "Bridge" : "Swap"} ${n(q.inAmount)} ${q.inSymbol} for ${n(q.outAmount)} ${q.outSymbol}${q.chainId ? (q.bridge ? ` to ${q.toChainName}` : ` on ${q.chainName}`) : ""}`;
   if (it.kind === "convert") {
     const amt = (v: unknown, sym: unknown) => (sym === "USDC" || sym === "USDT" ? Number(v).toFixed(2) : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 }));
     return `Converted ${amt(q.inAmount, q.from)} ${q.from} to ${amt(q.outAmount, q.to)} ${q.to}`;
@@ -1489,7 +1490,9 @@ function KindMark({ it }: { it: IntentView }) {
   const q = (it.quote ?? {}) as Record<string, unknown>;
   const venue: Record<string, string> = { Kamino: "lend", "pump.fun": "launch", World: "bet", Phoenix: "perp_open" };
   const k = it.kind === "swap" && (q.purpose === "stake" || q.purpose === "unstake") ? "stake" : it.kind === "lend_withdraw" ? "lend" : it.kind === "automate" ? venue[String(q.venue)] ?? "perp_open" : it.kind;
-  const logo = KIND_LOGO[k];
+  const VLOGO: Record<string, string> = { Aster: "/partners/aster.png", HertzFlow: "/partners/hertzflow.png", Venus: "/partners/venus.png", Lista: "/partners/lista.png", Aave: "/protocols/aave.png", "42": "/partners/42.png", Myriad: "/partners/myriad.png", "predict.fun": "/partners/predict.png", Probable: "/partners/probable.png", "Four.meme": "/partners/fourmeme.png", Flap: "/partners/flap.png", Relay: "/protocols/relay.png" };
+  const evmLogo = q.chainId ? (q.pancake ? "/partners/pancakeswap.png" : VLOGO[String(q.venue)] ?? (it.kind === "swap" ? "/protocols/relay.png" : null)) : null;
+  const logo = evmLogo ?? VLOGO[String(q.venue)] ?? KIND_LOGO[k];
   if (it.kind === "combo") return <span className="ap-km duo"><img src="/protocols/world.png" alt="" /><img src="/protocols/phoenix.png" alt="" /></span>;
   return (
     <span className="ap-km">
