@@ -29,17 +29,34 @@ function allowed(raw: string | null): URL | null {
   return u;
 }
 
+/** The image type from the file's first bytes, or null. */
+function sniff(b: Uint8Array): string | null {
+  const at = (i: number, ...x: number[]) => x.every((v, k) => b[i + k] === v);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  if (at(4, 0x66, 0x74, 0x79, 0x70) && (at(8, 0x61, 0x76, 0x69, 0x66) || at(8, 0x61, 0x76, 0x69, 0x73))) return "image/avif";
+  const head = new TextDecoder().decode(b).trimStart().toLowerCase();
+  if (head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"))) return "image/svg+xml";
+  return null;
+}
+
 export async function GET(req: Request) {
   const u = allowed(new URL(req.url).searchParams.get("u"));
   if (!u) return new Response("bad url", { status: 400 });
   const r = await fetch(u, { redirect: "follow", headers: { accept: "image/*" }, signal: AbortSignal.timeout(6000) }).catch(() => null);
   if (!r || !r.ok || !r.body) return new Response("not found", { status: 404 });
   if (r.url && !allowed(r.url)) return new Response("bad redirect", { status: 400 });
-  const type = r.headers.get("content-type") ?? "";
-  if (!/^image\/(png|jpe?g|gif|webp|avif|svg\+xml)/i.test(type)) return new Response("not an image", { status: 415 });
+  const said = r.headers.get("content-type") ?? "";
+  const okType = (t: string) => /^image\/(png|jpe?g|gif|webp|avif|svg\+xml)/i.test(t);
+  // some hosts send a broken label ("image/image/jpeg"): when the label is image-ish, trust the file's first bytes instead
+  if (!okType(said) && !/^image\//i.test(said) && !/octet-stream|^$/i.test(said)) return new Response("not an image", { status: 415 });
   if (Number(r.headers.get("content-length") ?? 0) > MAX) return new Response("too big", { status: 413 });
   const raw = await r.arrayBuffer();
   if (raw.byteLength > MAX) return new Response("too big", { status: 413 });
+  const type = sniff(new Uint8Array(raw.slice(0, 512))) ?? (okType(said) ? said : null);
+  if (!type) return new Response("not an image", { status: 415 });
   const out = await shrink(raw, type);
   return new Response(new Blob([out.body as BlobPart]), {
     headers: {

@@ -356,8 +356,8 @@ function spec(it,q){const k=it.kind;
   const venue=pfn?vn+", BNB Chain":"World";
   // the event is the question ("When will Bitcoin hit $150k?"); the market is the option ("by December 31, 2027")
   const qn=esc(q.eventTitle||q.title||"this market"),opt=q.eventTitle&&q.title?esc(q.title):"";
-  if(k==="bet")return {top,t1:qn,t2:[null,side+(opt?", "+opt:"")],amt:usd(it.usd),amt2:q.payoutIfWinUsd!=null?"pays "+usd(q.payoutIfWinUsd):"",app:[jp,vn],
-   rows:[["Price",q.price!=null?num(q.price*100,q.price<0.01?3:1)+"¢"+(q.impliedPct!=null?", "+num(q.impliedPct,0)+"% chance":""):"n/a"],[pfn?(q.venue==="42"?"Tokens, about":"Shares, about"):"Contracts, about",num(q.contracts,2)],["Market",venue],pfn&&["Paid in",esc(q.payWith||"USDT")+" on BNB Chain"],q.payoutNote&&["Payout",esc(q.payoutNote)],q.closeTime&&["Closes",closes(q.closeTime)],conv,gasr,lim]};
+  if(k==="bet")return {top,t1:qn,t2:[null,(q.outcome?"Your pick: ":"")+side+(opt?", "+opt:"")],amt:usd(it.usd),amt2:q.payoutIfWinUsd!=null?"pays "+usd(q.payoutIfWinUsd):"",app:[jp,vn],
+   rows:[q.outcome&&["Your pick",side],q.venue==="42"&&q.payoutIfWinUsd!=null&&it.usd?["If it wins, about",usd(q.payoutIfWinUsd)+" ("+num(q.payoutIfWinUsd/it.usd,2)+"x)","ok"]:null,[q.venue==="42"?"Token price":"Price",q.price!=null?num(q.price*100,q.price<0.01?3:1)+"¢"+(q.impliedPct!=null?", "+num(q.impliedPct,0)+"% chance":""):"n/a"],[pfn?(q.venue==="42"?"Tokens, about":"Shares, about"):"Contracts, about",num(q.contracts,2)],["Market",venue],pfn&&["Paid in",esc(q.payWith||"USDT")+" on BNB Chain"],q.payoutNote&&["Payout",esc(q.payoutNote)],q.closeTime&&["Closes",closes(q.closeTime)],conv,gasr,lim]};
   if(q.claim)return {top,t1:qn,t2:[null,"Claim "+(q.valueUsd!=null?usd(q.valueUsd)+" ":"")+"from "+vn],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in "+esc(q.payOut||"USDT"),app:[jp,vn],
    rows:[["Winning outcome",side],["Tokens",num(q.contracts,2)],["Market",venue+", result final"],gasr]};
   return {top,t1:qn,t2:[null,"Sell "+side+(opt?", "+opt:"")],amt:q.valueUsd!=null?usd(q.valueUsd):"",amt2:"back in "+(q.payOut==="CASH"?"CASH (World)":esc(q.payOut||"USDC")),app:[jp,vn],
