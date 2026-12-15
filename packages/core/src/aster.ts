@@ -80,10 +80,38 @@ const CG: Record<string, string> = { BTC: "bitcoin", ETH: "ethereum", BNB: "bina
 
 // ---------- public data ----------
 
+/** A market's coin logo for cards: Warhol's own for ETH, BNB and SOL, else CoinGecko's (cached a day). */
+const LOGOS: Record<string, string> = { ETH: "/tokens/eth.png", BNB: "/tokens/bnb.png", SOL: "/tokens/sol.png" };
+const logoCache = new Map<string, { at: number; v: string | null }>();
+export async function asterCoinLogo(base: string): Promise<string | null> {
+  const b = base.toUpperCase().replace(/^1000/, "");
+  if (LOGOS[b]) { const { env } = await import("./env"); return env.publicUrl + LOGOS[b]; }
+  const hit = logoCache.get(b);
+  if (hit && Date.now() - hit.at < 86_400_000) return hit.v;
+  const { searchCoin } = await import("./coingecko");
+  const v = (await searchCoin(b).catch(() => null))?.image ?? null;
+  logoCache.set(b, { at: Date.now(), v });
+  return v;
+}
+
 class AsterError extends Error { constructor(public code: number | null, msg: string) { super(msg); } }
 
-async function asterFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000), headers: { ...(init?.body ? { "content-type": "application/x-www-form-urlencoded" } : {}), "user-agent": "warhol/1", ...(init?.headers ?? {}) } });
+/**
+ * Where Aster calls go out from. The API runs in the US (Vercel) and Aster refuses US connections, so when
+ * ASTER_RELAY_URL is set, calls go through Warhol's own server in Sydney (Caddy: /relay/aster/*, keyed). This only
+ * moves Warhol's server; users in the countries Aster does not serve are still told so on every first Aster card.
+ */
+function asterRoute(url: string): { url: string; headers: Record<string, string> } {
+  const relay = process.env.ASTER_RELAY_URL, key = process.env.ASTER_RELAY_KEY;
+  if (!relay || !key) return { url, headers: {} };
+  const out = url.startsWith(ASTER_FAPI) ? `${relay}/relay/aster${url.slice(ASTER_FAPI.length)}`
+    : url.startsWith(ASTER_CHAINAPI) ? `${relay}/relay/asterchain${url.slice(ASTER_CHAINAPI.length)}` : url;
+  return out === url ? { url, headers: {} } : { url: out, headers: { "x-warhol-relay": key } };
+}
+
+async function asterFetch<T>(url0: string, init?: RequestInit): Promise<T> {
+  const { url, headers: via } = asterRoute(url0);
+  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000), headers: { ...(init?.body ? { "content-type": "application/x-www-form-urlencoded" } : {}), "user-agent": "warhol/1", ...(init?.headers ?? {}), ...via } });
   const t = await r.text();
   let j: any = null;
   try { j = JSON.parse(t); } catch { /* not json */ }
@@ -350,7 +378,7 @@ export async function asterOpenQuote(acct: Pick<Account, "limits" | "userId">, f
   const gasPlan = fees && pl.checks.every((c) => c.ok) ? await planEvmGas(acct.userId, "bnb", from, ((GAS.approve + GAS.deposit) * feeOf(fees) * 13n) / 10n, 0n) : null;
   if (gasPlan) pl.checks.push({ name: "Fees", ok: gasPlan.ok, detail: `${gasPlan.detail} (for the deposit into Aster)` });
   const quote = {
-    venue: "Aster", venueLogo: LOGO, url: `${ASTER_URL}/${pl.sym.symbol}`, market: pl.sym.baseAsset, symbol: pl.sym.symbol, side: p.side, marginUsd: pl.usedMargin, askedMarginUsd: p.marginUsd, leverage: p.leverage,
+    venue: "Aster", venueLogo: LOGO, logo: await asterCoinLogo(pl.sym.baseAsset), url: `${ASTER_URL}/${pl.sym.symbol}`, market: pl.sym.baseAsset, symbol: pl.sym.symbol, side: p.side, marginUsd: pl.usedMargin, askedMarginUsd: p.marginUsd, leverage: p.leverage,
     notionalUsd: pl.notional, size: Number(pl.qty), qty: pl.qty, markPrice: pl.price ? Number(pl.price) : pl.mark, estLiquidationPrice: pl.liq, feeUsd: pl.fee, takerFeePct: ASTER_TAKER_PCT,
     takeProfit: p.takeProfit ?? null, stopLoss: p.stopLoss ?? null, limitPrice: pl.price ? Number(pl.price) : null, marginMode: p.marginMode ?? "isolated", maxLeverage: pl.maxLev,
     depositUsdt: pl.deposit, enable: pl.enable, asterRows: pl.rows, offchain: true,
