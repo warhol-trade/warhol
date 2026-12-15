@@ -11,6 +11,7 @@
  * Backends: "local" (keys decrypted in this process; development and the transition) and "remote"
  * (the warhol-signer service over a Unix socket; the only process with the master key).
  */
+import { warholRouter } from "./warhol-router-abi";
 import {
   createKeyPairFromBytes, getAddressFromPublicKey, signBytes,
   type Address, type MessagePartialSigner, type SignatureBytes, type SignatureDictionary, type Transaction, type TransactionPartialSigner,
@@ -105,7 +106,7 @@ export async function checkEvmScope(who: Who, scope: SignScope, kind: EvmSignKin
         || (select coalesce(array_agg((x #>> '{}')::int), '{}') from jsonb_array_elements(case when jsonb_typeof(i.quote->'gasFrom') = 'array' then i.quote->'gasFrom' else '[]'::jsonb end) x)) as bring_ids
     from intents i join wallets w on w.user_id = i.user_id where i.id = ${scope.intentId}`;
   const r = rows[0];
-  const ctx = { signer, scope: "intent" as const, intentChainId: r?.chain_id == null ? null : Number(r.chain_id), userEvmAddress: (r?.evm_address as string) ?? null, bringChainIds: ((r?.bring_ids as number[] | null) ?? []).map(Number) };
+  const ctx = { signer, warholRouter: warholRouter(), scope: "intent" as const, intentChainId: r?.chain_id == null ? null : Number(r.chain_id), userEvmAddress: (r?.evm_address as string) ?? null, bringChainIds: ((r?.bring_ids as number[] | null) ?? []).map(Number) };
   for (const p of payloads) evmPolicy(kind, p, ctx);
 }
 

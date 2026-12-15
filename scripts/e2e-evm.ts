@@ -405,6 +405,34 @@ for (const name of ["sUSDat", "USDat"]) {
 }
 // ---- end lane G ----
 
+// ---- lane R: Warhol Router flag (prepare-only, 15 Dec 2026) ----
+// With WARHOL_ROUTER_BNB unset on the server, BNB Chain cards prepare exactly as before: no router on the card.
+// Set WARHOL_E2E_ROUTER=1 when the server under test has the router configured: then the cards must carry it.
+{
+  const rOn = process.env.WARHOL_E2E_ROUTER === "1";
+  const rCases: [string, string, Record<string, unknown>][] = [
+    ["send USDT on BNB Chain", "prepare_withdraw", { asset: "USDT", amount: 1, to: friend, chain: "bnb" }],
+    ["send BNB", "prepare_withdraw", { asset: "BNB", amount: 0.01, to: friend, chain: "bnb" }],
+    ["swap USDT to CAKE on BNB Chain", "prepare_swap", { from: "USDT", to: "CAKE", amount: 5, chain: "bnb" }],
+    ["Venus supply USDT", "prepare_lend", { symbol: "USDT", amount: 5, venue: "venus" }],
+    ["Lista deposit USDT", "prepare_lend", { symbol: "USDT", amount: 5, venue: "lista" }],
+    ["Lista deposit BNB", "prepare_lend", { symbol: "BNB", amount: 0.01, venue: "lista" }],
+    ["Aave supply USDT on BNB Chain", "prepare_lend", { symbol: "USDT", amount: 5, chain: "bnb" }],
+    ["vault deposit USDT", "prepare_lend", { symbol: "USDT", amount: 5, venue: "vault" }],
+  ];
+  for (const [label, tool, args] of rCases) {
+    const r = await call(tool, args);
+    const it = r?.structuredContent?.intent;
+    const checks: { name: string; ok: boolean }[] = it?.checks ?? [];
+    const routed = Boolean(it?.quote?.router);
+    // a swap may still pick Relay with the router on (PancakeSwap only within 0.3% of Relay), so only "off" is strict there
+    const routeOk = rOn ? (routed || tool === "prepare_swap") : !routed;
+    ok(`router ${rOn ? "on" : "off"}: ${label} prepares${rOn ? "" : " with no router"}`, Boolean(it?.id) && routeOk && checks.some((c) => c.name === "Balance" && !c.ok),
+      `${it?.quote?.venue ?? r?.content?.[0]?.text?.slice(0, 80)}${routed ? " via Warhol Router" : ""}; failing ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
+  }
+}
+// ---- end lane R ----
+
 // partners and points
 const pr =await call("partners", { name: "renaiss" });
 ok("partners: Renaiss card", pr.structuredContent?.view === "partner" && pr.structuredContent?.partner?.id === "renaiss");

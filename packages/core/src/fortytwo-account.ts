@@ -15,6 +15,7 @@ import { baseChecks, insertIntent } from "./intents";
 import { bnbChain, feeCheck, fmtUnits, gasFields, getJson, sendBnbCalls } from "./bnb-bets";
 import { FT_GAS, FT_ROUTER, fortyTwoMarket, ftUrl, pickOutcome, type FtMarket } from "./fortytwo";
 import type { ListRow } from "./partner-markets";
+import { afterFee, routerAtRun, routerFeeCheck, routerFtClaimCalls, routerOk, routerQuote } from "./warhol-router";
 
 const API = "https://rest.ft.42.space/api/v1";
 const SRC = "42 API (rest.ft.42.space)";
@@ -122,7 +123,9 @@ export async function prepareFortyTwoClaim(userId: string, p: FtClaimParams, age
   const wantName = p.outcome || p.side ? pickOutcome(m.outcomes, p.outcome, p.side, "42").name : null;
   const mine = s.winners.filter((h) => h.raw > 0n && (!wantName || h.o.name === wantName));
   const winName = s.st.isFinalised ? (s.winners.map((h) => h.o.name).join(", ") || "none") : null;
+  const rq = await routerOk(m.address) ? routerQuote(null) : null;
   const checks: Check[] = await baseChecks(acct, 0);
+  routerFeeCheck(checks, rq);
   checks.push({ name: "42 market", ok: s.version > 0 && /usdt/i.test(m.collateralSymbol), detail: s.version > 0 ? `A 42 market (v${s.version}) paid in ${m.collateralSymbol}` : "42's router does not list this contract as a market" });
   const final = s.st.isFinalised && m.status === "finalised";
   checks.push({ name: "Final", ok: final, detail: final ? `42 made the result final: ${winName} won` : m.status === "live" ? "This market is still open; sell instead, or wait for the result" : `42 says this market is ${m.status}; claims open once the result is final` });
@@ -134,6 +137,7 @@ export async function prepareFortyTwoClaim(userId: string, p: FtClaimParams, age
   if (final && total > 0n) {
     try {
       out = await claimPayout(m.address, from, mine.map((h) => BigInt(h.o.tokenId)), mine.map((h) => h.raw));
+      if (rq) out = afterFee(out, rq.feeBps);
       if (out === 0n) checks.push({ name: "Claim check", ok: false, detail: "42 would pay nothing for these tokens" });
     }
     catch (e) { checks.push({ name: "Claim check", ok: false, detail: `42 refused the claim in a dry run: ${(e as Error).message.split("\n")[0]}` }); }
@@ -146,7 +150,7 @@ export async function prepareFortyTwoClaim(userId: string, p: FtClaimParams, age
     venue: "42", provider: "fortytwo", claim: true, ...bnbChain(), marketId: getAddress(m.address), eventTitle: m.question, title: null, image: m.image ?? null, logo: "/partners/42.png",
     side: yesNo ? top.name.toLowerCase() : "yes", outcome: yesNo ? null : mine.map((h) => h.o.name).join(", ") || top.name,
     tokenIds: mine.map((h) => h.o.tokenId), amountsRaw: mine.map((h) => h.raw.toString()), contracts: fmtUnits(total),
-    valueUsd: value, payOut: m.collateralSymbol || "USDT", from, url: ftUrl(m), ...gasFields(plan), asOf: new Date().toISOString(), source: `${SRC} and the market contract on BNB Chain`,
+    valueUsd: value, payOut: m.collateralSymbol || "USDT", from, url: ftUrl(m), router: rq, ...gasFields(plan), asOf: new Date().toISOString(), source: `${SRC} and the market contract on BNB Chain`,
   };
   return insertIntent(acct, "bet_sell", { ...p, venue: "42", claim: true }, quote, 0, checks, agent);
 }
@@ -165,8 +169,11 @@ export async function runFortyTwoClaim(userId: string, it: IntentView): Promise<
     if (h && h.raw > 0n) { ids.push(BigInt(id)); amounts.push(h.raw); }
   }
   if (!ids.length) throw new Error("No winning tokens left in the wallet to claim. Nothing was sent.");
-  await claimPayout(m.address, from, ids, amounts);
-  return sendBnbCalls(userId, from, { intentId: it.id }, [ftClaimCall(from, m.address, ids, amounts)], "42", FT_GAS);
+  const payout = await claimPayout(m.address, from, ids, amounts);
+  const router = routerAtRun(q);
+  // through the router: at least what the dry run pays, less Warhol's fee and 0.5% for rounding
+  const calls = router ? await routerFtClaimCalls(router, from, m.address, ids, amounts, (afterFee(payout, router.feeBps) * 995n) / 1000n) : [ftClaimCall(from, m.address, ids, amounts)];
+  return sendBnbCalls(userId, from, { intentId: it.id }, calls, "42", FT_GAS);
 }
 
 // ---------- categories, 24h moves, leaderboard ----------

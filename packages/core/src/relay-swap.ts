@@ -18,6 +18,7 @@ import { bnbStock, parseStockQuery } from "./bnb-stocks";
 import { GAS } from "./gas";
 import { fees } from "./config";
 import { curveAmount, curveCalls, curveOf, curveQuote, type CurveInfo } from "./bnb-curve";
+import { pancakeCloseEnough, pancakeQuote, pancakeRequote, routerAtRun, routerFeeCheck, routerOk, routerQuote, routerSwapCalls, type PancakeRoute } from "./warhol-router";
 import type { WalletSigner } from "./signer";
 import { ensureEvmAddress, getAccount } from "./users";
 import type { Check, IntentView } from "./intents";
@@ -224,14 +225,25 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
   const q = await quoteRoute(from, recipient, tin, tout, atoms, slippageBps);
   if (q.steps.some((s) => s.kind !== "transaction")) throw new Error("This route needs a kind of signature Warhol does not give. Try another token or amount.");
 
-  const outAmount = Number(formatUnits(BigInt(q.details.currencyOut.amount), tout.decimals));
-  const minOut = Number(formatUnits(BigInt(q.details.currencyOut.minimumAmount ?? q.details.currencyOut.amount), tout.decimals));
+  // Warhol Router on: PancakeSwap through the router when it pays within 0.3% of Relay's route, else Relay as before
+  let pancake: PancakeRoute | null = null;
+  const rq0 = k === "bnb" && !bridge && await routerOk(null) ? routerQuote(null) : null;
+  if (rq0) {
+    const pq = await pancakeQuote(tin.address, tout.address, atoms, rq0.feeBps).catch(() => null);
+    if (pq && pancakeCloseEnough(BigInt(pq.out), BigInt(q.details.currencyOut.amount))) pancake = pq;
+  }
+  const outRaw = pancake ? BigInt(pancake.out) : BigInt(q.details.currencyOut.amount);
+  const minRaw = pancake ? (outRaw * BigInt(10000 - slippageBps)) / 10000n : BigInt(q.details.currencyOut.minimumAmount ?? q.details.currencyOut.amount);
+  const outAmount = Number(formatUnits(outRaw, tout.decimals));
+  const minOut = Number(formatUnits(minRaw, tout.decimals));
   const inUsd = q.details.currencyIn.amountUsd != null ? Number(q.details.currencyIn.amountUsd) : null;
   const outUsd = q.details.currencyOut.amountUsd != null ? Number(q.details.currencyOut.amountUsd) : null;
   const impact = Math.abs(Number(q.details.totalImpact?.percent ?? 0));
   const usd = inUsd ?? outUsd ?? 0;
 
+  const router = pancake && rq0 ? routerQuote(usd * rq0.feeBps / 10_000) : null;
   const checks: Check[] = await baseChecks(acct, usd);
+  routerFeeCheck(checks, router);
   const newTok = !tout.verified;
   checks.splice(1, 0, {
     name: "Token", ok: !newTok || usd <= EVM_NEW_TOKEN_MAX_USD,
@@ -246,7 +258,8 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
 
   // fee: Relay's own gas figures for each transaction, at today's gas price
   const fees = await feeFields(k as EvmChainKey);
-  const costWei = txItems(q).reduce((a, { item }) => a + BigInt(item.data.gas ?? "350000"), 0n) * feeOf(fees) * 13n / 10n;
+  const pancakeTxs = tin.address === ZERO ? 1 : 2;
+  const costWei = (pancake ? BigInt(pancakeTxs) * 300_000n : txItems(q).reduce((a, { item }) => a + BigInt(item.data.gas ?? "350000"), 0n)) * feeOf(fees) * 13n / 10n;
   const spendNative = tin.address === ZERO ? atoms : 0n;
   const plan = haveRaw >= atoms ? await planEvmGas(userId, k as EvmChainKey, from, costWei, spendNative) : null;
   if (plan) checks.push({ name: "Fees", ok: plan.ok, detail: plan.detail });
@@ -254,15 +267,16 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
   const quote = {
     purpose: "swap", venue: "Relay", chain: k, chainId: CHAINS[k].chainId, chainName: CHAINS[k].name, chainLogo: CHAINS[k].logo,
     toChain: kd, toChainName: CHAINS[kd].name, toChainLogo: CHAINS[kd].logo, bridge, recipient,
-    route: [bridge ? `Relay, ${CHAINS[k].name} to ${CHAINS[kd].name}` : `Relay on ${CHAINS[k].name}`],
+    route: [pancake ? `PancakeSwap ${pancake.kind.toUpperCase()} via Warhol Router` : bridge ? `Relay, ${CHAINS[k].name} to ${CHAINS[kd].name}` : `Relay on ${CHAINS[k].name}`],
+    ...(pancake ? { pancake, router, relayOutAmount: Number(formatUnits(BigInt(q.details.currencyOut.amount), tout.decimals)) } : {}),
     inMint: tin.address, inSymbol: tin.symbol, inName: tin.name, inAmount, inIcon: tin.logo, inDecimals: tin.decimals,
     outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, ...(tout.stock ? { stock: tout.stock } : {}), outAmount, minOut, outIcon: tout.logo, outDecimals: tout.decimals,
     inUsd, outUsd, priceImpactPct: impact, slippagePct: slippageBps / 100,
     rate: `1 ${tin.symbol} = ${(outAmount / inAmount).toPrecision(6)} ${tout.symbol}`,
-    raw: { inAmount: atoms.toString(), outAmount: q.details.currencyOut.amount, slippageBps, otherAmountThreshold: q.details.currencyOut.minimumAmount ?? q.details.currencyOut.amount },
-    txs: txItems(q).length, arrivesInSec: q.details.timeEstimate ?? null,
+    raw: { inAmount: atoms.toString(), outAmount: outRaw.toString(), slippageBps, otherAmountThreshold: minRaw.toString() },
+    txs: pancake ? pancakeTxs : txItems(q).length, arrivesInSec: pancake ? null : q.details.timeEstimate ?? null,
     gas: plan && plan.ok ? (plan.mode === "tank" ? { by: "warhol", usd: plan.usd } : { by: "you" }) : null, gasFrom: gasFromOf(plan),
-    gasNote: plan?.detail ?? null, asOf: new Date().toISOString(), source: "Relay quote (api.relay.link)",
+    gasNote: plan?.detail ?? null, asOf: new Date().toISOString(), source: pancake ? "PancakeSwap quote (on chain), compared with Relay's (api.relay.link)" : "Relay quote (api.relay.link)",
   };
   return insertIntent(acct, "swap", { ...p, chain: k, toChain: kd }, quote, usd, checks, agent);
 }
@@ -271,6 +285,7 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
 export async function runEvmSwap(userId: string, it: IntentView): Promise<{ hash: string; requestId: string | null }> {
   const q = it.quote as Record<string, any>;
   if (q.curve) return runCurveSwap(userId, it);
+  if (q.pancake) return runPancakeSwap(userId, it);
   const k = q.chain as EvmChainKey, scope = { intentId: it.id };
   const acct = (await getAccount(userId))!;
   const from = acct.evmAddress;
@@ -543,7 +558,8 @@ async function prepareCurveSwap(userId: string, acct: NonNullable<Awaited<Return
   const atoms = curveAmount(ci, buy, atoms0);
   if (atoms <= 0n) throw new Error("The amount is too small.");
   const slippageBps = Math.min(1000, Math.max(50, p.slippageBps ?? CURVE_DEFAULT_SLIPPAGE_BPS));
-  const qv = await curveQuote(ci, buy, coin.address, atoms, from).catch((e) => { throw new Error(`${ci!.venue} would not quote this trade: ${(e as Error).message.split("\n")[0]}`); });
+  const rq = await routerOk(coin.address) ? routerQuote(null) : null;
+  const qv = await curveQuote(ci, buy, coin.address, atoms, from, rq?.feeBps ?? 0).catch((e) => { throw new Error(`${ci!.venue} would not quote this trade: ${(e as Error).message.split("\n")[0]}`); });
   if (qv.out <= 0n) throw new Error(`${ci.venue} quotes nothing for this amount.`);
   const minOutRaw = qv.out * BigInt(10000 - slippageBps) / 10000n;
   const outAmount = Number(formatUnits(qv.out, tout.decimals));
@@ -556,7 +572,9 @@ async function prepareCurveSwap(userId: string, acct: NonNullable<Awaited<Return
   const inUsd = buy ? (px != null ? inAmt * px : null) : null;
   const outUsd = buy ? null : (px != null ? outAmount * px : null);
 
+  const router = rq ? routerQuote(usd * rq.feeBps / 10_000) : null;
   const checks: Check[] = await baseChecks(acct, usd);
+  routerFeeCheck(checks, router);
   checks.splice(1, 0, buy
     ? { name: "Token", ok: usd <= EVM_NEW_TOKEN_MAX_USD, detail: usd <= EVM_NEW_TOKEN_MAX_USD ? `${coin.symbol} is a new coin on ${ci.venue}'s bonding curve: high risk, capped at $${EVM_NEW_TOKEN_MAX_USD}` : `Coins still on a bonding curve are capped at $${EVM_NEW_TOKEN_MAX_USD} a buy` }
     : { name: "Token", ok: true, detail: `${coin.symbol} sells back into ${ci.venue}'s bonding curve` });
@@ -571,7 +589,7 @@ async function prepareCurveSwap(userId: string, acct: NonNullable<Awaited<Return
   const quote = {
     purpose: "swap", venue: ci.venue, chain: "bnb", chainId: CHAINS.bnb.chainId, chainName: CHAINS.bnb.name, chainLogo: CHAINS.bnb.logo,
     toChain: "bnb", toChainName: CHAINS.bnb.name, toChainLogo: CHAINS.bnb.logo, bridge: false, recipient: from,
-    route: [`${ci.venue} bonding curve`], curve: { venue: ci.venue, manager: ci.manager, quoteToken: ci.quoteToken, progressPct: ci.progressPct, buy, coin: coin.address },
+    route: [`${ci.venue} bonding curve`], router, curve: { venue: ci.venue, manager: ci.manager, quoteToken: ci.quoteToken, progressPct: ci.progressPct, buy, coin: coin.address },
     coinUrl: curveLink(ci.venue, coin.address),
     inMint: tin.address, inSymbol: tin.symbol, inName: tin.name, inAmount: inAmt, inIcon: tin.logo, inDecimals: tin.decimals,
     outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, outAmount, minOut, outIcon: tout.logo, outDecimals: tout.decimals,
@@ -596,9 +614,10 @@ async function runCurveSwap(userId: string, it: IntentView): Promise<{ hash: str
   if (!ci || ci.venue !== q.curve.venue || ci.manager.toLowerCase() !== String(q.curve.manager).toLowerCase())
     throw new Error(`${q.outSymbol === "BNB" ? q.inSymbol : q.outSymbol} left ${q.curve.venue}'s bonding curve since the card was made (it may be on PancakeSwap now). Ask again.`);
   const atoms = BigInt(q.raw.inAmount), minOut = BigInt(q.raw.otherAmountThreshold);
-  const fresh = await curveQuote(ci, buy, coin, atoms, from);
+  const router = routerAtRun(q);
+  const fresh = await curveQuote(ci, buy, coin, atoms, from, router?.feeBps ?? 0);
   if (fresh.out < minOut) throw new Error(`Price moved past the card's limit (at least ${Number(q.minOut).toPrecision(6)} ${q.outSymbol}). Ask again.`);
-  const calls = await curveCalls(ci, buy, coin, atoms, minOut, from);
+  const calls = await curveCalls(ci, buy, coin, atoms, minOut, from, router);
   const fees = await feeFields("bnb");
   const plan = await planEvmGas(userId, "bnb", from, BigInt(calls.length) * 300_000n * feeOf(fees) * 13n / 10n, q.inMint === ZERO ? atoms : 0n);
   if (!plan.ok) throw new Error(plan.detail);
@@ -606,6 +625,31 @@ async function runCurveSwap(userId: string, it: IntentView): Promise<{ hash: str
   let last = "";
   for (const call of calls) {
     const est = await estimateCost("bnb", from, call).catch((e) => { throw new Error(`${ci.venue} refused: ${(e as Error).message.split("\n")[0]}. Nothing more was sent.`); });
+    last = (await evmSend("bnb", { userId }, from, scope, call, est)).hash;
+  }
+  await repayEvmGas(userId, "bnb", from, scope);
+  return { hash: last, requestId: null };
+}
+
+/** Runs a confirmed PancakeSwap trade through the Warhol Router: same route quoted again, it must still pay the card's minimum. */
+async function runPancakeSwap(userId: string, it: IntentView): Promise<{ hash: string; requestId: string | null }> {
+  const q = it.quote as Record<string, any>, scope = { intentId: it.id };
+  const router = routerAtRun(q);
+  if (!router) throw new Error("This card was made for the Warhol Router, which is off now. Ask again.");
+  const acct = (await getAccount(userId))!;
+  const from = acct.evmAddress;
+  if (!from || from !== q.recipient) throw new Error("Wallet changed since the card was made");
+  const atoms = BigInt(q.raw.inAmount), minOut = BigInt(q.raw.otherAmountThreshold);
+  const fresh = await pancakeRequote(q.pancake as PancakeRoute, q.inMint, q.outMint, atoms, router.feeBps);
+  if (fresh < minOut) throw new Error(`Price moved past the card's limit (at least ${Number(q.minOut).toPrecision(6)} ${q.outSymbol}). Try again for a fresh price.`);
+  const calls = await routerSwapCalls(router, from, q.pancake as PancakeRoute, q.inMint, q.outMint, atoms, minOut);
+  const fees = await feeFields("bnb");
+  const plan = await planEvmGas(userId, "bnb", from, BigInt(calls.length) * 300_000n * feeOf(fees) * 13n / 10n, q.inMint === ZERO ? atoms : 0n);
+  if (!plan.ok) throw new Error(plan.detail);
+  await ensureEvmGas(userId, "bnb", from, plan, scope);
+  let last = "";
+  for (const call of calls) {
+    const est = await estimateCost("bnb", from, call).catch((e) => { throw new Error(`PancakeSwap refused: ${(e as Error).message.split("\n")[0]}. Nothing more was sent.`); });
     last = (await evmSend("bnb", { userId }, from, scope, call, est)).hash;
   }
   await repayEvmGas(userId, "bnb", from, scope);

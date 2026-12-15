@@ -10,6 +10,7 @@ import { estimateCost, evmClient, evmSend, feeFields, feeOf, type EvmCall } from
 import { repayEvmGas } from "./relay-swap";
 import { ensureEvmGas, gasFromOf, planEvmGas } from "./evm-gas";
 import { ensureEvmAddress, getAccount } from "./users";
+import { routerAtRun, routerFeeCheck, routerOk, routerQuote, routerVenusCalls } from "./warhol-router";
 import type { Check, IntentView } from "./intents";
 import { baseChecks, insertIntent } from "./intents";
 
@@ -84,7 +85,9 @@ export async function prepareVenus(userId: string, p: VenusParams, agent: string
   const units = all ? (p.withdraw ? sup.under : walletRaw) : parseUnits(String(p.amount), m.decimals);
   const amount = Number(formatUnits(units, m.decimals));
   const supplied = Number(formatUnits(sup.under, m.decimals)), inWallet = Number(formatUnits(walletRaw, m.decimals));
+  const rq = await routerOk(m.vToken) ? routerQuote((amount * (routerQuote(null)?.feeBps ?? 0)) / 10_000) : null;
   const checks: Check[] = await baseChecks(acct, p.withdraw ? 0 : amount);
+  routerFeeCheck(checks, rq);
   checks.push(p.withdraw
     ? { name: "Supplied", ok: sup.under > 0n && units <= sup.under, detail: `${supplied.toFixed(2)} ${sym} supplied on Venus` }
     : { name: "Balance", ok: units > 0n && walletRaw >= units, detail: `${inWallet.toFixed(2)} ${sym} on BNB Chain` });
@@ -95,7 +98,7 @@ export async function prepareVenus(userId: string, p: VenusParams, agent: string
   const quote = {
     venue: "Venus", market: "Venus core pool, BNB Chain", chain: "bnb", chainId: CHAINS.bnb.chainId, chainName: CHAINS.bnb.name, chainLogo: CHAINS.bnb.logo,
     symbol: sym, asset: m.asset, decimals: m.decimals, icon: `/tokens/${sym.toLowerCase()}.png`, logo: "/partners/venus.png", amount, units: units.toString(), usd: amount, all,
-    supplyApyPct: rate?.supplyApyPct ?? null, deposited: supplied, from,
+    supplyApyPct: rate?.supplyApyPct ?? null, deposited: supplied, from, router: rq,
     gas: plan && plan.ok ? (plan.mode === "tank" ? { by: "warhol", usd: plan.usd } : { by: "you" }) : null, gasFrom: gasFromOf(plan), gasNote: plan?.detail ?? null,
     asOf: new Date().toISOString(), source: "Venus core pool (api.venus.io rates, balances on chain)",
   };
@@ -124,8 +127,10 @@ export async function runVenus(userId: string, it: IntentView): Promise<string> 
   const units = BigInt(q.units);
   const withdraw = it.kind === "lend_withdraw";
   const vBal = withdraw && q.all ? (await suppliedRaw(q.from, m.vToken)).v : 0n;
-  let calls = venusCalls(q.symbol, units, withdraw, Boolean(q.all), vBal);
-  if (!withdraw) {
+  const router = routerAtRun(q);
+  const vHeld = router && withdraw && !q.all ? (await suppliedRaw(q.from, m.vToken)).v : vBal;
+  let calls = router ? await routerVenusCalls(router, q.from, m.vToken, m.asset, units, withdraw, Boolean(q.all), vHeld) : venusCalls(q.symbol, units, withdraw, Boolean(q.all), vBal);
+  if (!withdraw && !router) {
     const allowance = await evmClient("bnb").readContract({ address: m.asset, abi: ABI, functionName: "allowance", args: [getAddress(q.from), m.vToken] });
     if (allowance >= units) calls = calls.slice(1);
   }

@@ -8,13 +8,14 @@
  * Addresses: docs.42.space/for-developers/deployments and github.com/fortytwo-protocol/ft-contracts-public
  * deployments/56-core.json, checked on chain 15 Dec 2026.
  */
-import { encodeAbiParameters, encodeFunctionData, getAddress, parseAbi, parseUnits, zeroAddress, type Hex } from "viem";
+import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, getAddress, parseAbi, parseUnits, zeroAddress, type Hex } from "viem";
 import { evmClient, type EvmCall } from "./evm";
 import { ensureEvmAddress, getAccount } from "./users";
 import type { Check, IntentView } from "./intents";
 import { baseChecks, insertIntent } from "./intents";
 import { BSC_USDT, ERC20, bnbChain, feeCheck, fmtUnits, gasFields, getJson, sendBnbCalls, tokenBalance } from "./bnb-bets";
 import type { ListRow } from "./partner-markets";
+import { afterFee, routerAtRun, routerFeeCheck, routerFtBuyCalls, routerFtSellCalls, routerOk, routerQuote } from "./warhol-router";
 import { fortyTwoCategory, fortyTwoCategoryRows, fortyTwoChanges, fortyTwoLeaderboardRows, prepareFortyTwoClaim, runFortyTwoClaim } from "./fortytwo-account";
 
 const API = "https://rest.ft.42.space/api/v1";
@@ -141,11 +142,14 @@ export async function prepareFortyTwoBet(userId: string, p: FtBetParams, agent: 
   const dec = m.collateralDecimals ?? 18;
   const value = parseUnits(p.usd.toFixed(6), dec);
   const minsLeft = (Date.parse(m.endDate) - Date.now()) / 60_000;
+  const router = await routerOk(m.address) ? routerQuote(null) : null;
+  const rq = router ? routerQuote((p.usd * router.feeBps) / 10_000) : null;
   const checks: Check[] = await baseChecks(acct, p.usd);
+  routerFeeCheck(checks, rq);
   checks.push({ name: "Market", ok: m.status === "live" && minsLeft > 5, detail: m.status !== "live" ? `42 says this market is ${m.status}` : minsLeft > 5 ? `Open on 42 until ${m.endDate.slice(0, 16).replace("T", " ")} UTC` : "Trading on 42 closes in a few minutes" });
   checks.push({ name: "Minimum", ok: p.usd >= MIN_FT_BET_USD, detail: `42 bets start at $${MIN_FT_BET_USD} here` });
   let sim: Awaited<ReturnType<typeof simMint>> | null = null;
-  try { sim = await simMint(m.address, BigInt(o.tokenId), value); } catch (e) { checks.push({ name: "Quote", ok: false, detail: `42 could not price this: ${(e as Error).message.split("\n")[0]}` }); }
+  try { sim = await simMint(m.address, BigInt(o.tokenId), rq ? afterFee(value, rq.feeBps) : value); } catch (e) { checks.push({ name: "Quote", ok: false, detail: `42 could not price this: ${(e as Error).message.split("\n")[0]}` }); }
   const bal = await tokenBalance(BSC_USDT, from);
   checks.push({ name: "Balance", ok: bal >= value, detail: `${fmtUnits(bal).toFixed(2)} USDT on BNB Chain` });
   const plan = await feeCheck(userId, from, checks, 2, FT_GAS);
@@ -158,7 +162,7 @@ export async function prepareFortyTwoBet(userId: string, p: FtBetParams, agent: 
     price: tokens ? p.usd / tokens : o.price, impliedPct: null, contracts: tokens, payoutIfWinUsd: payout, profitIfWinUsd: payout != null ? payout - p.usd : null,
     minContracts: sim ? fmtUnits((sim.quote.otToUser * (10000n - SLIPPAGE_BPS)) / 10000n) : null, minTokensRaw: sim ? ((sim.quote.otToUser * (10000n - SLIPPAGE_BPS)) / 10000n).toString() : null,
     valueRaw: value.toString(), payWith: "USDT", from, closeTime: m.endDate, url: ftUrl(m),
-    payoutNote: "Winners share the whole pool, so the payout moves as others trade", ...gasFields(plan),
+    payoutNote: "Winners share the whole pool, so the payout moves as others trade", router: rq, ...gasFields(plan),
     asOf: new Date().toISOString(), source: FT_SOURCE,
   };
   return insertIntent(acct, "bet", { ...p, venue: "42" }, quote, p.usd, checks, agent);
@@ -172,10 +176,16 @@ export async function runFortyTwoBet(userId: string, it: IntentView): Promise<st
   const m = await fortyTwoMarket(q.marketId);
   if (m.status !== "live" || Date.parse(m.endDate) < Date.now() + 60_000) throw new Error("This 42 market is no longer open. Nothing was sent.");
   const tokenId = BigInt(q.tokenId), value = BigInt(q.valueRaw);
-  const fresh = await simMint(m.address, tokenId, value);
+  const router = routerAtRun(q);
+  const net = router ? afterFee(value, router.feeBps) : value;
+  const fresh = await simMint(m.address, tokenId, net);
   // the curve moved since the card: refuse rather than buy far fewer tokens than shown
   if (fresh.quote.otToUser < BigInt(q.minTokensRaw)) throw new Error("The price on 42 moved since the card was made. Nothing was sent; ask again.");
-  return sendBnbCalls(userId, from, { intentId: it.id }, await ftBuyCalls(from, m.address, tokenId, value, BigInt(q.minTokensRaw), ftGuess(fresh.quote.otToUser, fmtUnits(value))), "42", FT_GAS);
+  const guess = ftGuess(fresh.quote.otToUser, fmtUnits(net));
+  const calls = router
+    ? await routerFtBuyCalls(router, m.collateralAddress || BSC_USDT, from, m.address, tokenId, value, BigInt(q.minTokensRaw), decodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }], guess) as unknown as [bigint, bigint, bigint])
+    : await ftBuyCalls(from, m.address, tokenId, value, BigInt(q.minTokensRaw), guess);
+  return sendBnbCalls(userId, from, { intentId: it.id }, calls, "42", FT_GAS);
 }
 
 /** Approve USDT to the router if needed, then mint exactly `value` of USDT into the outcome token (at least minTokens). */
@@ -214,12 +224,14 @@ export async function prepareFortyTwoSell(userId: string, p: FtSellParams, agent
   const mine = held.filter((h) => h.raw > 0n);
   const pick = p.outcome || p.side ? held.find((h) => h.o === pickOutcome(m.outcomes, p.outcome, p.side, "42")) : mine.length === 1 ? mine[0] : null;
   if (!pick) throw new Error(mine.length ? `You hold more than one outcome here: ${mine.map((h) => h.o.name).join(", ")}. Say which to sell.` : "You hold no tokens of this 42 market.");
+  const rq = await routerOk(m.address) ? routerQuote(null) : null;
   const checks: Check[] = await baseChecks(acct, 0);
+  routerFeeCheck(checks, rq);
   checks.push({ name: "Holding", ok: pick.raw > 0n, detail: pick.raw > 0n ? `${fmtUnits(pick.raw).toFixed(2)} ${pick.o.name} tokens` : `No ${pick.o.name} tokens in this wallet` });
   checks.push({ name: "Market", ok: m.status === "live", detail: m.status === "live" ? "Open for selling on 42" : `42 says this market is ${m.status}; ask to claim once the result is final` });
   let out: bigint | null = null;
   if (pick.raw > 0n && m.status === "live") {
-    try { out = (await simRedeem(m.address, BigInt(pick.o.tokenId), pick.raw)).collateralToUser; } catch (e) { checks.push({ name: "Quote", ok: false, detail: `42 could not price this: ${(e as Error).message.split("\n")[0]}` }); }
+    try { out = (await simRedeem(m.address, BigInt(pick.o.tokenId), pick.raw)).collateralToUser; if (rq) out = afterFee(out, rq.feeBps); } catch (e) { checks.push({ name: "Quote", ok: false, detail: `42 could not price this: ${(e as Error).message.split("\n")[0]}` }); }
   }
   const plan = await feeCheck(userId, from, checks, 2, FT_GAS);
   const yesNo = /^(yes|no)$/i.test(pick.o.name);
@@ -228,7 +240,7 @@ export async function prepareFortyTwoSell(userId: string, p: FtSellParams, agent
     venue: "42", provider: "fortytwo", ...bnbChain(), marketId: getAddress(m.address), eventTitle: m.question, title: null, image: m.image ?? null, logo: "/partners/42.png",
     side: yesNo ? pick.o.name.toLowerCase() : "yes", outcome: yesNo ? null : pick.o.name, tokenId: pick.o.tokenId, contracts: fmtUnits(pick.raw), amountRaw: pick.raw.toString(),
     sellPrice: value != null && pick.raw > 0n ? value / fmtUnits(pick.raw) : null, valueUsd: value, minOutRaw: out != null ? ((out * (10000n - SLIPPAGE_BPS)) / 10000n).toString() : null,
-    payOut: "USDT", from, url: ftUrl(m), holdNote: "Selling before the end pays 42's redeem tax", ...gasFields(plan), asOf: new Date().toISOString(), source: FT_SOURCE,
+    payOut: "USDT", from, url: ftUrl(m), holdNote: "Selling before the end pays 42's redeem tax", router: rq, ...gasFields(plan), asOf: new Date().toISOString(), source: FT_SOURCE,
   };
   return insertIntent(acct, "bet_sell", { ...p, venue: "42" }, quote, 0, checks, agent);
 }
@@ -243,8 +255,11 @@ export async function runFortyTwoSell(userId: string, it: IntentView): Promise<s
   const have = await evmClient("bnb").readContract({ address: market, abi: OT, functionName: "balanceOf", args: [getAddress(from), tokenId] });
   const amount = have < BigInt(q.amountRaw) ? have : BigInt(q.amountRaw);
   if (amount <= 0n) throw new Error("No tokens of this outcome left in the wallet.");
-  const fresh = (await simRedeem(market, tokenId, amount)).collateralToUser;
+  const router = routerAtRun(q);
+  const gross = (await simRedeem(market, tokenId, amount)).collateralToUser;
+  const fresh = router ? afterFee(gross, router.feeBps) : gross;
   const floor = (BigInt(q.minOutRaw) * amount) / BigInt(q.amountRaw);
   if (fresh < floor) throw new Error("The price on 42 moved since the card was made. Nothing was sent; ask again.");
-  return sendBnbCalls(userId, from, { intentId: it.id }, await ftSellCalls(from, market, tokenId, amount, floor), "42", FT_GAS);
+  const calls = router ? await routerFtSellCalls(router, from, market, tokenId, amount, floor) : await ftSellCalls(from, market, tokenId, amount, floor);
+  return sendBnbCalls(userId, from, { intentId: it.id }, calls, "42", FT_GAS);
 }

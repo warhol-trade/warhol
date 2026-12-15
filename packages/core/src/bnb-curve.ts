@@ -9,6 +9,8 @@
  */
 import { encodeFunctionData, getAddress, parseAbi, zeroAddress } from "viem";
 import { evmClient } from "./evm";
+import { afterFee, routerCurveCalls } from "./warhol-router";
+import { fourSimBuy, fourSimSell } from "./four-probe";
 
 export const FOUR_TM2 = "0x5c952063c7fc8610FFDB798152D69F0B9550762b" as const;
 export const FOUR_HELPER = "0xF251F83e40a78868FcfA3FA4599Dad6494E46034" as const;
@@ -55,15 +57,25 @@ export async function curveOf(token: string, pair: string, user: string): Promis
 }
 
 /** What the curve pays for `amountIn` now. `buy`: amountIn is the quote token (BNB or e.g. USDT), out is the coin. */
-export async function curveQuote(ci: CurveInfo, buy: boolean, token: string, amountIn0: bigint, user: string): Promise<{ out: bigint; feeIn: bigint }> {
+export async function curveQuote(ci: CurveInfo, buy: boolean, token: string, amountIn0: bigint, user: string, routerFeeBps = 0): Promise<{ out: bigint; feeIn: bigint }> {
+  // through the Warhol Router with a fee: a buy puts in what is left after the fee, a sell pays out after it
+  if (routerFeeBps > 0) {
+    if (buy) return curveQuote(ci, buy, token, afterFee(amountIn0, routerFeeBps), user);
+    const r = await curveQuote(ci, buy, token, amountIn0, user);
+    return { out: afterFee(r.out, routerFeeBps), feeIn: r.feeIn };
+  }
   const c = evmClient("bnb"), t = getAddress(token), amountIn = curveAmount(ci, buy, amountIn0);
   if (ci.venue === "Four.meme") {
+    // the helper's numbers, then the real trade simulated from the user's address: the simulated amount wins when
+    // it runs (it counts transfer-tax coins honestly; for normal coins the two agree)
     if (buy) {
       const r = await c.readContract({ address: FOUR_HELPER, abi: FOUR, functionName: "tryBuy", args: [t, 0n, amountIn] });
-      return { out: r[2], feeIn: r[4] };
+      const sim = await fourSimBuy(t, ci.quoteToken, r[7], r[5], user).catch(() => null);
+      return { out: sim != null && sim > 0n ? sim : r[2], feeIn: r[4] };
     }
     const r = await c.readContract({ address: FOUR_HELPER, abi: FOUR, functionName: "trySell", args: [t, amountIn] });
-    return { out: r[2], feeIn: r[3] };
+    const sim = await fourSimSell(t, ci.quoteToken, amountIn, user).catch(() => null);
+    return { out: sim != null && sim > 0n ? sim : r[2], feeIn: r[3] };
   }
   const [inT, outT] = buy ? [ci.quoteToken, t] : [t, ci.quoteToken];
   const r = await c.simulateContract({ address: FLAP_PORTAL, abi: FLAP, functionName: "quoteExactInput", args: [{ inputToken: getAddress(inT), outputToken: getAddress(outT), inputAmount: amountIn }], account: getAddress(user) });
@@ -71,8 +83,9 @@ export async function curveQuote(ci: CurveInfo, buy: boolean, token: string, amo
 }
 
 /** The transactions, in order: an approve where the curve takes an ERC-20 (skipped when already approved), then the trade. */
-export async function curveCalls(ci: CurveInfo, buy: boolean, token: string, amountIn0: bigint, minOut: bigint, user: string): Promise<Call[]> {
+export async function curveCalls(ci: CurveInfo, buy: boolean, token: string, amountIn0: bigint, minOut: bigint, user: string, router?: { address: string; feeBps: number } | null): Promise<Call[]> {
   const c = evmClient("bnb"), t = getAddress(token), who = getAddress(user), amountIn = curveAmount(ci, buy, amountIn0);
+  if (router) return (await routerCurveCalls(router, ci.venue, ci.quoteToken, buy, t, amountIn, minOut, who)) as Call[];
   const spender = getAddress(ci.manager);
   const payToken = buy ? ci.quoteToken : t;
   const calls: Call[] = [];

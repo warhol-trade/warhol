@@ -17,6 +17,7 @@ import {
 } from "viem";
 import { publicKeyToAddress } from "viem/accounts";
 import { CHAINS, evmChainById } from "./chains/registry";
+import { ROUTER_ADMIN_SELECTORS, ROUTER_SELECTORS } from "./warhol-router-abi";
 
 export type EvmSignKind = "evm_tx" | "evm_typed" | "evm_message";
 export const EVM_KINDS: EvmSignKind[] = ["evm_tx", "evm_typed", "evm_message"];
@@ -89,6 +90,8 @@ export type EvmPolicyCtx = {
   userEvmAddress: string | null;
   /** Chains this intent brings money from before it runs (quote.bring), where it may also sign. */
   bringChainIds?: number[];
+  /** The configured Warhol Router on BNB Chain (WARHOL_ROUTER_BNB), or null when routing is off. */
+  warholRouter?: string | null;
 };
 
 /** Throws "Signer: …" when a payload breaks the rules. */
@@ -113,6 +116,15 @@ export function evmPolicy(kind: EvmSignKind, payload: Uint8Array, ctx: EvmPolicy
       if (tx.data && tx.data !== "0x") throw new Error("Signer: the gas tank only sends plain transfers");
       const cap = BigInt(Math.round(c.tank!.maxTopUp * 1e6)) * 10n ** BigInt(c.gas.decimals - 6);
       if ((tx.value ?? 0n) > cap) throw new Error(`Signer: gas top-up over the ${c.tank!.maxTopUp} ${c.gas.symbol} cap`);
+    }
+    // a Warhol Router action goes only to the router this server is configured with, and only on BNB Chain
+    const sel = tx.data && tx.data.length >= 10 ? tx.data.slice(0, 10).toLowerCase() : null;
+    // the router's owner functions (upgrade, allowlists, fees, rescue, ownership) are never signed from a user wallet
+    if (sel && ROUTER_ADMIN_SELECTORS.has(sel) && ctx.warholRouter && tx.to && getAddress(tx.to) === getAddress(ctx.warholRouter)) throw new Error("Signer: Warhol Router owner functions are never signed here");
+    if (sel && ROUTER_SELECTORS.has(sel)) {
+      const want = ctx.warholRouter ? getAddress(ctx.warholRouter) : null;
+      if (!want) throw new Error("Signer: Warhol Router calls are off (no router configured)");
+      if (Number(tx.chainId) !== 56 || !tx.to || getAddress(tx.to) !== want) throw new Error("Signer: Warhol Router calls only go to the configured router on BNB Chain");
     }
     return;
   }

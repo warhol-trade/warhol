@@ -17,6 +17,7 @@ import { estimateCost, evmClient, evmSend, feeFields, feeOf, type EvmCall } from
 import { repayEvmGas } from "./relay-swap";
 import { ensureEvmGas, gasFromOf, planEvmGas } from "./evm-gas";
 import { ensureEvmAddress, getAccount } from "./users";
+import { routerAtRun, routerFeeCheck, routerHasVault, routerOk, routerQuote, routerVaultDepositCalls, routerVaultRedeemCalls } from "./warhol-router";
 import type { Check, IntentView } from "./intents";
 import { baseChecks, insertIntent } from "./intents";
 import { llamaPools } from "./yields";
@@ -243,10 +244,14 @@ export async function prepareVault(userId: string, p: VaultParams, agent: string
   if (!from) throw new Error("Your EVM address is being set up. Try again in a moment.");
   const { checks: own, quote, calls } = await buildVaultCard(from, p);
   const checks: Check[] = [...await baseChecks(acct, p.withdraw ? 0 : quote.usd), ...own];
+  // deposits and plain withdrawals go through the Warhol Router when it is on and allowlists this vault (cooldowns stay direct)
+  const r0 = ["deposit", "withdraw", "redeem"].includes(quote.action) && await routerOk(null) ? routerQuote(null) : null;
+  const router = r0 && await routerHasVault(r0.address, quote.vault) ? routerQuote((quote.usd * r0.feeBps) / 10_000) : null;
+  routerFeeCheck(checks, router);
   const fees = await feeFields("bnb");
   const plan = checks.every((x) => x.ok) ? await planEvmGas(userId, "bnb", from, BigInt(calls.length) * 400_000n * feeOf(fees) * 13n / 10n, 0n) : null;
   if (plan) checks.push({ name: "Fees", ok: plan.ok, detail: plan.detail });
-  const q = { ...quote, gas: plan && plan.ok ? (plan.mode === "tank" ? { by: "warhol", usd: plan.usd } : { by: "you" }) : null, gasFrom: gasFromOf(plan), gasNote: plan?.detail ?? null };
+  const q = { ...quote, router, gas: plan && plan.ok ? (plan.mode === "tank" ? { by: "warhol", usd: plan.usd } : { by: "you" }) : null, gasFrom: gasFromOf(plan), gasNote: plan?.detail ?? null };
   return insertIntent(acct, p.withdraw ? "lend_withdraw" : "lend", { ...p, chain: "bnb", venue: "vault", vault: quote.vault }, q, p.withdraw ? 0 : quote.usd, checks, agent);
 }
 
@@ -268,8 +273,13 @@ export async function runVault(userId: string, it: IntentView): Promise<string> 
     if (cd[1] === 0n || cd[0] > BigInt(Math.floor(Date.now() / 1000))) throw new Error("Nothing has finished cooling down yet. Nothing was sent.");
   }
   if ((q.action === "redeem" || q.action === "cooldown") && shares === 0n) throw new Error(`Nothing left in ${v.name}`);
-  let calls = vaultCalls(v, q.action, q.from, units, shares);
-  if (q.action === "deposit") {
+  const router = routerAtRun(q);
+  let calls = !router ? vaultCalls(v, q.action, q.from, units, shares)
+    : q.action === "deposit" ? await routerVaultDepositCalls(router, q.from, v.address, v.asset, units, false)
+    : q.action === "withdraw" ? await routerVaultRedeemCalls(router, q.from, v.address, { assets: units }, false)
+    : q.action === "redeem" ? await routerVaultRedeemCalls(router, q.from, v.address, { assets: 0n, shares }, false)
+    : vaultCalls(v, q.action, q.from, units, shares);
+  if (q.action === "deposit" && !router) {
     const allowance = await c.readContract({ address: v.asset, abi: ABI, functionName: "allowance", args: [who, v.address] });
     if (allowance >= units) calls = calls.slice(1);
   }

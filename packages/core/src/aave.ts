@@ -9,6 +9,7 @@ import { estimateCost, evmClient, evmSend, feeFields, feeOf, type EvmCall } from
 import { repayEvmGas } from "./relay-swap";
 import { ensureEvmGas, gasFromOf, planEvmGas } from "./evm-gas";
 import { ensureEvmAddress, getAccount } from "./users";
+import { routerAaveCalls, routerAtRun, routerFeeCheck, routerOk, routerQuote } from "./warhol-router";
 import type { Check, IntentView } from "./intents";
 import { baseChecks, insertIntent } from "./intents";
 
@@ -133,7 +134,10 @@ export async function prepareAave(userId: string, p: AaveParams & { venue?: stri
   const supplied = Number(formatUnits(suppliedRaw, st.decimals)), inWallet = Number(formatUnits(walletRaw, st.decimals));
   const amount = p.amount === "all" ? (p.withdraw ? supplied : inWallet) : p.amount;
   const units = p.amount === "all" ? (p.withdraw ? suppliedRaw : walletRaw) : parseUnits(amount.toFixed(st.decimals), st.decimals);
+  // Aave v3 itself on BNB Chain goes through the Warhol Router when it is on (forks such as Kinza stay direct)
+  const rq = k === "bnb" && !fork && await routerOk(st.address) ? routerQuote((amount * (routerQuote(null)?.feeBps ?? 0)) / 10_000) : null;
   const checks: Check[] = await baseChecks(acct, p.withdraw ? 0 : amount);
+  routerFeeCheck(checks, rq);
   checks.push(p.withdraw
     ? { name: "Supplied", ok: suppliedRaw > 0n && units <= suppliedRaw, detail: `${supplied.toFixed(2)} ${st.symbol} supplied on ${venue}, ${CHAINS[k].name}` }
     : { name: "Balance", ok: units > 0n && walletRaw >= units, detail: `${inWallet.toFixed(2)} ${st.symbol} on ${CHAINS[k].name}` });
@@ -147,7 +151,7 @@ export async function prepareAave(userId: string, p: AaveParams & { venue?: stri
   const quote = {
     venue, market: fork ? `${fork.name}, ${CHAINS[k].name}` : `Aave v3, ${CHAINS[k].name}`, ...(fork ? { aavePool: pool, forkId: fork.id, logo: fork.logo, url: fork.url } : {}), chain: k, chainId: CHAINS[k].chainId, chainName: CHAINS[k].name, chainLogo: CHAINS[k].logo,
     symbol: st.symbol, asset: st.address, decimals: st.decimals, icon: `/tokens/${st.symbol.toLowerCase()}.png`, amount, units: units.toString(), usd: amount, all: p.amount === "all",
-    supplyApyPct: m.supplyApyPct, deposited: supplied, from,
+    supplyApyPct: m.supplyApyPct, deposited: supplied, from, router: rq,
     gas: plan && plan.ok ? (plan.mode === "tank" ? { by: "warhol", usd: plan.usd } : { by: "you" }) : null, gasFrom: gasFromOf(plan), gasNote: plan?.detail ?? null,
     asOf: new Date().toISOString(), source: fork ? `${fork.source}, getReserveData on chain` : "Aave v3 pool (getReserveData), on chain",
   };
@@ -173,8 +177,11 @@ export async function runAave(userId: string, it: IntentView): Promise<string> {
   // a fork's card carries its pool; it must still be one Warhol knows, on the card's chain
   const pool = (q.aavePool ? AAVE_FORKS.find((f) => f.pool.toLowerCase() === String(q.aavePool).toLowerCase() && f.chain === k)?.pool : AAVE_POOLS[k]) as `0x${string}` | undefined;
   if (!pool) throw new Error("Unknown lending pool");
-  let calls = aaveCalls(pool, q.asset, q.from, units, withdraw, Boolean(q.all));
-  if (!withdraw) {
+  const router = routerAtRun(q);
+  const routed = router ? await routerAaveCalls(router, pool, q.from, q.asset, units, withdraw, Boolean(q.all)) : null;
+  if (router && !routed) throw new Error("This pool does not go through the Warhol Router. Nothing was sent; ask again.");
+  let calls = routed ?? aaveCalls(pool, q.asset, q.from, units, withdraw, Boolean(q.all));
+  if (!withdraw && !routed) {
     const allowance = await evmClient(k).readContract({ address: q.asset, abi: ABI, functionName: "allowance", args: [getAddress(q.from), pool] });
     if (allowance >= units) calls = calls.slice(1);
   }

@@ -5,9 +5,10 @@
  * round trip: what the signer signs recovers to the key's own address.
  */
 import assert from "node:assert/strict";
-import { getAddress, parseEther, recoverMessageAddress, recoverTransactionAddress, serializeTransaction, type Hex, type TransactionSerializable } from "viem";
+import { encodeFunctionData, getAddress, parseEther, recoverMessageAddress, recoverTransactionAddress, serializeTransaction, type Hex, type TransactionSerializable } from "viem";
 import { encodeTyped, evmAddressOfSecret, evmPolicy, evmSign, newEvmSecret, type EvmPolicyCtx } from "../packages/core/src/evm-sign";
 import { CHAINS } from "../packages/core/src/chains/registry";
+import { ROUTER_ABI, ROUTER_ADMIN_ABI } from "../packages/core/src/warhol-router-abi";
 
 const secret = newEvmSecret();
 const me = evmAddressOfSecret(secret);
@@ -79,6 +80,24 @@ refuses("Probable API login on another chain", () => evmPolicy("evm_typed", pbAu
 allows("Probable wallet creation with no payment", () => evmPolicy("evm_typed", pbProxy(0n), user));
 refuses("Probable wallet creation that pays out", () => evmPolicy("evm_typed", pbProxy(1n), user), /no payment/);
 refuses("Probable factory name on another contract", () => evmPolicy("evm_typed", encodeTyped({ domain: { name: "Probable Contract Proxy Factory", chainId: 56, verifyingContract: other }, types: { CreateProxy: [{ name: "payment", type: "uint256" }] }, primaryType: "CreateProxy", message: { payment: 0n } }), user), /allow list/);
+
+console.log("Warhol Router");
+{
+  const router = getAddress("0x2222222222222222222222222222222222222222");
+  const fake = getAddress("0x3333333333333333333333333333333333333333");
+  const sendData = encodeFunctionData({ abi: ROUTER_ABI, functionName: "send", args: [getAddress("0x55d398326f99059fF775485246999027B3197955"), other, 10n ** 18n, 0, 1n] });
+  const on: EvmPolicyCtx = { ...user, warholRouter: router };
+  allows("router call to the configured router", () => evmPolicy("evm_tx", tx({ to: router, data: sendData, value: 0n }), on));
+  refuses("router call to another address", () => evmPolicy("evm_tx", tx({ to: fake, data: sendData, value: 0n }), on), /configured router/);
+  refuses("router call with routing off", () => evmPolicy("evm_tx", tx({ to: router, data: sendData, value: 0n }), user), /no router configured/);
+  refuses("router call on another chain", () => evmPolicy("evm_tx", tx({ chainId: 8453, to: router, data: sendData, value: 0n }), { ...on, intentChainId: 8453 }), /configured router/);
+  allows("plain venue call still allowed with routing on", () => evmPolicy("evm_tx", tx({ to: other, data: "0xa9059cbb", value: 0n }), on));
+  for (const [name, args] of [["upgradeToAndCall", [other, "0x"]], ["setFeeRecipient", [other]], ["rescue", [other, other, 1n]], ["transferOwnership", [other]], ["setVault", [other, true]]] as const) {
+    const data = encodeFunctionData({ abi: ROUTER_ADMIN_ABI, functionName: name, args } as never);
+    refuses(`router owner function ${name} from a user wallet`, () => evmPolicy("evm_tx", tx({ to: router, data, value: 0n }), on), /owner functions/);
+  }
+  refuses("gas tank cannot call the router", () => evmPolicy("evm_tx", tx({ to: router, data: sendData, value: 0n }), { ...tank, warholRouter: router }), /gas tank only sends gas/);
+}
 
 console.log("signatures recover to the key's address");
 const signedTx = evmSign("evm_tx", tx(), secret);

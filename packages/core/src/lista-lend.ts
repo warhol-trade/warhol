@@ -11,6 +11,7 @@ import { repayEvmGas } from "./relay-swap";
 import { ensureEvmGas, gasFromOf, planEvmGas } from "./evm-gas";
 import { ensureEvmAddress, getAccount } from "./users";
 import { prices } from "./coingecko";
+import { routerAtRun, routerFeeCheck, routerHasVault, routerOk, routerQuote, routerVaultDepositCalls, routerVaultRedeemCalls } from "./warhol-router";
 import type { Check, IntentView } from "./intents";
 import { baseChecks, insertIntent } from "./intents";
 
@@ -146,6 +147,11 @@ export async function prepareLista(userId: string, p: ListaParams, agent: string
     calls = depositCalls(sym, from, vault.address, units);
   }
 
+  // through the Warhol Router when it is on and allowlists every vault of this coin (its list is fixed at deploy)
+  const r0 = await routerOk(null) ? routerQuote(null) : null;
+  const routable = r0 ? (await Promise.all(m.vaults.map((v) => routerHasVault(r0.address, v.address)))).every(Boolean) : false;
+  const rq = routable ? routerQuote(((m.native ? amount * (await bnbUsd()) : amount) * r0!.feeBps) / 10_000) : null;
+  routerFeeCheck(checks, rq);
   const fees = await feeFields("bnb");
   const plan = checks.every((x) => x.ok) ? await planEvmGas(userId, "bnb", from, BigInt(calls.length) * 250_000n * feeOf(fees) * 13n / 10n, spendNative) : null;
   if (plan) checks.push({ name: "Fees", ok: plan.ok, detail: plan.detail });
@@ -154,7 +160,7 @@ export async function prepareLista(userId: string, p: ListaParams, agent: string
   const quote = {
     venue: "Lista", market: `${vault.name}, BNB Chain`, vault: vault.address, vaultName: vault.name, chain: "bnb", chainId: CHAINS.bnb.chainId, chainName: CHAINS.bnb.name, chainLogo: CHAINS.bnb.logo,
     symbol: show(sym), asset: m.native ? null : m.asset, native: Boolean(m.native), decimals: DEC, icon: ["BNB", "USDT", "USDC", "USD1"].includes(sym) ? `/tokens/${sym.toLowerCase()}.png` : "/partners/lista.png", logo: "/partners/lista.png",
-    amount, units: units.toString(), usd: usdAmount, all, supplyApyPct: rate?.supplyApyPct ?? null, rewardApyPct: rate?.rewardApyPct ?? 0, deposited, from,
+    amount, units: units.toString(), usd: usdAmount, all, router: rq, supplyApyPct: rate?.supplyApyPct ?? null, rewardApyPct: rate?.rewardApyPct ?? 0, deposited, from,
     gas: plan && plan.ok ? (plan.mode === "tank" ? { by: "warhol", usd: plan.usd } : { by: "you" }) : null, gasFrom: gasFromOf(plan), gasNote: plan?.detail ?? null,
     asOf: new Date().toISOString(), source: "Lista Lending vaults (api.lista.org rates, balances on chain)",
   };
@@ -195,8 +201,23 @@ export async function runLista(userId: string, it: IntentView): Promise<string> 
   const c = evmClient("bnb");
   const units = BigInt(q.units);
   const withdraw = it.kind === "lend_withdraw";
+  const router = routerAtRun(q);
   let calls: EvmCall[];
-  if (withdraw) {
+  if (router) {
+    // one router call per vault; BNB comes back unwrapped by the router itself
+    if (withdraw) {
+      const parts = q.all
+        ? (await Promise.all(m.vaults.map(async (v) => ({ vault: v.address, ...(await heldIn(q.from, v.address)) })))).filter((x) => x.shares > 0n)
+        : [{ vault: q.vault as `0x${string}`, assets: units }];
+      if (!parts.length) throw new Error("Nothing left in Lista to withdraw");
+      calls = [];
+      for (const x of parts) calls.push(...await routerVaultRedeemCalls(router, q.from, x.vault, x, Boolean(m.native)));
+    } else {
+      const room = await c.readContract({ address: q.vault, abi: ABI, functionName: "maxDeposit", args: [getAddress(q.from)] });
+      if (room < units) throw new Error("That Lista vault filled up since the card was made. Make a new card.");
+      calls = await routerVaultDepositCalls(router, q.from, q.vault, m.native ? null : m.asset, units, Boolean(m.native));
+    }
+  } else if (withdraw) {
     if (q.all) {
       const held = await Promise.all(m.vaults.map(async (v) => ({ vault: v.address, ...(await heldIn(q.from, v.address)) })));
       calls = withdrawCalls(sym, q.from, held.filter((x) => x.shares > 0n));
@@ -210,18 +231,18 @@ export async function runLista(userId: string, it: IntentView): Promise<string> 
     // skip the approve when enough is already approved (WBNB: the approve follows the wrap)
     if (allowance >= units) calls = calls.filter((x) => !(x.to.toLowerCase() === m.asset.toLowerCase() && x.data?.startsWith("0x095ea7b3")));
   }
-  const extra = withdraw && m.native ? 1n : 0n;
+  const extra = withdraw && m.native && !router ? 1n : 0n;
   const fees = await feeFields("bnb");
   const plan = await planEvmGas(userId, "bnb", q.from, (BigInt(calls.length) + extra) * 250_000n * feeOf(fees) * 13n / 10n, withdraw ? 0n : (m.native ? units : 0n));
   if (!plan.ok) throw new Error(plan.detail);
   await ensureEvmGas(userId, "bnb", q.from, plan, scope);
-  const wbnbBefore = withdraw && m.native ? await c.readContract({ address: WBNB, abi: WBNB_ABI, functionName: "balanceOf", args: [getAddress(q.from)] }) : 0n;
+  const wbnbBefore = withdraw && m.native && !router ? await c.readContract({ address: WBNB, abi: WBNB_ABI, functionName: "balanceOf", args: [getAddress(q.from)] }) : 0n;
   let hash = "";
   for (const call of calls) {
     const est = await estimateCost("bnb", q.from, call).catch((e) => { throw new Error(`Lista refused: ${(e as Error).message.split("\n")[0]}. Nothing more was sent.`); });
     hash = (await evmSend("bnb", { userId }, q.from, scope, call, est)).hash;
   }
-  if (withdraw && m.native) {
+  if (withdraw && m.native && !router) {
     // unwrap exactly the WBNB the vault paid out, so WBNB the user held before stays as it was
     const after = await c.readContract({ address: WBNB, abi: WBNB_ABI, functionName: "balanceOf", args: [getAddress(q.from)] });
     const got = after - wbnbBefore;

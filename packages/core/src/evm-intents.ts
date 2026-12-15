@@ -5,12 +5,13 @@
  */
 import { formatUnits, getAddress, parseUnits } from "viem";
 import { CHAINS, EVM_CHAINS, chainKeyOf, explorerTx, stableOf, type EvmChainKey } from "./chains/registry";
-import { erc20Info, estimateCost, evmAddressKind, evmBalanceRaw, evmSend, isEvmAddress, transferCall } from "./evm";
+import { erc20Info, estimateCost, evmAddressKind, evmBalanceRaw, evmSend, feeFields, feeOf, isEvmAddress, transferCall } from "./evm";
 import { repayEvmGas } from "./relay-swap";
 import { ensureEvmGas, gasFromOf, planEvmGas, type EvmGasPlan } from "./evm-gas";
 import { prices } from "./coingecko";
 import { ensureEvmAddress, getAccount, savedAddresses } from "./users";
 import { sql } from "./db";
+import { routerAtRun, routerFeeCheck, routerOk, routerQuote, routerSendCalls, type RouterQuote } from "./warhol-router";
 import type { IntentView, WithdrawParams } from "./intents";
 import { baseChecks, insertIntent } from "./intents";
 
@@ -76,7 +77,11 @@ export async function prepareEvmSend(userId: string, p: WithdrawParams, agent: s
   if (have > 0 && amount > have && amount - have <= Math.max(have * 0.001, tok.address ? 0.01 : 0)) amount = have;
   const usd = tok.usdPrice != null ? amount * tok.usdPrice : 0;
 
+  // on BNB Chain the send goes through the Warhol Router when it is on (an approve first for tokens)
+  const rq = k === "bnb" && await routerOk(null) ? routerQuote((usd * (routerQuote(null)?.feeBps ?? 0)) / 10_000) : null;
+  const routerGas = rq ? (tok.address ? ROUTER_SEND_GAS * 2n : ROUTER_SEND_GAS) * feeOf(await feeFields(k)) : 0n;
   const checks = await baseChecks(acct, usd);
+  routerFeeCheck(checks, rq);
   if (!dest) checks.splice(1, 0, { name: "Recipient", ok: false, detail: "No saved address with that id. Give the address instead." });
   else {
     const kind = dest.address.toLowerCase() === from.toLowerCase() ? "self" : await evmAddressKind(k, dest.address).catch(() => "wallet" as const);
@@ -96,7 +101,7 @@ export async function prepareEvmSend(userId: string, p: WithdrawParams, agent: s
   let units = amount === have && haveRaw > 0n ? haveRaw : parseUnits(amount.toFixed(Math.min(tok.decimals, 18)), tok.decimals);
   // all of the gas token: keep back what the send itself costs (the tank never pays for sending its own kind)
   if (!tok.address && dest && units >= (haveRaw * 98n) / 100n && haveRaw > 0n) {
-    const est = await estimateCost(k, from, transferCall(tok, dest.address, "raw", 1n)).catch(() => null);
+    const est = rq ? { costWei: routerGas } : await estimateCost(k, from, transferCall(tok, dest.address, "raw", 1n)).catch(() => null);
     if (est && haveRaw > (est.costWei * 12n) / 10n) {
       units = haveRaw - (est.costWei * 12n) / 10n;
       amount = Number(formatUnits(units, tok.decimals));
@@ -108,7 +113,7 @@ export async function prepareEvmSend(userId: string, p: WithdrawParams, agent: s
   let gasPlan: EvmGasPlan | null = null;
   if (dest && haveRaw >= units) {
     const call = transferCall(tok, dest.address, "raw", units);
-    const est = await estimateCost(k, from, call).catch(() => null);
+    const est = rq ? { costWei: routerGas } : await estimateCost(k, from, call).catch(() => null);
     const costWei = est?.costWei ?? 0n;
     gasPlan = est ? await planEvmGas(userId, k, from, costWei, tok.address ? 0n : units) : null;
     checks.push(gasPlan ? { name: "Fees", ok: gasPlan.ok, detail: gasPlan.detail } : { name: "Fees", ok: false, detail: `Could not price the ${c.name} network fee right now. Try again in a moment` });
@@ -116,7 +121,7 @@ export async function prepareEvmSend(userId: string, p: WithdrawParams, agent: s
   const quote = {
     chain: k, chainId: c.chainId, chainName: c.name, chainLogo: c.logo,
     asset: tok.symbol, token: tok.address, decimals: tok.decimals, icon: tok.logo, amount, usd, from,
-    units: units.toString(), to: dest, asOf: new Date().toISOString(),
+    units: units.toString(), to: dest, router: rq, asOf: new Date().toISOString(),
     gas: gasPlan && gasPlan.ok ? (gasPlan.mode === "tank" ? { by: "warhol", usd: gasPlan.usd, topUpWei: gasPlan.topUpWei.toString() } : { by: "you" }) : null, gasFrom: gasFromOf(gasPlan),
   };
   return insertIntent(acct, "withdraw", { ...p, chain: k, amount, asset: tok.symbol, token: tok.address ?? undefined, to: dest?.address }, quote, usd, checks, agent);
@@ -130,6 +135,17 @@ export async function runEvmSend(userId: string, it: IntentView): Promise<string
   if (!q.to?.address || !isEvmAddress(q.to.address) || !acct.evmAddress || acct.evmAddress.toLowerCase() !== q.from.toLowerCase()) throw new Error("Recipient or sender is missing");
   // the exact units the card checked against the balance (older cards: from the amount)
   const units = q.units ? BigInt(q.units) : parseUnits(q.amount.toFixed(Math.min(q.decimals, 18)), q.decimals);
+  const router = routerAtRun(q as { router?: RouterQuote | null });
+  if (router) {
+    const calls = await routerSendCalls(router, q.from, q.token, q.to.address, units);
+    const plan = await planEvmGas(userId, k, q.from, BigInt(calls.length) * ROUTER_SEND_GAS * feeOf(await feeFields(k)) * 13n / 10n, q.token ? 0n : units);
+    if (!plan.ok) throw new Error(plan.detail);
+    await ensureEvmGas(userId, k, q.from, plan, scope);
+    let hash = "";
+    for (const c of calls) hash = (await evmSend(k, { userId }, q.from, scope, c, await estimateCost(k, q.from, c))).hash;
+    await repayEvmGas(userId, k, q.from, scope);
+    return hash;
+  }
   const call = transferCall({ address: q.token, decimals: q.decimals }, q.to.address, "raw", units);
   // price the fee again at confirm: gas moves; the tank tops up only what is missing now
   const est = await estimateCost(k, q.from, call);
@@ -140,5 +156,8 @@ export async function runEvmSend(userId: string, it: IntentView): Promise<string
   await repayEvmGas(userId, k, q.from, scope);
   return hash;
 }
+
+/** Gas budget per router send step (an approve, or the router's send: about 45-75k measured on a fork). */
+const ROUTER_SEND_GAS = 90_000n;
 
 export const evmExplorerTx = (k: EvmChainKey, hash: string) => explorerTx(k, hash);
