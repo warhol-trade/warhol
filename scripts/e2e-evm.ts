@@ -450,7 +450,7 @@ for (const name of ["sUSDat", "USDat"]) {
     const ai = ao.structuredContent?.intent, aq = ai?.quote ?? {}, ac = ai?.checks ?? [];
     const rows = (aq.asterRows ?? []).map((r: string[]) => r.join(": ")).join(" | ");
     ok("Aster: one trade card, venue Aster on BNB Chain, about $60 position", ai?.kind === "perp_open" && aq.venue === "Aster" && aq.chainId === 56 && aq.notionalUsd >= 40 && aq.notionalUsd <= 61 && aq.estLiquidationPrice > 0, `${ai?.status} qty ${aq.qty} mark ${aq.markPrice}`);
-    ok("Aster: first card plans the deposit without extra rows", !/First Aster trade|cannot withdraw/.test(rows) && Number(aq.depositUsdt) > 12, rows);
+    ok("Aster: first card plans the deposit without extra rows", !/First Aster trade|cannot withdraw/.test(rows) && Number(aq.depositUsdt) >= Number(aq.marginUsd) && Math.abs(Number(aq.marginUsd) - Number(aq.notionalUsd) / Number(aq.leverage)) < 0.02, rows);
     ok("Aster: empty wallet is blocked on Balance", ai?.status === "blocked" && ac.some((c: { name: string; ok: boolean }) => c.name === "Balance" && !c.ok) && !ac.some((c: { name: string; ok: boolean }) => (c.name === "Market" || c.name === "Price check" || c.name === "Size" || c.name === "Aster setup") && !c.ok), ac.filter((c: { ok: boolean }) => !c.ok).map((c: { name: string; detail: string }) => `${c.name}: ${c.detail}`).join("; "));
     const al = await call("prepare_perp_order", { venue: "aster", symbol: "ETH", side: "short", margin_usd: 5, leverage: 40 });
     ok("Aster: leverage over the cap is blocked", (al.structuredContent?.intent?.checks ?? []).some((c: { name: string; ok: boolean }) => c.name === "Leverage" && !c.ok));

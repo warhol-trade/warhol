@@ -287,7 +287,7 @@ const strip = (n: number) => String(Number(n.toFixed(8)));
 
 export type AsterOpenParams = { venue: string; symbol: string; side: "long" | "short"; marginUsd: number; leverage: number; takeProfit?: number | null; stopLoss?: number | null; limitPrice?: number | null; marginMode?: "isolated" | "cross" };
 
-type Plan = { sym: AsterSymbol; mark: number; qty: string; price: string | null; notional: number; maxLev: number; deposit: number; checks: Check[]; acct: AsterAccount; rows: [string, string][]; enable: "new" | "renew" | null; fee: number; liq: number | null };
+type Plan = { sym: AsterSymbol; mark: number; qty: string; price: string | null; notional: number; usedMargin: number; maxLev: number; deposit: number; checks: Check[]; acct: AsterAccount; rows: [string, string][]; enable: "new" | "renew" | null; fee: number; liq: number | null };
 
 async function planOpen(acct: Pick<Account, "limits" | "userId">, from: string, p: AsterOpenParams, aa: AsterAccount & { state: AgentState | null }): Promise<Plan> {
   const sym = await asterFindSymbol(p.symbol);
@@ -309,7 +309,9 @@ async function planOpen(acct: Pick<Account, "limits" | "userId">, from: string, 
   const qty = stepDown(px > 0 ? notional / px : 0, lot.stepSize ?? "0.001");
   const realNotional = Number(qty) * px;
   const fee = realNotional * (ASTER_TAKER_PCT / 100);
-  const need = p.marginUsd + fee * 2; // open now, and the close later
+  // Aster sizes go in steps (0.001 BTC): the order is rounded down, and the margin it really ties up is its notional / leverage
+  const usedMargin = realNotional > 0 ? Math.ceil((realNotional / p.leverage) * 100) / 100 : p.marginUsd;
+  const need = usedMargin + fee * 2; // open now, and the close later
   const have = aa.usdtAvailable ?? 0;
   const deposit = have >= need ? 0 : ceil2(need - have + Math.max(0.2, realNotional * 0.001));
   const walletUsdt = Number(formatUnits(await usdtWallet(from), USDT.decimals));
@@ -334,9 +336,10 @@ async function planOpen(acct: Pick<Account, "limits" | "userId">, from: string, 
   const enable = aa.usable ? null : aa.linked ? "renew" : "new";
   const rows: [string, string][] = [
     ["Margin", p.marginMode === "cross" ? "cross (your whole Aster balance backs it)" : "isolated (only this margin is at risk)"],
+    ...(realNotional > 0 && usedMargin < p.marginUsd - 0.05 ? [["Size", `${qty} ${sym.baseAsset}: ${sym.baseAsset} goes in steps of ${lot.stepSize ?? "0.001"}, so ${fmtUsd(p.marginUsd)} at ${p.leverage}x rounds down to ${fmtUsd(usedMargin)} of margin`] as [string, string]] : []),
     ...(p.limitPrice ? [["Order", `limit at ${fmtUsd(px)}, waits until the price gets there`] as [string, string]] : []),
   ];
-  return { sym, mark, qty, price: p.limitPrice ? String(px) : null, notional: realNotional, maxLev, deposit, checks, acct: aa, rows, enable, fee, liq };
+  return { sym, mark, qty, price: p.limitPrice ? String(px) : null, notional: realNotional, usedMargin, maxLev, deposit, checks, acct: aa, rows, enable, fee, liq };
 }
 
 export async function asterOpenQuote(acct: Pick<Account, "limits" | "userId">, from: string, p: AsterOpenParams) {
@@ -347,7 +350,7 @@ export async function asterOpenQuote(acct: Pick<Account, "limits" | "userId">, f
   const gasPlan = fees && pl.checks.every((c) => c.ok) ? await planEvmGas(acct.userId, "bnb", from, ((GAS.approve + GAS.deposit) * feeOf(fees) * 13n) / 10n, 0n) : null;
   if (gasPlan) pl.checks.push({ name: "Fees", ok: gasPlan.ok, detail: `${gasPlan.detail} (for the deposit into Aster)` });
   const quote = {
-    venue: "Aster", venueLogo: LOGO, url: `${ASTER_URL}/${pl.sym.symbol}`, market: pl.sym.baseAsset, symbol: pl.sym.symbol, side: p.side, marginUsd: p.marginUsd, leverage: p.leverage,
+    venue: "Aster", venueLogo: LOGO, url: `${ASTER_URL}/${pl.sym.symbol}`, market: pl.sym.baseAsset, symbol: pl.sym.symbol, side: p.side, marginUsd: pl.usedMargin, askedMarginUsd: p.marginUsd, leverage: p.leverage,
     notionalUsd: pl.notional, size: Number(pl.qty), qty: pl.qty, markPrice: pl.price ? Number(pl.price) : pl.mark, estLiquidationPrice: pl.liq, feeUsd: pl.fee, takerFeePct: ASTER_TAKER_PCT,
     takeProfit: p.takeProfit ?? null, stopLoss: p.stopLoss ?? null, limitPrice: pl.price ? Number(pl.price) : null, marginMode: p.marginMode ?? "isolated", maxLeverage: pl.maxLev,
     depositUsdt: pl.deposit, enable: pl.enable, asterRows: pl.rows, offchain: true,
@@ -356,7 +359,7 @@ export async function asterOpenQuote(acct: Pick<Account, "limits" | "userId">, f
     gasNote: pl.deposit > 0 ? gasPlan?.detail ?? null : "none, Aster trades off chain",
     asOf: new Date().toISOString(), source: ASTER_SOURCE,
   };
-  return { checks: pl.checks, quote, usd: Math.max(p.marginUsd, pl.deposit), venueParams: { ...p, venue: "aster", symbol: pl.sym.baseAsset } };
+  return { checks: pl.checks, quote, usd: Math.max(pl.usedMargin, pl.deposit), venueParams: { ...p, venue: "aster", symbol: pl.sym.baseAsset } };
 }
 
 function notOn(): never { throw new Error("Aster trading is not on in Warhol yet. partner_markets app aster shows Aster's prices."); }
@@ -520,7 +523,7 @@ export async function runAster(userId: string, it: IntentView): Promise<{ signat
     const need = (aa.usdtAvailable ?? 0) + pl.deposit - 0.01;
     const hash = await depositUsdt(userId, it, from, pl.deposit);
     notes.push(`moved ${pl.deposit.toFixed(2)} USDT into Aster (${hash})`);
-    await waitCredit(userId, from, Math.min(need, p.marginUsd), hash);
+    await waitCredit(userId, from, Math.min(need, pl.usedMargin), hash);
   }
   try {
     return await placeOpen(s!, scope, p, pl, notes);
