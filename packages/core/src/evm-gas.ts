@@ -70,7 +70,12 @@ export async function planEvmGas(userId: string, k: EvmChainKey, owner: string, 
   const fits = spendNativeWei === 0n && tank && tank.on && short <= units(k, c.tank!.maxTopUp) && usd != null && usedToday + usd <= EVM_FREE_GAS_USD_PER_DAY;
   const tankPlan: TankPlan | null = fits ? { ok: true, mode: "tank", topUpWei: short, usd: usd!, detail: `No ${c.gas.symbol} needed: Warhol sends ${fmt(short)} (about $${Math.max(0.01, usd!).toFixed(2)}) for the ${fmt(costWei)} network fee, and about $${(Math.ceil((usd! * 1.05 + 0.03) * 100) / 100).toFixed(2)} of the user's USDC or USDT on ${c.name} pays it back after (once at least $0.25 is owed); the ${c.gas.symbol} the fee does not use stays in their wallet` } : null;
   // the user's own money elsewhere comes first; the tank is for users with nothing usable (a first deposit of only USDC)
-  const src = usd != null ? await findGasSource(owner, k, usd).catch(() => null) : null;
+  // a same-chain swap needs a little gas of its own: the user's, or the tank's within today's free allowance
+  const swapGasOk = have >= units(k, c.tank!.target) || Boolean(tank && tank.on && usedToday + 0.5 <= EVM_FREE_GAS_USD_PER_DAY);
+  const sameChain = swapGasOk && (spendNativeWei > 0n || !tankPlan);
+  const src = usd != null ? await findGasSource(owner, k, usd, { sameChain, maxUsd: spendNativeWei > 0n ? 250 : 5 }).catch(() => null) : null;
+  if (src && src.chain === k) return { ok: true, mode: "pull", src, needWei: need, tank: null,
+    detail: `About $${src.usd.toFixed(2)} of your ${src.symbol} on ${c.name} turns into ${c.gas.symbol} first${spendNativeWei > 0n ? ` (${fmt(spendNativeWei)} for this, plus the ${fmt(costWei)} network fee)` : ` for the ${fmt(costWei)} network fee`}; what is not used stays in your wallet as ${c.gas.symbol}` };
   if (src) return { ok: true, mode: "pull", src, needWei: need, tank: tankPlan,
     detail: `${fmt(costWei)} network fee, paid with about $${src.usd.toFixed(2)} of your ${src.symbol} from ${CHAINS[src.chain].name}; no ${c.gas.symbol} needed` };
   if (tankPlan) return tankPlan;
@@ -85,14 +90,18 @@ const reserveOf = (k: EvmChainKey) => SOURCE_RESERVE_USD[k] ?? 0.3;
  * Where the user can pay this chain's gas from: their gas token on another EVM chain (one transaction), or a dollar
  * coin there when they also hold that chain's gas token. Cheapest chain first. Null when nothing fits.
  */
-export async function findGasSource(owner: string, k: EvmChainKey, shortUsd: number): Promise<GasSource | null> {
-  const want = Math.max(0.8, Math.ceil((shortUsd * 1.25 + 0.2) * 100) / 100);
-  if (want > 5) return null;
+export async function findGasSource(owner: string, k: EvmChainKey, shortUsd: number, opts: { sameChain?: boolean; maxUsd?: number } = {}): Promise<GasSource | null> {
+  // gas alone: a wide margin on a tiny amount; spending the gas token (a first buy): just over what is short
+  const big = (opts.maxUsd ?? 5) > 5;
+  const want = Math.max(0.8, Math.ceil((shortUsd * (big ? 1.06 : 1.25) + (big ? 0.15 : 0.2)) * 100) / 100);
+  if (want > (opts.maxUsd ?? 5)) return null;
   const { holdings } = await evmHoldings(owner);
   const nativeUsd = (j: EvmChainKey) => holdings.find((h) => h.chain === j && !h.address)?.usd ?? 0;
   const cands = holdings.flatMap((h) => {
     const c = CHAINS[h.chain];
-    if (h.chain === k || !c.relayId || !c.chainId || h.usd == null || h.amount <= 0) return [];
+    // the same chain: its USDC or USDT swapped into the gas token right here (the tank fronts that swap's own fee)
+    if (h.chain === k) return opts.sameChain && h.address && (h.symbol === "USDT" || h.symbol === "USDC") && h.usd != null && h.usd >= want ? [{ h, rank: -1 }] : [];
+    if (!c.relayId || !c.chainId || h.usd == null || h.amount <= 0) return [];
     if (!h.address) return h.usd >= want + reserveOf(h.chain) ? [{ h, rank: reserveOf(h.chain) }] : [];
     return h.usd >= want && nativeUsd(h.chain) >= reserveOf(h.chain) ? [{ h, rank: reserveOf(h.chain) + 0.5 }] : [];
   }).sort((a, b) => a.rank - b.rank);
@@ -121,6 +130,15 @@ function oneAtATime<T>(k: EvmChainKey, job: () => Promise<T>): Promise<T> {
 export async function ensureEvmGas(userId: string, k: EvmChainKey, owner: string, plan: EvmGasPlan, scope: SignScope): Promise<string | null> {
   if (!plan.ok) throw new Error(plan.detail);
   if (plan.mode === "own") return null;
+  if (plan.mode === "pull" && plan.src.chain === k) {
+    const c = CHAINS[k];
+    const have = await evmClient(k).getBalance({ address: getAddress(owner) });
+    const floor = units(k, c.tank!.target);
+    if (have < floor) await ensureEvmGas(userId, k, owner, { ok: true, mode: "tank", topUpWei: floor - have, usd: 0, detail: "gas for the swap into the gas token" }, scope);
+    const { runGasPull } = await import("./relay-swap");
+    await runGasPull(userId, k, owner, plan.src, plan.needWei, scope);
+    return null;
+  }
   if (plan.mode === "pull") {
     try {
       const { runGasPull } = await import("./relay-swap");

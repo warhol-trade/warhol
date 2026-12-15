@@ -93,13 +93,13 @@ export async function trendingPools(network = "all", limit = 10): Promise<Source
   return { network, pools, source: "CoinGecko", asOf: now(), url: "https://www.geckoterminal.com" };
 }
 
-export async function searchCoin(query: string): Promise<{ id: string; name: string; symbol: string } | null> {
-  const r = await cg<{ coins: { id: string; name: string; symbol: string; market_cap_rank: number | null }[] }>(
+export async function searchCoin(query: string): Promise<{ id: string; name: string; symbol: string; image: string | null } | null> {
+  const r = await cg<{ coins: { id: string; name: string; symbol: string; market_cap_rank: number | null; large?: string; thumb?: string }[] }>(
     `/search?query=${encodeURIComponent(query)}`, 300_000);
   const q = query.toLowerCase();
   const exact = r.coins.find((c) => c.symbol.toLowerCase() === q || c.id === q || c.name.toLowerCase() === q);
   const c = exact ?? r.coins[0];
-  return c ? { id: c.id, name: c.name, symbol: c.symbol.toUpperCase() } : null;
+  return c ? { id: c.id, name: c.name, symbol: c.symbol.toUpperCase(), image: c.large || c.thumb || null } : null;
 }
 
 /**
