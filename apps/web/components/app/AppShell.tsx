@@ -7,7 +7,6 @@ import { clearBoot } from "./boot-cache";
 import type { IntentView } from "@warhol/core/intents";
 import { ago, compact, pct, shortAddr, usd } from "@warhol/core/format";
 import { protocols } from "@warhol/core/config";
-import { PARTNERS } from "@warhol/core/partners";
 import dynamic from "next/dynamic";
 import type { PrivyLogin } from "@warhol/core/privy";
 import { Glyph } from "./Glyph";
@@ -1229,14 +1228,8 @@ function Apps({ s, refresh, toast }: P) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
   const [chain, setChain] = useState("All chains");
-  // every app the AI can reach: the partner list plus the built-in Solana apps not in it
-  const all = useMemo(() => {
-    const seen = new Set(PARTNERS.map((p) => p.name.toLowerCase()));
-    const built = protocols.filter((p) => p.live && !seen.has(p.name.toLowerCase())).map((p) => ({
-      id: p.name.toLowerCase(), name: p.name, aliases: [] as string[], category: "Solana", chains: ["Solana"], url: p.href, logo: p.logo, line: p.what, status: "live" as const, try: [] as string[],
-    }));
-    return [...PARTNERS, ...built];
-  }, []);
+  // every app the AI can reach, once each, statuses as the server knows them
+  const all = s.apps ?? [];
   const cats = useMemo(() => ["All", ...[...new Set(all.map((p) => p.category))].sort()], [all]);
   const chains = useMemo(() => ["All chains", ...[...new Set(all.flatMap((p) => p.chains))].sort()], [all]);
   // money the user has in each app (places.ts), matched by name

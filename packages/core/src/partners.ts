@@ -193,3 +193,19 @@ export function findPartner(q: string): Partner | null {
     ?? PARTNERS.find((p) => n.includes(norm(p.name)) || p.aliases.some((a) => n.includes(norm(a)))) ?? null;
 }
 export const partnerNames = () => PARTNERS.map((p) => p.name).join(", ");
+
+/**
+ * Every app the AI can use, once each: the partner list (an app listed twice keeps its live entry; "Myriad Markets"
+ * is Myriad) plus the built-in apps from config not in it. Read on the server: some statuses depend on its settings.
+ */
+export function appCatalog(builtIn: readonly { name: string; href: string; logo: string; what: string; live?: boolean }[] = []): Partner[] {
+  const key = (n: string) => n.toLowerCase().replace(/\s+markets?$/, "").replace(/[^a-z0-9]/g, "");
+  const out = new Map<string, Partner>();
+  for (const p of PARTNERS) {
+    const k = key(p.name), had = out.get(k);
+    if (!had || (had.status !== "live" && p.status === "live")) out.set(k, had && p.status !== "live" ? had : p);
+  }
+  for (const b of builtIn) if (b.live && !out.has(key(b.name)))
+    out.set(key(b.name), { id: key(b.name), name: b.name, aliases: [], category: "Solana", chains: ["Solana"], url: b.href, logo: b.logo, line: b.what, status: "live", try: [] });
+  return [...out.values()];
+}

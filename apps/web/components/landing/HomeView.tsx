@@ -13,13 +13,13 @@ import { Showcase } from "@/components/landing/Showcase";
 
 /** Tools on the live MCP server (lib/warhol-tools.json, refreshed by scripts/card-samples.ts), rounded down to a 5: never overstated. */
 // apps the AI can use: the partner list plus the built-in Solana apps not in it, rounded down to a ten ("60+")
-const APP_COUNT = Math.floor((PARTNERS.length + protocols.filter((p) => p.live && !PARTNERS.some((x) => x.name.toLowerCase() === p.name.toLowerCase())).length) / 10) * 10;
+const APP_COUNT = Math.floor(appCatalog(protocols).length / 10) * 10;
 import { perpMarkets, type PerpMarket } from "@warhol/core/phoenix";
 import { trendingCoins, type TrendingCoin } from "@warhol/core/coingecko";
 import { WalletLink } from "@/components/site/signed-in";
 import { env } from "@warhol/core/env";
 import { links, protocols, safety, site } from "@warhol/core/config";
-import { PARTNERS } from "@warhol/core/partners";
+import { appCatalog } from "@warhol/core/partners";
 import { pct, usd } from "@warhol/core/format";
 import type { BananaVibe } from "@/lib/banana-vibes";
 import type React from "react";

@@ -4,6 +4,8 @@ import { getAccount, savedAddresses, spentToday } from "./users";
 import { getBalances } from "./solana";
 import { phoenixAccount } from "./phoenix";
 import { placesOf } from "./places";
+import { appCatalog } from "./partners";
+import { protocols } from "./config";
 import { prices } from "./coingecko";
 import { listIntents } from "./intents";
 import { listAgents } from "./oauth";
@@ -80,6 +82,7 @@ export async function appState(userId: string, account?: NonNullable<Awaited<Ret
     login: acct.label ?? acct.loginId, loginKind: acct.loginKind,
     me: { name: displayName(acct), avatar: acct.avatarUrl && !acct.avatarUrl.startsWith("/avatars/pop/") ? avatarOf(acct.userId, acct.avatarUrl) : cards[0]?.img ?? avatarOf(acct.userId, null), via: acct.loginKind === "solana" ? "Solana wallet" : acct.label?.startsWith("@") ? "X" : acct.label?.includes("@") ? "Email" : "Warhol" },
     cards, latestCard,
+    apps: appCatalog(protocols),
     limits: acct.limits, balances, phoenix, places: places?.places ?? [], placesSkipped: places?.skipped ?? [], solPriceUsd: sol, totalUsd,
     spentToday: spent, intents, automations, agents, addresses, tokens: tokens ?? [], bets, betsUsd, series, spend7d, asOf: new Date().toISOString(),
   };
