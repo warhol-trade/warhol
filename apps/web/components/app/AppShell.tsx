@@ -206,13 +206,24 @@ function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" |
           </div>
         </div>
       )}
+      {s.evm?.address && (
+        <button
+          className="ap-menu-w"
+          role="menuitem"
+          onClick={async () => { try { await navigator.clipboard.writeText(s.evm!.address); toast("BNB Chain address copied. The same address works on Base, Ethereum, Arbitrum, Optimism, Polygon and Robinhood Chain."); } catch {} }}
+        >
+          <img src="/chains/bnb.png" alt="" />
+          <span className="ap-me-t"><b className="num">{shortAddr(s.evm.address, 6)}</b><small>BNB Chain and other EVM chains</small></span>
+          <Glyph name="copy" size={15} />
+        </button>
+      )}
       <button
         className="ap-menu-w"
         role="menuitem"
-        onClick={async () => { try { await navigator.clipboard.writeText(s.wallet); toast("Wallet address copied."); } catch {} }}
+        onClick={async () => { try { await navigator.clipboard.writeText(s.wallet); toast("Solana address copied."); } catch {} }}
       >
         <img src="/protocols/solana.png" alt="" />
-        <span className="ap-me-t"><b className="num">{shortAddr(s.wallet, 6)}</b><small>Your Warhol wallet on Solana</small></span>
+        <span className="ap-me-t"><b className="num">{shortAddr(s.wallet, 6)}</b><small>Solana</small></span>
         <Glyph name="copy" size={15} />
       </button>
       <div className="ap-menu-sep" />
@@ -802,8 +813,8 @@ function MyAddresses({ deposit, toast }: { deposit: Deposit; toast: (t: string, 
   const evm = deposit.chains.filter((c) => c.vm === "evm");
   const sol = deposit.chains.find((c) => c.vm === "svm");
   const rows = [
+    ...(deposit.evm ? [{ k: "evm" as const, name: "BNB Chain and EVM chains", logos: evm.map((c) => c.logo), note: evm.map((c) => c.name).join(", "), address: deposit.evm.address, qr: deposit.evm.qr }] : []),
     { k: "solana" as const, name: "Solana", logos: sol ? [sol.logo] : [], note: "SOL, USDC and any Solana coin", address: deposit.solana.address, qr: deposit.solana.qr },
-    ...(deposit.evm ? [{ k: "evm" as const, name: "EVM chains", logos: evm.map((c) => c.logo), note: evm.map((c) => c.name).join(", "), address: deposit.evm.address, qr: deposit.evm.qr }] : []),
   ];
   const copy = async (a: string) => { try { await navigator.clipboard.writeText(a); toast("Address copied."); } catch { toast("Could not copy. Select it and copy by hand.", true); } };
   return (
@@ -1164,7 +1175,7 @@ function Approvals({ items, refresh, toast, focusIntent }: P & { items: IntentVi
       const b = await r.json();
       if (!r.ok) throw new Error(b.error);
       const it = b.intent as IntentView;
-      toast(it.status === "done" ? "Done on Solana." : it.status === "failed" ? it.error ?? "Failed" : action === "cancel" ? "Cancelled. Nothing was sent." : it.reason ?? it.status, it.status === "failed" || it.status === "blocked");
+      toast(it.status === "done" ? `Done on ${((it.quote ?? {}) as { chainName?: string }).chainName ?? "Solana"}.` : it.status === "failed" ? it.error ?? "Failed" : action === "cancel" ? "Cancelled. Nothing was sent." : it.reason ?? it.status, it.status === "failed" || it.status === "blocked");
     } catch (e) { toast((e as Error).message || "Could not reach Warhol", true); }
     setBusy(null);
     refresh();
