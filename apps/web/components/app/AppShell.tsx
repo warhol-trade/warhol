@@ -727,7 +727,7 @@ export function WalletPage({ s, deposit, privy, toast, refresh }: P) {
             <button className="ap-eye" aria-label={hide ? "Show balance" : "Hide balance"} onClick={() => setHide((v) => !v)}><Glyph name={hide ? "eyeOff" : "eye"} size={14} /></button>
           </div>
           <div className={`wl-total num ${hide ? "blur" : ""}`}>{whole}<span>.{cents ?? "00"}</span></div>
-          <p className="wp-sub">{empty ? "Add a few dollars, then tell your AI what to do with them." : "One balance on every chain. Network fees are on us."}</p>
+          <p className="wp-sub">{empty ? "Add a few dollars, then tell your AI what to do with them." : "One balance on every chain. No gas coin needed: fees come out of your dollars."}</p>
         </div>
         <div className="wp-acts">
           <button className="wp-act pri" onClick={() => goAdd("crypto")}><Glyph name="plus" size={17} />Add money</button>

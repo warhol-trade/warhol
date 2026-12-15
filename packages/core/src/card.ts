@@ -297,7 +297,7 @@ const ring='<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" 
 function spec(it,q){const k=it.kind;
  const lim=it.usd?['Limit',usd(it.usd)+' of '+usd(limitOf(it))]:null;
  const conv=q.autoConvert?['First',esc(q.autoConvert)]:null;
- const gasr=q.chainId?(q.gas&&q.gas.by==="warhol"?['Network fee','paid by Warhol','ok']:q.gas?['Network fee','paid from your '+esc(q.gasNote&&q.gasNote.split(" paid from your ")[1]||"gas coin")]:['Network fee',q.gasNote?esc(q.gasNote):'priced at confirm']):q.gasNote&&/turns/i.test(q.gasNote)?['Network fee','paid from your USDC']:['Network fee','about $0.001'];
+ const gasr=q.chainId?(q.gas&&q.gas.by==="warhol"?['Network fee','about $'+(Math.ceil(((q.gas.usd||0)*1.05+0.03)*100)/100).toFixed(2)+' of your USDT or USDC, no '+(q.chainId===56?'BNB':q.chainId===137?'POL':'ETH')+' needed; unused '+(q.chainId===56?'BNB':q.chainId===137?'POL':'ETH')+' stays yours']:q.gas?['Network fee','paid from your '+esc(q.gasNote&&q.gasNote.split(" paid from your ")[1]||"gas coin")]:['Network fee',q.gasNote?esc(q.gasNote):'priced at confirm']):q.gasNote&&/turns/i.test(q.gasNote)?['Network fee','paid from your USDC']:['Network fee','about $0.001'];
  const chainr=q.chainId?['Network','<span class="netv"><img src="'+esc(PUBLIC_URL+q.chainLogo)+'" alt="">'+esc(q.chainName)+(q.bridge?' to <img src="'+esc(PUBLIC_URL+q.toChainLogo)+'" alt="">'+esc(q.toChainName):'')+'</span>']:null;
  if(k==="automate"){const ph=PROTO(q.venue==="Kamino"?"kamino":q.venue==="pump.fun"?"pump":q.venue==="World"?"world":"phoenix");const a=q.action||{};const w=q.when;
   const at=q.startAt?new Date(q.startAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
@@ -400,7 +400,7 @@ function headline(it,q){const k=it.kind;
  if(k==="perp_close")return [esc(q.market)+" position closed",(q.position&&q.position.unrealizedPnlUsd!=null?"PnL about "+pnl(q.position.unrealizedPnlUsd)+". ":"")+(q.receive||"USDC")+" is back in your wallet"];
  if(k==="swap"&&q.purpose==="stake")return ["Staked "+num(q.inAmount)+" "+esc(q.inSymbol),"Now holding about "+num(q.outAmount)+" "+esc(q.outSymbol)+(q.stakeBy?" with "+esc(q.stakeBy):"")];
  if(k==="swap"&&q.purpose==="unstake")return ["Unstaked "+num(q.inAmount)+" "+esc(q.inSymbol),"Got about "+num(q.outAmount)+" "+esc(q.outSymbol)];
- if(k==="swap")return ["Bought "+num(q.outAmount)+" "+esc(q.outSymbol),"for "+num(q.inAmount)+" "+esc(q.inSymbol)+" through Jupiter"];
+ if(k==="swap")return ["Bought "+num(q.outAmount)+" "+esc(q.outSymbol),"for "+num(q.inAmount)+" "+esc(q.inSymbol)+(q.chainId?" on "+(q.pancake?"PancakeSwap":esc(q.venue||"Relay"))+", "+esc(q.chainName||""):" through Jupiter")];
  if(k==="lend")return ["Lending "+num(q.amount)+" "+esc(q.symbol)+" on Kamino",q.supplyApyPct!=null?"Earning about "+num(q.supplyApyPct,2)+"% a year":"Earning interest"];
  if(k==="lend_withdraw")return ["Withdrew "+num(q.amount)+" "+esc(q.symbol)+" from Kamino","Back in your wallet"];
  if(k==="launch")return ["$"+esc(q.symbol)+" is live on "+esc(q.venue||"pump.fun"),esc(q.name)+(q.pairedWith?", paired with "+esc(q.pairedWith.symbol):"")+(q.devBuySol?", you bought "+num(q.devBuySol,3)+" "+esc(q.unit||"SOL")+" of it":"")];
@@ -416,7 +416,7 @@ function outcome(it,q){
  if(it.status==="done"){const h=headline(it,q);return '<div class="hero ok"><span class="hico">'+CHECK+'</span><div><b>'+h[0]+'</b><small>'+h[1]+'</small></div></div>'}
  if(it.status==="failed"&&it.kind==="combo"&&q.results&&q.results[0]&&q.results[0].status==="done")return '<div class="hero bad"><span class="hico">'+CROSS+'</span><div><b>Only the World bet went through</b><small>The Phoenix trade did not open. Your bet stands; ask again for the perp.</small></div></div>';
  if(it.status==="failed")return '<div class="hero bad"><span class="hico">'+CROSS+'</span><div><b>Did not go through</b><small>Nothing was taken from your wallet for this move.</small></div></div>';
- if(it.status==="signed"||it.status==="filling"){const steps=[["Checked limits and price",1]].concat(q.autoConvert?[["Converting "+(String(q.autoConvert).indexOf("SOL into")>-1?"SOL to USDC":"to SOL"),it.status==="signed"?2:1]]:[]).concat([["Signing in your wallet",it.status==="signed"?2:1],["Confirming on Solana",it.status==="filling"?2:0]]);
+ if(it.status==="signed"||it.status==="filling"){const steps=[["Checked limits and price",1]].concat(q.autoConvert?[["Converting "+(String(q.autoConvert).indexOf("SOL into")>-1?"SOL to USDC":"to SOL"),it.status==="signed"?2:1]]:[]).concat([["Signing in your wallet",it.status==="signed"?2:1],["Confirming on "+esc(q.chainName||"Solana"),it.status==="filling"?2:0]]);
   return '<div class="steps">'+steps.map(([t,st])=>'<div class="st '+(st===1?"dn":st===2?"go":"")+'"><i>'+(st===1?CHECK:st===2?'<span class="spin"></span>':'')+'</i>'+esc(t)+'</div>').join("")+'</div>'}
  return ""}
 function compact(it,q){const k=it.kind,p=q.position||{};

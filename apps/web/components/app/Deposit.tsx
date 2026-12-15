@@ -130,7 +130,7 @@ export function DepositByChain({ deposit, onReceived }: { deposit: DepositBoot; 
           <ul className="dq-facts">
             <li>Lands in {c.arrival}, exactly as sent</li>
             <li>{c.vm === "evm" ? `Same address on all ${nEvm} EVM chains` : "SOL, USDC or any Solana token"}</li>
-            <li>No {c.gas.symbol} needed, fees are on us</li>
+            <li>No {c.gas.symbol} needed: network fees come out of your dollars</li>
           </ul>
           <MultiWatcher key={`${c.key}:${addr}`} chain={c.key} chainName={c.name} coins={watch} onReceived={onReceived} />
         </div>

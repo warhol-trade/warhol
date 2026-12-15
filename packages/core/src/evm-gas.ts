@@ -68,7 +68,7 @@ export async function planEvmGas(userId: string, k: EvmChainKey, owner: string, 
   const usd = px ? Number(formatUnits(short, c.gas.decimals)) * px : null;
   // spending the gas token itself (sending BNB) is never topped up: that would be Warhol paying for the send
   const fits = spendNativeWei === 0n && tank && tank.on && short <= units(k, c.tank!.maxTopUp) && usd != null && usedToday + usd <= EVM_FREE_GAS_USD_PER_DAY;
-  const tankPlan: TankPlan | null = fits ? { ok: true, mode: "tank", topUpWei: short, usd: usd!, detail: `Warhol fronts the ${fmt(costWei)} network fee (about $${Math.max(0.01, usd!).toFixed(2)}), paid back from your USDC or USDT on ${c.name} after; no ${c.gas.symbol} needed` } : null;
+  const tankPlan: TankPlan | null = fits ? { ok: true, mode: "tank", topUpWei: short, usd: usd!, detail: `No ${c.gas.symbol} needed: Warhol sends ${fmt(short)} (about $${Math.max(0.01, usd!).toFixed(2)}) for the ${fmt(costWei)} network fee, and about $${(Math.ceil((usd! * 1.05 + 0.03) * 100) / 100).toFixed(2)} of the user's USDC or USDT on ${c.name} pays it back after (once at least $0.25 is owed); the ${c.gas.symbol} the fee does not use stays in their wallet` } : null;
   // the user's own money elsewhere comes first; the tank is for users with nothing usable (a first deposit of only USDC)
   const src = usd != null ? await findGasSource(owner, k, usd).catch(() => null) : null;
   if (src) return { ok: true, mode: "pull", src, needWei: need, tank: tankPlan,
