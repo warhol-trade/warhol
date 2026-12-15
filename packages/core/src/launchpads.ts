@@ -12,7 +12,7 @@
  * Portal's CREATE2 address for the token implementation. (docs.flap.sh, bonding-curve/launch-tokens.)
  * Simulated on chain on 15 Dec 2026 (with and without a first buy) before this was written.
  */
-import { decodeEventLog, encodeFunctionData, formatEther, getAddress, getContractAddress, keccak256, parseAbi, parseEther, toBytes, toHex, zeroAddress, zeroHash, type Hex } from "viem";
+import { bytesToHex, decodeEventLog, encodeFunctionData, formatEther, getAddress, getContractAddress, hexToBytes, keccak256, parseAbi, parseEther, toBytes, toHex, zeroAddress, zeroHash, type Hex } from "viem";
 import { generatePrivateKey } from "viem/accounts";
 import { CHAINS } from "./chains/registry";
 import { backend } from "./signer";
@@ -128,15 +128,24 @@ async function fourCreateCall(userId: string, from: string, scope: { intentId: s
 
 /** A salt whose CREATE2 address (Flap's Portal deploying a minimal proxy of the token) ends in 8888. ~40k tries, ~1.5 s. */
 export function flapSalt(): { salt: Hex; token: string } {
+  // CREATE2 address = keccak(0xff ++ portal ++ salt ++ keccak(bytecode))[12:]; one preallocated buffer, bytes only (about 4x faster
+  // than getContractAddress), so the ~65k tries an address ending in 8888 takes stay well under a second
   const bytecode = ("0x3d602d80600a3d3981f3363d3d373d3d3d363d73" + FLAP_TOKEN_IMPL.slice(2).toLowerCase() + "5af43d82803e903d91602b57fd5bf3") as Hex;
-  let salt = keccak256(toHex(generatePrivateKey()));
-  for (let i = 0; i < 2_000_000; i++) {
-    const a = getContractAddress({ from: FLAP_PORTAL, salt: toBytes(salt), bytecode, opcode: "CREATE2" });
-    if (a.toLowerCase().endsWith("8888")) return { salt, token: a };
-    salt = keccak256(salt);
+  const buf = new Uint8Array(85);
+  buf[0] = 0xff; buf.set(hexToBytes(FLAP_PORTAL), 1); buf.set(keccak256(bytecode, "bytes"), 53);
+  let salt = keccak256(hexToBytes(generatePrivateKey()), "bytes");
+  for (let i = 0; i < 4_000_000; i++) {
+    buf.set(salt, 21);
+    const h = keccak256(buf, "bytes");
+    if (h[30] === 0x88 && h[31] === 0x88) return { salt: bytesToHex(salt), token: getAddress(bytesToHex(h.slice(12))) };
+    salt = keccak256(salt, "bytes");
   }
   throw new Error("Could not find a Flap coin address; try again");
 }
+
+/** For the card's simulation only (any valid salt gives the same call shape): found once per process, not per card. */
+let simSalt: { salt: Hex; token: string } | null = null;
+export const flapSimSalt = () => (simSalt ??= flapSalt());
 
 async function flapMeta(p: LaunchParams, image: string, creator: string): Promise<string> {
   const img = await imageBlob(image);
@@ -185,7 +194,7 @@ export async function prepareBnbLaunch(userId: string, pad: BnbPad, p: LaunchPar
   checks.push({ name: "First buy", ok: devBuy <= BNB_LAUNCH_MAX_DEV_BUY_BNB, detail: devBuy ? (devBuy <= BNB_LAUNCH_MAX_DEV_BUY_BNB ? `${devBuy} BNB of your own coin${pad === "Four.meme" ? " plus Four.meme's 1% fee" : ""}` : `First buys are capped at ${BNB_LAUNCH_MAX_DEV_BUY_BNB} BNB`) : "None: the coin starts with no buys" });
   if (pad === "Flap") {
     // the exact launch, simulated (any salt and meta: the call is the same shape at confirm)
-    const { salt } = flapSalt();
+    const { salt } = flapSimSalt();
     const sim = await evmClient("bnb").simulateContract({ address: FLAP_PORTAL, abi: PORTAL, functionName: "newTokenV7", args: [flapParams(p, "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku", salt, devBuyWei)], value, account: getAddress(from) }).then(() => null).catch((e: Error) => e.message.split("\n")[0]);
     if (sim && !/insufficient funds|exceeds the balance/i.test(sim)) checks.push({ name: "Launchpad", ok: false, detail: `Flap would refuse it: ${sim}` });
   }
