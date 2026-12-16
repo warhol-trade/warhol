@@ -12,3 +12,4 @@ dist
 
 # graphify knowledge graph (local)
 graphify-out/
+apps/web/AGENTS.md

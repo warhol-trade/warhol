@@ -7,6 +7,7 @@
  * only the card receives (in the result's _meta, which the model does not see).
  */
 import { createHash } from "node:crypto";
+import { CARD_I18N_JSON } from "./card-i18n";
 /** Hosts cache the card by address, so the address carries a hash of the card's code: any change is picked up at once. */
 export const CARD_VERSION = (() => createHash("sha256").update(String(cardHtmlSource())).digest("hex").slice(0, 10))();
 function cardHtmlSource() { return cardHtml; }
@@ -153,6 +154,7 @@ button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:default;tr
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div id="root"><div class="card"><div class="hd">${MARK}<b>Warhol</b><span class="beta">Beta</span><span class="act">Loading</span></div></div></div>
+<script type="application/json" id="i18n">${CARD_I18N_JSON}</script>
 <script>
 const PUBLIC_URL=${JSON.stringify(publicUrl)};
 let nextId=1;const pending=new Map();let state=null,meta={},timer=null,tab="solana",pmSel=null,pmAmt=1;
@@ -165,7 +167,18 @@ window.addEventListener("message",e=>{const m=e.data;if(!m||m.jsonrpc!=="2.0")re
  if(m.method==="ui/notifications/host-context-changed")theme(m.params);
  if(m.id!=null&&m.method)send({jsonrpc:"2.0",id:m.id,result:{}});
 });
-function theme(ctx){const t=ctx&&ctx.theme;if(t)document.documentElement.dataset.theme=t==="dark"?"dark":"light"}
+function theme(ctx){const t=ctx&&ctx.theme;if(t)document.documentElement.dataset.theme=t==="dark"?"dark":"light";if(ctx&&ctx.locale)setLang(ctx.locale)}
+// The card in the host's language (zh, es, fr, ja, ko): a text node is swapped only when it is exactly a known label or fits a pattern, so numbers, names and server details stay as written.
+const I18N=JSON.parse(document.getElementById("i18n").textContent||"{}"),LANGS=["zh","es","fr","ja","ko"],TAGS=["zh-CN","es","fr","ja","ko"];
+const BS=String.fromCharCode(92),PATS=(I18N.p||[]).map(([k,v])=>{const names=[];let src="^";for(const part of k.split(/({x}|{y})/)){if(part==="{x}"||part==="{y}"){names.push(part);src+="(.+?)"}else src+=part.split("").map(c=>".*+?^$()|[]{}/".includes(c)?BS+c:c).join("")}return [new RegExp(src+"$"),names,v]});
+let LI=-1;
+function setLang(l){l=String(l||"").toLowerCase();const k=LANGS.findIndex(p=>l===p||l.startsWith(p+"-")||l.startsWith(p+"_"));if(k===LI)return;LI=k;document.documentElement.lang=k<0?"en":TAGS[k];if(k>=0)trIn(document.body)}
+function trS(s){if(LI<0||!s)return null;const t=s.trim();if(!t||t.length>120)return null;const w=I18N.w&&I18N.w[t];if(w)return w[LI]?s.replace(t,w[LI]):null;for(const [re,names,o] of PATS){const m=o[LI]&&t.match(re);if(m&&m.slice(1).every(v=>v.split(" ").length<=2&&!v.includes(","))){let out=o[LI];names.forEach((nm,k)=>{out=out.replace(nm,m[k+1])});return s.replace(t,out)}}if(t.includes(" · ")){const parts=t.split(" · "),tp=parts.map(x=>{const r=trS(x);return r==null?x:r});if(tp.some((x,k)=>x!==parts[k])&&tp.every((x,k)=>x!==parts[k]||!/(^|[^A-Za-z])[a-z]{3,}/.test(x)))return s.replace(t,tp.join(" · "))}return null}
+function trN(n){const p=n.parentNode;if(!p||p.nodeName==="SCRIPT"||p.nodeName==="STYLE"||p.closest&&p.closest("[data-no-tr]"))return;const r=trS(n.nodeValue);if(r!=null&&r!==n.nodeValue)n.nodeValue=r}
+function trA(el){for(const a of ["placeholder","aria-label","title"]){const v=el.getAttribute&&el.getAttribute(a);if(v){const r=trS(v);if(r!=null&&r!==v)el.setAttribute(a,r)}}}
+function trIn(root){if(LI<0||!root)return;if(root.nodeType===3)return trN(root);if(root.nodeType!==1)return;trA(root);const w=document.createTreeWalker(root,4);let n;while((n=w.nextNode()))trN(n);root.querySelectorAll("[placeholder],[aria-label],[title]").forEach(trA)}
+new MutationObserver(ms=>{if(LI<0)return;for(const m of ms){if(m.type==="characterData")trN(m.target);else if(m.type==="attributes")trA(m.target);else m.addedNodes.forEach(trIn)}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["placeholder","aria-label","title"]});
+setLang(navigator.language||"");
 function onResult(r){if(!r)return;if(r.structuredContent&&r.structuredContent.view==="deposit"&&r.structuredContent.defaultTab)tab=r.structuredContent.defaultTab;const keep=state&&state.parentGap,keepL=state&&state.parentList;state=r.structuredContent||state;if(keep&&state&&state.view==="intent"&&!state.parentGap)state.parentGap=keep;if(keepL&&state&&state.view==="intent"&&!state.parentList)state.parentList=keepL;meta=Object.assign({},meta,(r._meta&&r._meta.warhol)||{});render()}
 function size(){const r=document.getElementById("root");const h=Math.ceil(Math.max(r?r.getBoundingClientRect().bottom:0,document.body.scrollHeight));notify("ui/notifications/size-changed",{width:document.documentElement.clientWidth,height:h})}
 function openLink(url){request("ui/open-link",{url}).catch(()=>window.open(url,"_blank"))}
