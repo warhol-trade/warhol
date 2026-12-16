@@ -45,7 +45,7 @@ export function startDomI18n(lang: Lang, root: HTMLElement = document.body): () 
     if (hit) return s.replace(t, hit);
     for (const [re, names, out] of p) {
       const m = t.match(re);
-      if (m && m.slice(1).every((v) => v.split(" ").length <= 2 && !v.includes(","))) {
+      if (m && m.slice(1).every((v) => v.split(" ").length <= 2 && !v.includes(", "))) {
         let o = out; names.forEach((nm, i) => { o = o.replace(nm, m[i + 1]); });
         return s.replace(t, o);
       }

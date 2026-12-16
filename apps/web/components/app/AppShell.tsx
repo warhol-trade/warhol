@@ -335,15 +335,15 @@ function Home({ s, stale, refresh, toast }: P) {
       <div className="hm-conn">
         <Link href="/app/agents" className="hm-ci">
           <AiStack names={s.agents.map((a) => a.name)} onlyConnected />
-          <span><b>{s.agents.length} {s.agents.length === 1 ? "agent" : "agents"} connected</b><small>{s.agents.length ? s.agents.map((a) => a.name).join(", ") : "Connect Claude or ChatGPT"}</small></span>
+          <span><b>{`${s.agents.length} ${s.agents.length === 1 ? "agent" : "agents"} connected`}</b><small>{s.agents.length ? s.agents.map((a) => a.name).join(", ") : "Connect Claude or ChatGPT"}</small></span>
         </Link>
         <Link href="/app/apps" className="hm-ci">
           <span className="ap-logos">{appsOn.slice(0, 5).map((a) => <img key={a.key} src={a.logo} alt="" />)}</span>
-          <span><b>{appsOn.length} of {APPS.length} apps on</b><small>{appsOn.map((a) => a.name).join(", ") || "All off"}</small></span>
+          <span><b>{`${appsOn.length} of ${APPS.length} apps on`}</b><small>{appsOn.map((a) => a.name).join(", ") || "All off"}</small></span>
         </Link>
         <Link href="/app/limits" className="hm-ci">
           <span className="hm-shield"><Glyph name="limits" size={16} /></span>
-          <span><b>{s.limits.paused ? "Agents paused" : `${usd(s.limits.perActionUsd)} a trade`}</b><small>{usd(s.limits.perDayUsd)} a day · {s.limits.maxLeverage}x max</small></span>
+          <span><b>{s.limits.paused ? "Agents paused" : `${usd(s.limits.perActionUsd)} a trade`}</b><small>{`${usd(s.limits.perDayUsd)} a day · ${s.limits.maxLeverage}x max`}</small></span>
         </Link>
       </div>
 
@@ -1121,7 +1121,7 @@ function Cards({ s, toast }: P) {
           </div>
         ) : (
           <div className="ap-card cd-info cd-info-sm">
-            <div className="cd-type"><img src={meta.img} alt="" /><span><small>Your AI saw you as</small><b>{meta.name} <em>{meta.code}</em></b><i>Made {ago(meta.createdAt)}</i></span></div>
+            <div className="cd-type"><img src={meta.img} alt="" /><span><small>Your AI saw you as</small><b>{meta.name} <em>{meta.code}</em></b><i>{`Made ${ago(meta.createdAt)}`}</i></span></div>
             <p className="cd-more">Open the card for its full detail.</p>
           </div>
         )}
@@ -1167,7 +1167,7 @@ function Agents({ s, connectorUrl, refresh, toast }: P) {
           {s.agents.map((a) => (
             <div key={a.clientId} className="ap-li static">
               <AiBadge name={a.name} />
-              <span className="ap-t"><b>{a.name}</b><small>Last used {ago(a.lastUsedAt)}</small></span>
+              <span className="ap-t"><b>{a.name}</b><small>{`Last used ${ago(a.lastUsedAt)}`}</small></span>
               <button className="ap-btn danger" onClick={async () => { await fetch(`/api/app/agents?client_id=${encodeURIComponent(a.clientId)}`, { method: "DELETE" }); toast(`${a.name} disconnected.`); refresh(); }}>Disconnect</button>
             </div>
           ))}
