@@ -6,7 +6,7 @@ import { useEffect } from "react";
 export function LangInit({ lang, tag }: { lang: string; tag: string }) {
   useEffect(() => {
     document.documentElement.lang = tag;
-    try { localStorage.setItem("warhol-lang", lang); } catch {}
+    if (lang !== "en") try { localStorage.setItem("warhol-lang", lang); } catch {}
   }, [lang, tag]);
   return null;
 }

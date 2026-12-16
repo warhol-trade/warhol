@@ -8,7 +8,7 @@ import * as React from "react";
 export type GlyphName =
   | "home" | "wallet" | "agents" | "approvals" | "apps" | "limits" | "activity"
   | "plus" | "out" | "link" | "copy" | "check" | "x" | "chev" | "chevDown" | "ext"
-  | "sun" | "moon" | "logout" | "eye" | "eyeOff" | "shield" | "pause" | "book" | "card" | "bolt" | "clock" | "dots" | "star" | "pen" | "search" | "key" | "qr";
+  | "sun" | "moon" | "logout" | "eye" | "eyeOff" | "shield" | "pause" | "book" | "globe" | "card" | "bolt" | "clock" | "dots" | "star" | "pen" | "search" | "key" | "qr";
 
 const SOLID: Partial<Record<GlyphName, React.ReactNode>> = {
   home: <path d="M11.3 3.3a1 1 0 0 1 1.4 0l8 7.4a1 1 0 0 1-.7 1.8h-1V20a1 1 0 0 1-1 1h-3.5v-5.5a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1V21H6a1 1 0 0 1-1-1v-7.5H4a1 1 0 0 1-.7-1.8z" />,
@@ -51,6 +51,7 @@ const LINE: Partial<Record<GlyphName, string>> = {
   eyeOff: "M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 5 10 7a13 13 0 0 1-3 3.7M6.6 6.6C4.2 8.1 2.6 10.4 2 12c1 2 5 7 10 7 1.6 0 3-.4 4.3-1",
   shield: "M12 3 5 5.8v5.5c0 4.4 2.9 8.2 7 9.5 4.1-1.3 7-5.1 7-9.5V5.8zM9 12l2 2 4-4",
   pause: "M8 5v14M16 5v14",
+  globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z",
   book: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6",
   card: "M3 6.5h18v11H3zM3 10h18M7 14.5h3",
   clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2",

@@ -4,7 +4,7 @@
  * exactly one of these labels, or fits one of the patterns, so numbers, names and details written by the server
  * stay as they are. Each entry: English, then "zh|es|fr|ja|ko".
  */
-const WORDS: Record<string, string> = {
+export const WORDS: Record<string, string> = {
   "Add image": "添加图片|Añadir imagen|Ajouter une image|画像を追加|이미지 추가",
   "Add money": "充值|Añadir dinero|Ajouter des fonds|入金|입금",
   "All chains": "所有链|Todas las cadenas|Toutes les blockchains|すべてのチェーン|모든 체인",
@@ -330,7 +330,7 @@ const WORDS: Record<string, string> = {
 };
 
 /** Labels with slots ({x}, {y}): a slot keeps whatever the card put there (a venue, a coin, a number). First match wins, so specific ones come first. */
-const PATTERNS: Record<string, string> = {
+export const PATTERNS: Record<string, string> = {
   "Open on {x}": "在 {x} 上打开|Abrir en {x}|Ouvrir sur {x}|{x} で開く|{x}에서 열기",
   "View on {x}": "在 {x} 上查看|Ver en {x}|Voir sur {x}|{x} で見る|{x}에서 보기",
   "Open {x}": "打开 {x}|Abrir {x}|Ouvrir {x}|{x} を開く|{x} 열기",

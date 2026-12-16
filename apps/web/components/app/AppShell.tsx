@@ -1,5 +1,7 @@
 "use client";
 
+import { chosenLang, saveLang, startDomI18n } from "@/lib/dom-i18n";
+import { LANGS, LANG_NAME, type Lang } from "@/lib/langs";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppState } from "@warhol/core/appstate";
@@ -66,6 +68,8 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
   }, []);
 
   useEffect(() => { setS(initial); }, [initial]);
+  // the chosen language (homepage pick, else the browser), applied to every label on the page
+  useEffect(() => startDomI18n(chosenLang()), []);
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
     // live: every 4s while the tab is on screen (slower after errors), straight away when it comes back
@@ -172,6 +176,8 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
 function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" | "side"; toast: (t: string, bad?: boolean) => void; refresh: () => Promise<void> }) {
   const [dark, setDark] = useState(false);
   const [pick, setPick] = useState(false);
+  const [lang, setLang] = useState<Lang>("en");
+  useEffect(() => setLang(chosenLang()), []);
   const choose = async (avatar: string) => {
     const r = await fetch("/api/app/profile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ avatar }) });
     if (!r.ok) return toast("Could not save your picture", true);
@@ -218,6 +224,12 @@ function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" |
           <button className={!dark ? "on" : ""} onClick={() => theme(false)}><img src="/theme/sun.png" alt="" />Light</button>
           <button className={dark ? "on" : ""} onClick={() => theme(true)}><img src="/theme/moon.png" alt="" />Dark</button>
         </span>
+      </div>
+      <div className="ap-menu-i static">
+        <Glyph name="globe" size={16} />Language
+        <select className="ap-lang" data-no-tr value={lang} onChange={(e) => { saveLang(e.target.value as Lang); window.location.reload(); }} aria-label="Language">
+          {LANGS.map((l) => <option key={l} value={l}>{LANG_NAME[l]}</option>)}
+        </select>
       </div>
       <div className="ap-menu-sep" />
       <button className="ap-menu-i danger" role="menuitem" onClick={async () => { const res = await fetch("/api/auth/logout", { method: "POST" }); if (!res.ok) return; clearBoot(); window.location.assign("/"); }}>

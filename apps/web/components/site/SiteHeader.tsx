@@ -109,13 +109,6 @@ export function SiteHeader({ signedIn: signedInProp, right, nav: navOverride, la
           {nav.map(([l, h]) => (
             <a key={h} href={h} onClick={() => setOpen(false)} className="block rounded-[8px] px-3 py-3 text-[16px] hover:bg-[var(--s-bg-warm)]">{l}</a>
           ))}
-          {lang && (
-            <div className="flex flex-wrap gap-1 px-3 pt-2" aria-label={n.language}>
-              {LANGS.map((l) => (
-                <a key={l} href={homeHref(l)} hrefLang={l} className={`rounded-[8px] px-2.5 py-1.5 text-[14px] ${l === lang ? "bg-[var(--s-bg-warm)] font-medium" : "text-[var(--s-muted)]"}`}>{LANG_NAME[l]}</a>
-              ))}
-            </div>
-          )}
         </div>
       )}
     </div>
@@ -135,16 +128,16 @@ function LangPick({ lang, label }: { lang: Lang; label: string }) {
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
   }, [open]);
   return (
-    <div ref={box} className="relative hidden self-center md:block">
-      <button onClick={() => setOpen((v) => !v)} aria-label={label} aria-expanded={open} className="flex h-9 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] text-[var(--s-muted)] transition-colors hover:text-[var(--s-ink)]">
+    <div ref={box} className="relative self-center">
+      <button onClick={() => setOpen((v) => !v)} aria-label={label} aria-expanded={open} className="flex h-10 items-center gap-1.5 rounded-[8px] px-2 text-[14px] md:h-9 md:px-2.5 text-[var(--s-muted)] transition-colors hover:text-[var(--s-ink)]">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></svg>
-        <span>{lang === "en" ? "EN" : LANG_NAME[lang]}</span>
+        <span className="hidden md:inline">{lang === "en" ? "EN" : LANG_NAME[lang]}</span>
       </button>
       {open && (
         <ul className="absolute right-0 top-full z-10 mt-1 min-w-[150px] rounded-[10px] border border-[var(--s-line)] bg-[var(--s-bg)] p-1 shadow-[0_12px_32px_-12px_rgba(0,0,0,.25)]">
           {LANGS.map((l) => (
             <li key={l}>
-              <a href={homeHref(l)} hrefLang={l} className={`block rounded-[7px] px-3 py-2 text-[14px] hover:bg-[var(--s-bg-warm)] ${l === lang ? "font-medium text-[var(--s-ink)]" : "text-[var(--s-muted)]"}`}>{LANG_NAME[l]}</a>
+              <a href={homeHref(l)} hrefLang={l} onClick={() => { try { localStorage.setItem("warhol-lang", l); } catch {} }} className={`block rounded-[7px] px-3 py-2 text-[14px] hover:bg-[var(--s-bg-warm)] ${l === lang ? "font-medium text-[var(--s-ink)]" : "text-[var(--s-muted)]"}`}>{LANG_NAME[l]}</a>
             </li>
           ))}
         </ul>
