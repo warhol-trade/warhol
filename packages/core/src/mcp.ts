@@ -798,8 +798,8 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
     inputSchema: z.object({
       action: z.enum(["perp_open", "perp_close", "launch", "bet", "lend", "swap"]),
       buy_token: z.string().optional().describe("swap: token to buy (ticker or contract address on that chain)"),
-      pay_with: z.string().optional().describe("swap: token to pay with, default USDT on BNB Chain and USDC elsewhere"),
-      chain: z.string().optional().describe("swap: bnb (default), base, ethereum, arbitrum, optimism, polygon"),
+      pay_with: z.string().optional().describe("swap: token to pay with, default USDT on BNB Chain, USDG on Robinhood Chain, USDC elsewhere"),
+      chain: z.string().optional().describe("swap: bnb (default), base, ethereum, arbitrum, optimism, polygon, robinhood"),
       symbol: z.string().optional().describe("perp_open/perp_close: Phoenix market (SOL, BTC, ETH, kBONK...); lend: token"),
       side: z.enum(["long", "short"]).optional().describe("perp_open"),
       margin_usd: z.number().positive().max(100_000).optional().describe("perp_open: USDC margin per round"),
@@ -853,8 +853,9 @@ Each round is a normal Warhol action with the same limits, leverage cap and pric
         need(a.buy_token && a.usd, "Give buy_token and usd per round (and pay_with, default USDT; chain, default bnb).");
         need(String(a.chain ?? "bnb").toLowerCase() !== "solana", "On Solana use prepare_limit_order (buy if it drops) or prepare_dca.");
         const ch = String(a.chain ?? "bnb").toLowerCase();
-        need(ch !== "robinhood", "Robinhood Chain has no swap route yet (Relay only bridges there), so a buy-if-it-drops can't run on it. It works on BNB Chain, Base, Ethereum, Arbitrum, Optimism and Polygon.");
-        action = { kind: "swap", chain: ch, from: a.pay_with ?? (ch === "bnb" ? "USDT" : "USDC"), to: a.buy_token, usd: a.usd };
+        // pays with the chain's own dollar unless told: USDT on BNB Chain, USDG on Robinhood Chain, USDC elsewhere
+        const dollar = ch === "bnb" ? "USDT" : (CHAINS as Record<string, { stables?: { symbol: string }[] }>)[ch]?.stables?.[0]?.symbol ?? "USDC";
+        action = { kind: "swap", chain: ch, from: a.pay_with ?? dollar, to: a.buy_token, usd: a.usd };
       } else {
         need(a.symbol && a.amount, "Give the token (symbol) and amount to lend per round.");
         action = { kind: "lend", symbol: a.symbol, amount: a.amount };

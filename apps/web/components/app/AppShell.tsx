@@ -1551,6 +1551,19 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 /** Where a move happens, for the grey line under its title: "42, BNB Chain", "Jupiter, Solana". */
+/** The sign on an Activity amount: "-" when dollars left, "+" when they came back, none for a coin-for-coin swap. */
+const DOLLARS = new Set(["USDC", "USDT", "USD1", "FDUSD", "USDS", "DAI", "PYUSD", "USDG", "CASH", "USDE"]);
+function signOf(it: IntentView): string {
+  if (["perp_close", "lend_withdraw", "unstake", "bet_sell"].includes(it.kind)) return "+";
+  if (it.kind === "swap" || it.kind === "limit") {
+    const q = (it.quote ?? {}) as { inSymbol?: string; outSymbol?: string };
+    const inD = DOLLARS.has(String(q.inSymbol ?? "").toUpperCase()), outD = DOLLARS.has(String(q.outSymbol ?? "").toUpperCase());
+    if (outD && !inD) return "+";
+    if (!inD && !outD) return "";
+  }
+  return "-";
+}
+
 function placeOf(it: IntentView): string {
   const q = (it.quote ?? {}) as Record<string, unknown>;
   const chain = q.chainId ? String(q.chainName ?? "") : "Solana";
@@ -1635,7 +1648,7 @@ function ActivityList({ items, empty, flush = false }: { items: IntentView[]; em
               ))}</small></span>
             </span>
             <span><StatusBadge status={it.status} /></span>
-            <span className={`r num ${(moved && it.kind !== "convert") || back ? "" : "ghost"}`}>{back ? `+${usd(back)}` : it.kind === "convert" ? `≈${usd(amt)}` : amt ? (moved ? "-" : "") + usd(amt) : "—"}</span>
+            <span className={`r num ${(moved && it.kind !== "convert") || back ? "" : "ghost"}`}>{back ? `+${usd(back)}` : it.kind === "convert" ? `≈${usd(amt)}` : amt ? (moved ? signOf(it) : "") + usd(amt) : "—"}</span>
             <span className="r ap-when" title={new Date(it.createdAt).toLocaleString()}>{ago(it.createdAt)}</span>
           </>
         );
