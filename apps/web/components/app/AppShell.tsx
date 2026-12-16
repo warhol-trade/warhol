@@ -1225,31 +1225,9 @@ const APPS = [
 
 function Apps({ s, refresh, toast }: P) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState("All");
-  const [chain, setChain] = useState("All chains");
-  // every app the AI can reach, once each, statuses as the server knows them
-  const all = s.apps ?? [];
-  const cats = useMemo(() => ["All", ...[...new Set(all.map((p) => p.category))].sort()], [all]);
-  const chains = useMemo(() => ["All chains", ...[...new Set(all.flatMap((p) => p.chains))].sort()], [all]);
-  // money the user has in each app (places.ts), matched by name
-  const held = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const p of s.places ?? []) m.set(p.app.toLowerCase(), (m.get(p.app.toLowerCase()) ?? 0) + p.usd);
-    return m;
-  }, [s.places]);
-  const words = q.trim().toLowerCase();
-  const shown = all
-    .filter((p) => cat === "All" || p.category === cat)
-    .filter((p) => chain === "All chains" || p.chains.includes(chain))
-    .filter((p) => !words || [p.name, p.category, p.line, ...p.aliases, ...p.chains].join(" ").toLowerCase().includes(words))
-    .sort((a, b) => (held.get(b.name.toLowerCase()) ?? 0) - (held.get(a.name.toLowerCase()) ?? 0) || (a.status === b.status ? a.name.localeCompare(b.name) : a.status === "live" ? -1 : 1));
-  const liveN = all.filter((p) => p.status === "live").length;
   return (
     <>
-      <PageHead title="Apps" sub={`${all.length} apps your AI can use, ${liveN} live now. Ask your AI in plain words; it opens the right one.`} />
-      <div className="ap-sech"><h2>Permissions</h2></div>
-      <p className="ap-sub" style={{ marginTop: -6 }}>Off means your AI is blocked from that app, whatever it asks.</p>
+      <PageHead title="Apps" sub="What your AI may use. Off means it is blocked, whatever it asks." />
       <div className="ap-list">
         {APPS.map((a) => {
           const on = s.limits.apps[a.key];
@@ -1274,44 +1252,12 @@ function Apps({ s, refresh, toast }: P) {
           );
         })}
       </div>
-      <div className="ap-sech"><h2>All apps</h2></div>
-      <div className="ax-bar">
-        <input className="ap-inp" placeholder="Search apps: perps, lending, Aster, BNB Chain..." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search apps" />
-        <select className="ap-inp ax-sel" value={chain} onChange={(e) => setChain(e.target.value)} aria-label="Chain">
-          {chains.map((c) => <option key={c}>{c}</option>)}
-        </select>
+      <div className="ap-sech"><h2>Also built in</h2></div>
+      <div className="ap-chips">
+        {protocols.filter((p) => p.live && !["Phoenix", "Jupiter", "Pump"].includes(p.name)).map((p) => (
+          <a key={p.name} href={p.href} target="_blank" rel="noreferrer" className="ap-chip"><img src={p.logo} alt="" />{p.name}<small>{p.what}</small></a>
+        ))}
       </div>
-      <div className="ax-cats" role="tablist" aria-label="Category">
-        {cats.map((c) => <button key={c} role="tab" aria-selected={cat === c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{c}</button>)}
-      </div>
-      {shown.length === 0 ? <p className="ap-sub">No app matches that. Try another word, or ask your AI: it may still know a way.</p> : (
-        <div className="ax-grid">
-          {shown.map((p) => {
-            const have = held.get(p.name.toLowerCase());
-            return (
-              <div key={p.id} className="ax-card">
-                <div className="ax-top">
-                  <span className="ax-logo">{p.logo ? <img src={p.logo} alt="" /> : <b>{p.name.slice(0, 2)}</b>}</span>
-                  <span className="ax-name"><b>{p.name}</b><small>{p.chains.length ? `${p.category} · ${p.chains.join(", ")}` : p.category}</small></span>
-                  <span className={`ax-st ${p.status}`}>{p.status === "live" ? "Live" : "Soon"}</span>
-                </div>
-                <p className="ax-line">{p.line}</p>
-                {have != null && have > 0.005 && <div className="ax-have"><span>You have</span><b className="num">{usd(have)}</b></div>}
-                {p.try.length > 0 && (
-                  <div className="ax-try">
-                    {p.try.slice(0, 2).map((t) => (
-                      <button key={t} className="ax-ask" title="Copy this prompt" onClick={() => { void navigator.clipboard?.writeText(t); toast("Copied. Paste it in your AI chat."); }}>
-                        <Glyph name="copy" size={13} />{t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {p.url && <a className="ax-site" href={p.url} target="_blank" rel="noreferrer">Open {p.name}<Glyph name="ext" size={13} /></a>}
-              </div>
-            );
-          })}
-        </div>
-      )}
     </>
   );
 }
