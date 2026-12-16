@@ -23,6 +23,8 @@ import { appCatalog } from "@warhol/core/partners";
 import { pct, usd } from "@warhol/core/format";
 import type { BananaVibe } from "@/lib/banana-vibes";
 import type React from "react";
+import { HOME, LANG_TAG, type Lang } from "@/lib/i18n";
+import { LangInit } from "@/components/landing/LangInit";
 
 
 async function data() {
@@ -31,15 +33,17 @@ async function data() {
 }
 
 /** The home page. Hero concepts reuse it with their own hero background. */
-export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe } = {}) {
+export async function HomeView({ bananaVibe = "pop", lang = "en" }: { bananaVibe?: BananaVibe; lang?: Lang } = {}) {
   const { markets, trending } = await data();
+  const t = HOME[lang];
   const connector = `${env.publicUrl}/mcp`;
   const sol = markets?.find((m) => m.symbol === "SOL") ?? null;
   const count = markets?.length ?? null;
 
   return (
     <div className="site relative overflow-x-clip">
-      <SiteHeader />
+      <LangInit lang={lang} tag={LANG_TAG[lang]} />
+      <SiteHeader lang={lang} labels={t.nav} />
 
       {/* ---------- hero ---------- */}
       <section className="relative px-4 pb-6 pt-10 text-center sm:px-6" style={{ ["--astrid" as string]: "min(62vw, calc(100vh + 10px))" }}>
@@ -48,12 +52,12 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
           <BinaryBanana side="right" />
         </div>
         <div className="relative mx-auto max-w-[1100px]">
-          <div className="sol-badge" role="note" aria-label={`One MCP for all of crypto, ${APP_COUNT}+ apps`}>
+          <div className="sol-badge" role="note" aria-label={t.badge(APP_COUNT)}>
             <span className="sb-logo" aria-hidden="true">
               <span className="sb-banana" />
               
             </span>
-            <span className="sb-text">1 MCP for all of crypto <span className="sb-count">· {APP_COUNT}+ apps</span></span>
+            <span className="sb-text">{t.badge(APP_COUNT).split(" · ")[0]} <span className="sb-count">· {t.badge(APP_COUNT).split(" · ")[1]}</span></span>
             <svg className="sb-crown" viewBox="0 0 64 48" aria-hidden="true">
               <defs>
                 <linearGradient id="crG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff3b0" /><stop offset=".45" stopColor="#ffd23f" /><stop offset="1" stopColor="#d98e04" /></linearGradient>
@@ -72,16 +76,16 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
             </svg>
           </div>
           <h1 className="h mx-auto mt-6 text-[clamp(34px,6.5vw,90px)]">
-            <Words text="Give your AI" from={0} /> <span className="hero-acc"><Words text="a wallet" from={3} /></span>
+            <Words text={t.heroA} from={0} /> <span className="hero-acc"><Words text={t.heroB} from={3} /></span>
             <br />
-            <Words text="it can trade on" from={5} /> <span className="w" style={{ ["--i" as string]: 9 }}><VenueRotator /></span>
+            {t.heroC ? <><Words text={t.heroC} from={5} /> </> : null}<span className="w" style={{ ["--i" as string]: 9 }}><VenueRotator /></span>{t.heroD ? <span className="w" style={{ ["--i" as string]: 10 }}>{t.heroD}</span> : null}
           </h1>
           <p className="hero-sub rise" style={{ ["--d" as string]: "900ms" }}>
-            Bring the 1.5B monthly users of Claude, ChatGPT, Perplexity and Grok Build to agentic payments, on every major chain.
+            {t.heroSub}
           </p>
 
           <p className="hero-give rise" style={{ ["--d" as string]: "1050ms" }}>
-            <span>Give this to your agent</span>
+            <span>{t.giveAgent}</span>
             <AgentLogos />
           </p>
           <div className="rise mx-auto mt-5 max-w-[560px]" style={{ ["--d" as string]: "1150ms" }}>
@@ -90,7 +94,7 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
           <div className="rise" style={{ ["--d" as string]: "1250ms" }}>
             <ConnectButtons url={connector} />
           </div>
-          <p className="hero-tail rise mt-6 text-[clamp(18px,2vw,22px)] text-[var(--s-ink-2)]" style={{ ["--d" as string]: "1350ms" }}>and let it take it from there.</p>
+          <p className="hero-tail rise mt-6 text-[clamp(18px,2vw,22px)] text-[var(--s-ink-2)]" style={{ ["--d" as string]: "1350ms" }}>{t.tail}</p>
 
           <div className="relative mx-auto mt-6 h-[150px] w-[150px] sm:h-[170px] sm:w-[170px]">
             <BananaStage vibe={bananaVibe} className="absolute inset-0" />
@@ -113,45 +117,45 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
                   <p className="truncate text-[15px] font-semibold">{p.name}</p>
                   <p className="mono truncate text-[12px] text-[var(--s-muted)]">
                     {p.what}
-                    {p.live ? "" : " · soon"}
+                    {p.live ? "" : ` · ${t.soon}`}
                   </p>
                 </div>
               </a>
             ))}
-            <WalletLink className="flex min-h-[64px] items-center justify-between rounded-[10px] bg-[var(--s-y)] px-4 py-3 text-[15px] font-semibold text-[#1e1e1e] transition-colors hover:bg-[var(--s-y-hover)]" label="Get your wallet">
+            <WalletLink className="flex min-h-[64px] items-center justify-between rounded-[10px] bg-[var(--s-y)] px-4 py-3 text-[15px] font-semibold text-[#1e1e1e] transition-colors hover:bg-[var(--s-y-hover)]" label={t.getWallet}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </WalletLink>
           </div>
-          <p className="mt-3 text-right text-[12px] text-[var(--s-faint)]">Logos belong to their projects. Warhol is not affiliated with them.</p>
+          <p className="mt-3 text-right text-[12px] text-[var(--s-faint)]">{t.logos}</p>
         </div>
       </section>
 
       {/* ---------- how ---------- */}
       <section id="how" className="how-y scroll-mt-20">
         <img src="/brand/mark-light.svg" alt="" aria-hidden className="how-mark" />
-        <h2 className="h how-h">Tell your AI what to do.<br />It finds the trade itself.</h2>
+        <h2 className="h how-h">{t.howH[0]}<br />{t.howH[1]}</h2>
         <div className="how-grid">
-          <HowCard n="01" icon={<img src="/3d/search.png" alt="" />} title="Research every chain" pill="trending()" line="Trending coins and DEX pools from CoinGecko, every number sourced." />
-          <HowCard n="02" icon={<img src="/3d/bolt.png" alt="" />} title="Prepare the trade" pill="prepare_perp_order()" line="Your limits and the price are checked before you ever see it." />
-          <HowCard n="03" icon={<img src="/3d/check.png" alt="" />} title="You confirm" pill="1 hold" line="A card in the chat. Hold Confirm and it lands on chain, on Solana, BNB Chain or wherever the trade is." />
+          <HowCard n="01" icon={<img src="/3d/search.png" alt="" />} title={t.how[0].title} pill="trending()" line={t.how[0].line} />
+          <HowCard n="02" icon={<img src="/3d/bolt.png" alt="" />} title={t.how[1].title} pill="prepare_perp_order()" line={t.how[1].line} />
+          <HowCard n="03" icon={<img src="/3d/check.png" alt="" />} title={t.how[2].title} pill={t.howPill3} line={t.how[2].line} />
         </div>
       </section>
 
       {/* ---------- showcase ---------- */}
       <section className="mx-auto max-w-[1240px] px-4 py-[72px] sm:px-6 sm:py-[100px]">
-        <h2 className="h text-[clamp(36px,5vw,64px)]">One wallet. Every move.</h2>
-        <p className="mt-3 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Everything your AI can do on Solana, BNB Chain and six more chains, each one confirmed by you on a card in the chat. See <Link href="/features" className="underline">every feature</Link> and <Link href="/cards" className="underline">every card</Link>.</p>
-        <Showcase />
+        <h2 className="h text-[clamp(36px,5vw,64px)]">{t.showH}</h2>
+        <p className="mt-3 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">{t.showSub[0]}<Link href="/features" className="underline">{t.showSub[1]}</Link>{t.showSub[2]}<Link href="/cards" className="underline">{t.showSub[3]}</Link>{t.showSub[4]}</p>
+        <Showcase items={t.show} comingSoon={t.comingSoon} inClaude={t.inClaude("{t}")} />
       </section>
 
       {/* ---------- killed ---------- */}
       <section className="px-4 py-[72px] sm:px-6 sm:py-[100px]">
-        <h2 className="h text-center text-[clamp(40px,6vw,80px)]">We killed the trading app.</h2>
-        <p className="mt-4 text-center text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Your AI has one wallet for every market.</p>
+        <h2 className="h text-center text-[clamp(40px,6vw,80px)]">{t.killedH}</h2>
+        <p className="mt-4 text-center text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">{t.killedSub}</p>
         <div className="mx-auto mt-14 grid max-w-[1000px] gap-8 text-center sm:grid-cols-3">
-          <BigStat a={count ? String(count) : "100+"} b="perp markets on Phoenix" />
-          <BigStat a="any" b="token on 8 chains, through Jupiter and Relay" />
-          <BigStat a="1 hold" b="to confirm, never the AI" />
+          <BigStat a={count ? String(count) : "100+"} b={t.stat1} />
+          <BigStat a={t.stat2a} b={t.stat2} />
+          <BigStat a={t.stat3a} b={t.stat3} />
         </div>
 
         <div className="relative mx-auto mt-14 max-w-[880px]">
@@ -162,27 +166,24 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
       {/* ---------- safety ---------- */}
       <section id="safety" className="scroll-mt-20 border-y border-[var(--s-line)] bg-[var(--s-bg-subtle)] px-4 py-[72px] sm:px-6 sm:py-[100px]">
         <div className="relative mx-auto max-w-[1240px]">
-          <h2 className="h text-[clamp(40px,6vw,80px)]">Your AI can't press Confirm.</h2>
-          <p className="mt-4 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">It only prepares. The button that signs is hidden from it and needs a one-time token only the card gets.</p>
+          <h2 className="h text-[clamp(40px,6vw,80px)]">{t.safetyH}</h2>
+          <p className="mt-4 max-w-[60ch] text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">{t.safetySub}</p>
           <div className="safety-art relative mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <GlassCard title="Limits you set" body="Per trade, per day and max leverage, editable any time. Over them is blocked, not asked." />
-            <GlassCard title={`${safety.priceGuardPct}% price check`} body="Phoenix's price against CoinGecko, when the AI asks and again when you confirm." />
-            <GlassCard title="You see every address" body="A send shows the full address on the card. Nothing leaves until you hold Confirm." />
-            <GlassCard title={`${safety.quoteSeconds}s quotes`} body="Every card expires. A stale price never gets signed." />
-            <GlassCard title="Pause everything" body="One key stops every connected AI from trading." />
-            <GlassCard title="Disconnect instantly" body="Access dies the second you remove an app." />
+            {t.safety.map(([title, body], k) => (
+              <GlassCard key={k} title={title.replace("{n}", String(k === 1 ? safety.priceGuardPct : safety.quoteSeconds))} body={body} />
+            ))}
           </div>
         </div>
       </section>
 
       {/* ---------- connect ---------- */}
       <section className="mx-auto max-w-[1240px] px-4 py-[72px] sm:px-6 sm:py-[100px]">
-        <h2 className="h text-[clamp(40px,6vw,80px)]">Three ways to connect.</h2>
-        <p className="mt-4 text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">Same wallet, same limits, whichever AI you use. Gemini, Grok Build and Perplexity take the same address.</p>
+        <h2 className="h text-[clamp(40px,6vw,80px)]">{t.connectH}</h2>
+        <p className="mt-4 text-[clamp(16px,1.6vw,19px)] text-[var(--s-muted)]">{t.connectSub}</p>
         <div className="mt-10 grid gap-3 md:grid-cols-3">
-          <Way logo="/ai/claude-color.svg" title="Claude" body="Opens Claude with Warhol filled in. Press Add, sign in." href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Warhol&connectorUrl=${encodeURIComponent(connector)}`} />
-          <Way logo="/ai/chatgpt.svg" title="ChatGPT" body="Plugins, + , Add custom MCP server, paste the URL." href="https://chatgpt.com/plugins" />
-          <Way logo="/ai/claude-color.svg" title="Claude Code" body="Install the plugin, or one command in your terminal." href="#cli" />
+          <Way logo="/ai/claude-color.svg" title="Claude" body={t.ways[0]} href={`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Warhol&connectorUrl=${encodeURIComponent(connector)}`} />
+          <Way logo="/ai/chatgpt.svg" title="ChatGPT" body={t.ways[1]} href="https://chatgpt.com/plugins" />
+          <Way logo="/ai/claude-color.svg" title="Claude Code" body={t.ways[2]} href="#cli" />
         </div>
         <div id="cli" className="mt-4 max-w-[760px]">
           <Cli cmd="/plugin marketplace add warhol-trade/warhol" />
@@ -193,8 +194,8 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
       {/* ---------- cta ---------- */}
       <section className="relative overflow-hidden bg-[var(--s-y)] px-4 py-[72px] text-center text-[#1e1e1e] sm:px-6 sm:py-[88px]">
         <img src="/brand/mark-light.svg" alt="" aria-hidden className="pointer-events-none absolute -right-6 -top-8 h-32 w-32 rotate-12 sm:right-12 sm:h-40 sm:w-40" />
-        <h2 className="h relative text-[clamp(40px,6vw,76px)]">Let your AI find the trade.</h2>
-        <p className="relative mt-4 text-[17px] text-[#1e1e1e]/75">Free while in beta. Warhol takes no fee. You only pay each venue's own fee.</p>
+        <h2 className="h relative text-[clamp(40px,6vw,76px)]">{t.ctaH}</h2>
+        <p className="relative mt-4 text-[17px] text-[#1e1e1e]/75">{t.ctaSub}</p>
         <div className="relative mx-auto mt-8 max-w-[560px]">
           <Cli cmd={connector} prefix="$ connect" light />
         </div>
@@ -202,26 +203,16 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
 
       {/* ---------- faq ---------- */}
       <section id="faq" className="mx-auto max-w-[760px] scroll-mt-20 px-4 py-[72px] sm:px-6 sm:py-[100px]">
-        <h2 className="h mb-12 text-center text-[clamp(40px,5vw,64px)]">Common questions.</h2>
-        <Faq
-          items={[
-            { q: "How do I add money?", a: "Send coins to your Warhol wallet on the chain you already use: your Solana address for SOL, USDC or any Solana token, or your EVM address (one address on BNB Chain, Base, Ethereum, Arbitrum, Optimism, Polygon and Robinhood Chain) for BNB, ETH, USDT, USDC or any token. Coins arrive as sent, on the chain they were sent on. If a trade needs more, the card in the chat tells you exactly how much." },
-            { q: "Who holds the keys?", a: "Warhol does, encrypted on our server, so a trade you confirm in the chat can be signed without opening another app. That makes it custodial in practice. Keep small amounts and withdraw what you are not using." },
-            { q: "What can it do on Solana?", a: `Buy and sell any Solana token through Jupiter, which routes across Raydium, Orca, Meteora, Pump and the rest. Stake SOL into JitoSOL, JupSOL, mSOL, bSOL or INF. Trade ${count ?? "100+"} Phoenix perps, from SOL and BTC to kBONK, FARTCOIN, stocks and gold. Bet YES or NO on World prediction markets, from Bitcoin in the next 5 minutes to tonight's game. See what is trending on pump.fun and buy it, or launch your own coin, paired with SOL or a stock like NVDAx, with an image Claude finds or draws or one you pick on the card. Set limit orders, stop losses and DCA that run on their own. Automate Phoenix perps: DCA into a long every day, buy the dip, trailing stops, take profit at +30%. Schedule a coin launch or a daily prediction bet. You approve once; every round stays inside your limits. Send SOL, USDC or any token to a friend's address, right from the chat.` },
-            { q: "What can it do on BNB Chain and other chains?", a: "Swap any token and bridge between eight chains through Relay, routed through PancakeSwap and the rest. Lend BNB, USDT, USDC, USD1 or U on Lista, or USDT and USDC on Venus and Aave. Stake BNB as slisBNB, ankrBNB, BNBx or asBNB. Buy and sell new memecoins still on their Four.meme or Flap bonding curve. Bet on predict.fun prediction markets. Ask for the best yield on what you hold, on any chain, or what any of 2,900 BNB Chain projects is and whether it is safe." },
-            { q: "Can the AI trade without me?", a: "No. It prepares a trade, Warhol checks it, and a card appears. Only you holding Confirm on that card sends it. The AI cannot see or press that button." },
-            { q: "Where do the numbers come from?", a: "Prices, trends and token data from CoinGecko. Markets, funding and positions from Phoenix. Prediction odds from World and predict.fun. Yields from DefiLlama, routes from Relay, rates from Lista, Venus, Aave and Kamino, and balances from each chain. Every answer carries its source and time." },
-            { q: "What does it cost?", a: "Nothing to Warhol during the beta. Venues charge their own fees (Phoenix's taker fee, a bonding curve's trading fee), shown on every card. You never need to buy gas: on Solana Warhol turns a few cents of your USDC into SOL when a move needs it, and on EVM chains it covers the network fee within a daily allowance." },
-          ]}
-        />
+        <h2 className="h mb-12 text-center text-[clamp(40px,5vw,64px)]">{t.faqH}</h2>
+        <Faq items={t.faq(count)} />
       </section>
 
       {/* ---------- built on ---------- */}
       <section className="mx-auto max-w-[1240px] px-4 pb-[72px] sm:px-6 sm:pb-[100px]">
         <div className="relative overflow-hidden rounded-[10px] bg-[var(--s-bg-warm)] px-6 py-14 text-center sm:py-16">
-          <h2 className="h relative text-[clamp(36px,5vw,64px)]">One MCP for all of crypto.</h2>
-          <p className="relative mx-auto mt-4 max-w-[52ch] text-[17px] text-[var(--s-muted)]">Solana, BNB Chain, Base, Ethereum, Arbitrum, Optimism, Polygon and Robinhood Chain from one wallet in your chat. Research comes from CoinGecko and DefiLlama across every chain they track.</p>
-          <WalletLink className="lbtn lbtn-y lbtn-lg relative mt-8" label="Get your wallet" signedInLabel="Open your wallet">
+          <h2 className="h relative text-[clamp(36px,5vw,64px)]">{t.builtH}</h2>
+          <p className="relative mx-auto mt-4 max-w-[52ch] text-[17px] text-[var(--s-muted)]">{t.builtSub}</p>
+          <WalletLink className="lbtn lbtn-y lbtn-lg relative mt-8" label={t.getWallet} signedInLabel={t.openWallet}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </WalletLink>
         </div>
@@ -235,12 +226,12 @@ export async function HomeView({ bananaVibe = "pop" }: { bananaVibe?: BananaVibe
             <p className="mt-11 text-[13px] text-[#8a8a8a]">© {new Date().getFullYear()} Warhol</p>
           </div>
           <div className="flex gap-12 sm:gap-24">
-            <FooterCol title="Product" items={[["Wallet", "/app"], ["Features", "/features"], ["Cards", "/cards"], ["Trader card", "/docs/card"], ["Protocols", "#protocols"], ["FAQ", "#faq"]]} />
-            <FooterCol title="Company" items={[["Terms", "/terms"], ["Privacy", "/privacy"], ...(site.x ? ([["X", site.x]] as [string, string][]) : []), ["GitHub", site.github], ["Source code", site.repo]]} />
+            <FooterCol title={t.foot.product} items={[[t.foot.wallet, "/app"], [t.foot.features, "/features"], [t.foot.cards, "/cards"], [t.foot.traderCard, "/docs/card"], [t.foot.protocols, "#protocols"], [t.foot.faq, "#faq"]]} />
+            <FooterCol title={t.foot.company} items={[[t.foot.terms, "/terms"], [t.foot.privacy, "/privacy"], ...(site.x ? ([["X", site.x]] as [string, string][]) : []), ["GitHub", site.github], [t.foot.source, site.repo]]} />
           </div>
         </div>
         <div className="mx-auto mt-14 max-w-[1312px]">
-          <p className="mono mb-4 text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a]">Works with</p>
+          <p className="mono mb-4 text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a]">{t.foot.worksWith}</p>
           <ul className="flex flex-wrap items-center gap-x-5 gap-y-3">
             {[{ name: "Solana", logo: "/protocols/solana.png", href: "https://solana.com" }, { name: "BNB Chain", logo: "/chains/bnb.png", href: "https://www.bnbchain.org" }, ...protocols].map((p) => (
               <li key={p.name}>

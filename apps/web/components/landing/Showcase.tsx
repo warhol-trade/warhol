@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 /** One wallet, every move: a list on the left, the real in-chat card on the right (Hermit-style). */
-const ITEMS = [
+const BASE = [
   { key: "perps", title: "Perps", line: "Long or short 100+ markets.", body: "SOL, BTC, memecoins, stocks and gold on Phoenix, with leverage, take-profit and stop-loss. Limits and a CoinGecko price check run before you see the card.", img: "perps", live: true },
   { key: "pm", title: "Prediction markets", line: "Bet on what happens next.", body: "World markets, native to Solana: crypto up or down every 5 minutes, sports, politics. Buy YES or NO from $1, sell any time, and win here.", img: "pm", live: true },
   { key: "gap", title: "World vs Phoenix", line: "Where the markets disagree.", body: "World's odds that BTC closes the hour up, next to what Phoenix's perp market implies, with funding, open interest and the cheap side. Then bet and trade the perp on one card, one Confirm.", img: "gap", live: true },
@@ -23,16 +23,18 @@ const ITEMS = [
 ];
 
 /** The right shot for the site's theme: light and dark versions, swapped by CSS. */
-function Shot({ img, title }: { img: string; title: string }) {
+function Shot({ img, title, alt }: { img: string; title: string; alt: string }) {
   return (
     <>
-      <img className="sc-lt" src={`/showcase/${img}-light.webp`} alt={`${title} in Claude`} />
-      <img className="sc-dk" src={`/showcase/${img}-dark.webp`} alt={`${title} in Claude`} />
+      <img className="sc-lt" src={`/showcase/${img}-light.webp`} alt={alt.replace("{t}", title)} />
+      <img className="sc-dk" src={`/showcase/${img}-dark.webp`} alt={alt.replace("{t}", title)} />
     </>
   );
 }
 
-export function Showcase() {
+export function Showcase({ items: words, comingSoon = "Coming soon", inClaude = "{t} in Claude" }: { items?: { key: string; title: string; line: string; body: string }[]; comingSoon?: string; inClaude?: string } = {}) {
+  // the words come from the page language; the pictures and order stay ITEMS'
+  const ITEMS = BASE.map((x) => { const w = words?.find((v) => v.key === x.key); return w ? { ...x, title: w.title, line: w.line, body: w.body } : x; });
   const [i, setI] = useState(0);
   const [hold, setHold] = useState(false);
   useEffect(() => {
@@ -48,32 +50,32 @@ export function Showcase() {
         {ITEMS.map((it, k) => (
           <li key={it.key} className={k === i ? "on" : ""}>
             <button onClick={() => { if (it.live) { setI(k); setHold(true); } }} aria-expanded={k === i} disabled={!it.live} className={it.live ? "" : "sc-off"}>
-              <span className="sc-t">{it.title}{!it.live && <em>Soon</em>}</span>
+              <span className="sc-t">{it.title}{!it.live && <em>{comingSoon}</em>}</span>
               {k === i && <i className="sc-bar" key={`${k}-${hold}`} style={{ animationPlayState: hold ? "paused" : "running" }} />}
             </button>
             {k === i && (
               <div className="sc-body">
                 <b>{it.line}</b>
                 <p>{it.body}</p>
-                <div className="sc-shot sc-mobile">{it.img ? <Shot img={it.img} title={it.title} /> : <Soon title={it.title} />}</div>
+                <div className="sc-shot sc-mobile">{it.img ? <Shot img={it.img} title={it.title} alt={inClaude} /> : <Soon title={it.title} label={comingSoon} />}</div>
               </div>
             )}
           </li>
         ))}
       </ul>
       <div className="sc-stage">
-        <div className="sc-shot" key={cur.key}>{cur.img ? <Shot img={cur.img} title={cur.title} /> : <Soon title={cur.title} />}</div>
+        <div className="sc-shot" key={cur.key}>{cur.img ? <Shot img={cur.img} title={cur.title} alt={inClaude} /> : <Soon title={cur.title} label={comingSoon} />}</div>
       </div>
     </div>
   );
 }
 
-function Soon({ title }: { title: string }) {
+function Soon({ title, label }: { title: string; label: string }) {
   return (
     <div className="sc-soon">
       <img src="/brand/mark-light.svg" alt="" />
       <b>{title}</b>
-      <span>Coming soon</span>
+      <span>{label}</span>
     </div>
   );
 }
