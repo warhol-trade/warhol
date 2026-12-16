@@ -323,7 +323,7 @@ function Home({ s, stale, refresh, toast }: P) {
           <h3 className="ap-h3">Today</h3>
           <div className="hm-row" style={{ marginTop: 14 }}>
             <span>One-tap budget used</span>
-            <b className="num">{usd(s.spentToday)} <span className="mute">of {usd(s.limits.perDayUsd)}</span></b>
+            <b className="num">{usd(s.spentToday)} <span className="mute">{`of ${usd(s.limits.perDayUsd)}`}</span></b>
           </div>
           <div className="ap-meter"><i style={{ width: `${Math.min(100, Math.max(used > 0 ? 2 : 0, used * 100))}%` }} /></div>
           <div className="hm-row"><span>Per trade</span><b className="num">{usd(s.limits.perActionUsd)}</b></div>

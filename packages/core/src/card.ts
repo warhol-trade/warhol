@@ -223,7 +223,7 @@ const cmp=n=>{if(n==null||isNaN(n))return "n/a";n=Number(n);const a=Math.abs(n);
 const chg=n=>n==null||isNaN(n)?'<span class="mute">n/a</span>':'<span class="'+(n>=0?"ok":"bad")+'">'+(n>=0?"+":"")+Number(n).toFixed(2)+'%</span>';
 const px=n=>{if(n==null||isNaN(n))return "n/a";n=Number(n);return n>=1?usd(n):n>0?"$"+n.toPrecision(4):"$0"};
 const ico=(src,sym)=>src?'<img class="ti" src="'+esc(im(src))+'" alt="">':'<span class="ti tl">'+esc(String(sym||"?").slice(0,2))+'</span>';
-const LOCAL={USDC:"/tokens/usdc.png",USDT:"/tokens/usdt.png",SOL:"/protocols/solana.png",JITOSOL:"/protocols/jito.png",MSOL:"/protocols/marinade.png",BSOL:"/protocols/blazestake.png",INF:"/protocols/sanctum.png"};
+const LOCAL={ETH:"/tokens/eth.png",WETH:"/tokens/eth.png",BNB:"/tokens/bnb.png",WBNB:"/tokens/bnb.png",USD1:"/tokens/usd1.png",FDUSD:"/tokens/fdusd.png",USDG:"/tokens/usdg.png",USDC:"/tokens/usdc.png",USDT:"/tokens/usdt.png",SOL:"/protocols/solana.png",JITOSOL:"/protocols/jito.png",MSOL:"/protocols/marinade.png",BSOL:"/protocols/blazestake.png",INF:"/protocols/sanctum.png"};
 const loc=sym=>{const k=String(sym||"").toUpperCase();return LOCAL[k]?PUBLIC_URL+LOCAL[k]:null};
 function srcLine(s){return '<div class="src">'+esc(s.source||"")+(s.asOf?', '+new Date(s.asOf).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"")+'</div>'}
 function token(s){const c=s.priceUsd!=null;
@@ -268,7 +268,7 @@ function gap(s,done){const w=s.world||{},p=s.phoenix||{};const pct=x=>x==null?"n
  (!done&&!s.settling&&price!=null&&left>=2&&price>=0.03&&price<=0.97?'<div class="btns"><button class="ghost" data-act="gapbet" data-side="'+side+'">Bet '+(yes?"YES":"NO")+' $1</button><button class="key" data-act="gapboth" data-side="'+side+'">Bet + '+(yes?"long":"short")+' '+esc(s.coin)+' on Phoenix</button></div>':'')+
  '<div class="src">'+esc((s.sources||[]).join(" · "))+', '+new Date(s.asOf).toLocaleTimeString()+'</div></div></div>'}
 function markets(s){const m=(s.markets||[]).slice(0,10);
- return '<div class="card">'+head("Perp markets",'<span class="r">'+(s.venue?esc(s.venue)+", BNB Chain":"Phoenix")+'</span>')+'<div class="bd tight"><div class="lst">'+m.map(x=>'<div class="li">'+ico(x.logo,x.symbol)+'<span class="nm"><b>'+esc(x.symbol)+'</b><small>up to '+x.maxLeverage+'x'+(x.fundingAnnualPct!=null?', funding '+Number(x.fundingAnnualPct).toFixed(1)+'%/yr':'')+'</small></span><span class="vr"><b>'+px(x.markPrice)+'</b>'+(x.change24hPct!=null?'<small>'+chg(x.change24hPct)+'</small>':'')+'</span></div>').join("")+'</div>'+
+ return '<div class="card">'+head("Perp markets",'<span class="r">'+(s.venue?esc(s.venue)+", BNB Chain":"Phoenix")+'</span>')+'<div class="bd tight"><div class="lst">'+m.map(x=>'<div class="li">'+ico(x.logo||loc(x.symbol),x.symbol)+'<span class="nm"><b>'+esc(x.symbol)+'</b><small>up to '+x.maxLeverage+'x'+(x.fundingAnnualPct!=null?', funding '+Number(x.fundingAnnualPct).toFixed(1)+'%/yr':'')+'</small></span><span class="vr"><b>'+px(x.markPrice)+'</b>'+(x.change24hPct!=null?'<small>'+chg(x.change24hPct)+'</small>':'')+'</span></div>').join("")+'</div>'+
  (s.count>m.length?'<div class="note">'+s.count+' markets in all. Ask for any by name.</div>':'')+'</div>'+srcLine(s)+'</div>'}
 function rates(s){const r=(s.reserves||[]).filter(x=>(x.supplyApyPct||0)>=0.01).slice(0,8);const top=Math.max(1,...r.map(x=>x.supplyApyPct||0));const sup=s.supplied||[];const aa=(s.aave||[]).slice(0,8);
  return '<div class="card">'+head("Lending rates",'<span class="r">Kamino, Aave, Venus, Lista</span>')+'<div class="bd tight">'+
