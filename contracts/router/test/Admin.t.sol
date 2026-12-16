@@ -14,7 +14,7 @@ import {MockERC20, ReentrantToken, MockV2Router} from "./Mocks.sol";
 /// A later implementation: one new storage variable and one new function, as a real upgrade would add an action.
 contract WarholRouterV2Mock is WarholRouter {
     uint256 public extra;
-    function version() external pure override returns (uint256) { return 2; }
+    function version() external pure override returns (uint256) { return 3; }
     function setExtra(uint256 x) external onlyOwner { extra = x; }
 }
 
@@ -70,7 +70,7 @@ contract AdminTest is Test {
         assertEq(r.FEE_BPS_CEILING(), 100);
         assertTrue(r.isVault(address(b)));
         assertEq(r.vaults().length, 1);
-        assertEq(r.version(), 1);
+        assertEq(r.version(), 2);
         assertEq(address(uint160(uint256(vm.load(address(r), ERC1967Utils.IMPLEMENTATION_SLOT)))), impl);
     }
 
@@ -146,7 +146,7 @@ contract AdminTest is Test {
         r.upgradeToAndCall(v2, abi.encodeCall(WarholRouterV2Mock.setExtra, (7)));
 
         WarholRouterV2Mock r2 = WarholRouterV2Mock(payable(address(r)));
-        assertEq(r2.version(), 2);
+        assertEq(r2.version(), 3);
         assertEq(r2.extra(), 7);
         assertEq(r2.owner(), OWNER);
         assertEq(r2.feeRecipient(), fee2);

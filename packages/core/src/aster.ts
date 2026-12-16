@@ -25,6 +25,7 @@
  * (0xcf4a0c5e), paused() false, about 52.6M USDT held; simulating depositFor without an allowance reverts with
  * "BEP20: transfer amount exceeds allowance" (so it pulls the token with transferFrom).
  */
+import { routerAsterDepositCalls, routerOk, routerQuote, routerVersion } from "./warhol-router";
 import { encodeFunctionData, erc20Abi, formatUnits, getAddress, parseAbi, parseUnits, type TypedDataDefinition } from "viem";
 import { CHAINS } from "./chains/registry";
 import { evmClient, estimateCost, evmSend, feeFields, feeOf, type EvmCall } from "./evm";
@@ -469,7 +470,8 @@ export const isAsterIntent = (it: IntentView) => (it.quote as { venue?: string }
 
 const VAULT_ABI = parseAbi(["function depositFor(address currency, address forAddress, uint256 amount, uint256 broker) payable"]);
 
-async function depositUsdt(userId: string, it: IntentView, from: string, amount: number): Promise<string> {
+/** Exported for the fork kit (scripts/fork); it still signs only inside an executing intent of this user. */
+export async function depositUsdt(userId: string, it: IntentView, from: string, amount: number): Promise<string> {
   const scope = { intentId: it.id };
   const units = parseUnits(amount.toFixed(6), USDT.decimals);
   const have = await usdtWallet(from);
@@ -478,6 +480,17 @@ async function depositUsdt(userId: string, it: IntentView, from: string, amount:
   const plan = await planEvmGas(userId, "bnb", from, ((GAS.approve + GAS.deposit) * feeOf(fees) * 13n) / 10n, 0n);
   if (!plan.ok) throw new Error(plan.detail);
   await ensureEvmGas(userId, "bnb", from, plan, scope);
+  // through the Warhol Router when it has asterDeposit (version 2): the same vault, the same account, on the router's record
+  if (await routerOk(null) && (await routerVersion()) >= 2) {
+    const r = routerQuote(null)!;
+    let hash = "";
+    for (const c of await routerAsterDepositCalls({ address: r.address, feeBps: 0 }, from, USDT.address, units)) {
+      const est = await estimateCost("bnb", from, c).catch((e) => { throw new Error(`Aster's vault refused the deposit: ${(e as Error).message.split("\n")[0]}. The USDT stays in your wallet.`); });
+      hash = (await evmSend("bnb", { userId }, from, scope, c, est)).hash;
+    }
+    await repayEvmGas(userId, "bnb", from, scope);
+    return hash;
+  }
   const approve: EvmCall = { to: USDT.address, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [getAddress(ASTER_VAULT), units] }) };
   await evmSend("bnb", { userId }, from, scope, approve, await estimateCost("bnb", from, approve).catch(() => ({ gas: GAS.approve, fees, costWei: 0n })));
   const dep: EvmCall = { to: ASTER_VAULT, data: encodeFunctionData({ abi: VAULT_ABI, functionName: "depositFor", args: [getAddress(USDT.address), getAddress(from), units, 0n] }) };

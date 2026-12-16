@@ -98,6 +98,12 @@ console.log("Warhol Router");
     refuses(`router owner function ${name} from a user wallet`, () => evmPolicy("evm_tx", tx({ to: router, data, value: 0n }), on), /owner functions/);
   }
   refuses("gas tank cannot call the router", () => evmPolicy("evm_tx", tx({ to: router, data: sendData, value: 0n }), { ...tank, warholRouter: router }), /gas tank only sends gas/);
+  // version 2: asterDeposit (USDT into the caller's own Aster account)
+  const asterData = encodeFunctionData({ abi: ROUTER_ABI, functionName: "asterDeposit", args: [3n * 10n ** 18n, 0, 1n] });
+  allows("asterDeposit to the configured router", () => evmPolicy("evm_tx", tx({ to: router, data: asterData, value: 0n }), on));
+  refuses("asterDeposit to another address", () => evmPolicy("evm_tx", tx({ to: fake, data: asterData, value: 0n }), on), /configured router/);
+  refuses("asterDeposit on another chain", () => evmPolicy("evm_tx", tx({ chainId: 8453, to: router, data: asterData, value: 0n }), { ...on, intentChainId: 8453 }), /configured router/);
+  refuses("asterDeposit with routing off", () => evmPolicy("evm_tx", tx({ to: router, data: asterData, value: 0n }), user), /no router configured/);
 }
 
 console.log("Aster (main key: agent approval and withdrawals for the user's own account only)");

@@ -37,6 +37,7 @@ volume. It is a pass-through: it can only move the caller's own funds, to a fixe
 | 11/12 | `venusSupply` / `venusRedeem` | vTokens listed by the Venus comptroller `0xfD36…8384` | supply: vTokens to the caller (`mintBehalf`). Redeem: the router passes the underlying on |
 | 13/14 | `aaveSupply` / `aaveWithdraw` | Aave v3 pool `0x6807…e0cB`, asset must have an aToken | supply: aTokens to the caller (`onBehalfOf`). Withdraw: the router passes the asset on |
 | 15 | `send` | none | the token goes from the caller straight to the recipient |
+| 16 | `asterDeposit` (version 2) | Aster deposit vault `0x1284…7974` (`depositFor`) | USDT credited to the caller's own Aster futures account (`forAddress` = caller, broker 0). Withdrawals are paid by Aster, not routed |
 
 ## Not routed, and why
 

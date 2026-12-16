@@ -80,8 +80,10 @@ export function routerAtRun(q: { router?: RouterQuote | null }): { address: `0x$
   return { address: now, feeBps: q.router.feeBps };
 }
 
-const call = (router: string, functionName: string, args: readonly unknown[], value?: bigint): EvmCall =>
+
+export const routerCall = (router: string, functionName: string, args: readonly unknown[], value?: bigint): EvmCall =>
   ({ to: router, data: encodeFunctionData({ abi: ROUTER_ABI, functionName, args } as never), ...(value ? { value } : {}) });
+const call = routerCall;
 
 /** approve(router, amount) when the owner's allowance to the router is short. ERC-20 only. */
 export async function approveRouter(router: string, token: string, owner: string, amount: bigint): Promise<EvmCall[]> {
@@ -246,3 +248,19 @@ export async function routerSwapCalls(r: { address: string; feeBps: number }, fr
 export const pancakeCloseEnough = (pancakeOut: bigint, relayOut: bigint) => pancakeOut * 10_000n >= relayOut * 9_970n;
 
 export const fmtRaw = (x: bigint, decimals: number) => Number(formatUnits(x, decimals));
+
+let versionAt = 0, versionV = 0;
+/** The router's code version (2 adds asterDeposit), read from chain and kept 10 minutes. 0 when off or unreadable. */
+export async function routerVersion(): Promise<number> {
+  const r = warholRouter();
+  if (!r) return 0;
+  if (Date.now() - versionAt < 600_000) return versionV;
+  const v = await evmClient("bnb").readContract({ address: r, abi: ROUTER_ABI, functionName: "version" }).catch(() => null);
+  if (v != null) { versionV = Number(v); versionAt = Date.now(); }
+  return v != null ? versionV : 0;
+}
+
+/** USDT into the caller's own Aster account through the router (version 2+): approve the router, then asterDeposit. */
+export async function routerAsterDepositCalls(r: { address: string; feeBps: number }, from: string, usdt: string, units: bigint): Promise<EvmCall[]> {
+  return [...await approveRouter(r.address, usdt, from, units), call(r.address, "asterDeposit", [units, r.feeBps, routerDeadline()])];
+}

@@ -7,7 +7,7 @@ import {Ownable2StepUpgradeable} from "@openzeppelin/contracts-upgradeable/acces
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {SafeTransfer} from "./lib/SafeTransfer.sol";
 import {
-    IWBNB, IPancakeV2Router, IPancakeSmartRouter, IFourTokenManager2, IFlapPortal, IFTRouter, IFTMarket, IERC4626Min, IVToken, IAavePool
+    IWBNB, IPancakeV2Router, IPancakeSmartRouter, IFourTokenManager2, IFlapPortal, IFTRouter, IFTMarket, IERC4626Min, IVToken, IAavePool, IAsterVault
 } from "./Interfaces.sol";
 
 /// @title Warhol Router (BNB Chain)
@@ -51,6 +51,8 @@ contract WarholRouter is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable
     address public constant FT_ROUTER = 0x888888886619275d33c00D3BC62DF94D700DCD42;
     address public constant VENUS_COMPTROLLER = 0xfD36E2c2a6789Db23113685031d7F16329158384;
     address public constant AAVE_POOL = 0x6807dc923806fE8Fd134338EABCA509979a7e0cB;
+    /// @notice Aster's deposit vault on BNB Chain (docs: aster-chain.md, "Aster-Chain Deposit"). Added in version 2.
+    address public constant ASTER_VAULT = 0x128463A60784c4D3f46c23Af3f65Ed859Ba87974;
 
     // common BNB Chain stablecoins (for off-chain code and cap set-up)
     address public constant USDT = 0x55d398326f99059fF775485246999027B3197955;
@@ -65,7 +67,8 @@ contract WarholRouter is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable
 
     enum Action {
         SwapV2, SwapV3, FourBuy, FourSell, FlapBuy, FlapSell, FortyTwoBuy, FortyTwoSell, FortyTwoClaim,
-        VaultDeposit, VaultRedeem, VenusSupply, VenusRedeem, AaveSupply, AaveWithdraw, Send
+        VaultDeposit, VaultRedeem, VenusSupply, VenusRedeem, AaveSupply, AaveWithdraw, Send,
+        AsterDeposit // version 2 (appended: earlier ids never change)
     }
 
     /// @notice The public record of one move. tokenIn/tokenOut address(0) = BNB; for 42 outcome tokens it is the market.
@@ -137,7 +140,7 @@ contract WarholRouter is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable
     function MAX_FEE_BPS() external view returns (uint256) { return maxFeeBps; }
     function isVault(address v) public view returns (bool) { return _vaultSet.contains(v); }
     function vaults() external view returns (address[] memory) { return _vaultSet.values(); }
-    function version() external pure virtual returns (uint256) { return 1; }
+    function version() external pure virtual returns (uint256) { return 2; }
 
     // ---------------------------------------------------------------- guards
     modifier nonReentrant() {
@@ -729,5 +732,22 @@ contract WarholRouter is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable
         }
         _settle(s);
         _emit(Action.Send, to, token, amount, token, got, fee);
+    }
+
+    // ================================================================ Aster (version 2)
+    /// @notice Move USDT from msg.sender into msg.sender's own Aster futures account: the vault's depositFor credits
+    ///         the address named in the call (msg.sender, never anyone else) with broker 0 (futures). The router holds
+    ///         the USDT only inside this call. Fee from the input. Withdrawals are paid by Aster itself, not routed.
+    function asterDeposit(uint256 amount, uint16 feeBps, uint256 deadline)
+        external nonReentrant checked(deadline, feeBps) returns (uint256 got)
+    {
+        Snap memory s = _snap(USDT, address(0), address(0));
+        uint256 fee;
+        (got, fee) = _pullIn(USDT, amount, feeBps);
+        USDT.forceApprove(ASTER_VAULT, got);
+        IAsterVault(ASTER_VAULT).depositFor(USDT, msg.sender, got, 0);
+        USDT.forceApprove(ASTER_VAULT, 0);
+        _settle(s);
+        _emit(Action.AsterDeposit, ASTER_VAULT, USDT, amount, USDT, got, fee);
     }
 }

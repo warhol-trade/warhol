@@ -25,6 +25,8 @@ export const ROUTER_ABI = parseAbi([
   "function aaveSupply(address asset,uint256 amountIn,uint256 minOut,uint16 feeBps,uint256 deadline) returns (uint256)",
   "function aaveWithdraw(address asset,uint256 amount,uint256 minOut,uint16 feeBps,uint256 deadline) returns (uint256)",
   "function send(address token,address to,uint256 amount,uint16 feeBps,uint256 deadline) payable returns (uint256)",
+  "function asterDeposit(uint256 amount,uint16 feeBps,uint256 deadline) returns (uint256)",
+  "function version() view returns (uint256)",
   "function isVault(address) view returns (bool)",
   "function isBlocked(address) view returns (bool)",
   "function vaults() view returns (address[])",

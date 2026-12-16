@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {WarholRouter} from "../src/WarholRouter.sol";
 import {RouterDeploy} from "../script/RouterDeploy.sol";
 import {WarholRouterV2Mock} from "./Admin.t.sol";
@@ -146,7 +146,7 @@ contract ForkTest is RouterBase {
         r.setDefaultFee(20);
         r.upgradeToAndCall(address(new WarholRouterV2Mock()), "");
         vm.stopPrank();
-        assertEq(r.version(), 2);
+        assertEq(r.version(), 3);
         assertEq(r.capOf(USDT), 1_000e18);
         assertEq(r.defaultFeeBps(), 20);
         assertTrue(r.isVault(SATURN_USDT));
@@ -295,6 +295,118 @@ contract ForkTest is RouterBase {
     }
 
     // ------------------------------------------------------------ 42
+    // ---------------------------------------------------------------- Aster (version 2)
+    function _vaultNamesUser(Vm.Log[] memory logs, address vault, address who) private pure returns (bool) {
+        bytes32 w = bytes32(uint256(uint160(who)));
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != vault) continue;
+            for (uint256 t = 1; t < logs[i].topics.length; ++t) if (logs[i].topics[t] == w) return true;
+            bytes memory d = logs[i].data;
+            for (uint256 o; o + 32 <= d.length; o += 32) { bytes32 x; assembly { x := mload(add(add(d, 32), o)) } if (x == w) return true; }
+        }
+        return false;
+    }
+
+    function test_fork_aster_deposit_with_fee() public onFork {
+        address vault = r.ASTER_VAULT();
+        deal(USDT, user, 50e18);
+        uint256 v0 = IERC20T(USDT).balanceOf(vault);
+        vm.recordLogs();
+        vm.startPrank(user);
+        IERC20T(USDT).approve(address(r), 10e18);
+        uint256 got = r.asterDeposit(10e18, 20, dl());
+        vm.stopPrank();
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(got, 10e18 - 0.02e18, "net of a 0.2% fee");
+        assertEq(IERC20T(USDT).balanceOf(user), 40e18, "exactly 10 USDT left the user");
+        assertEq(IERC20T(USDT).balanceOf(FEE), 0.02e18, "fee straight to the fee recipient");
+        assertEq(IERC20T(USDT).balanceOf(vault) - v0, got, "the vault got the rest");
+        assertEq(IERC20T(USDT).allowance(address(r), vault), 0, "approval reset");
+        assertTrue(_vaultNamesUser(logs, vault, user), "Aster's own deposit event names the user, not the router");
+        assertFalse(_vaultNamesUser(logs, vault, address(r)) && !_vaultNamesUser(logs, vault, user), "never credited to the router");
+        assertClean(a1(USDT), a1(vault));
+    }
+
+    function test_fork_aster_deposit_no_fee() public onFork {
+        address vault = r.ASTER_VAULT();
+        deal(USDT, user, 5e18);
+        uint256 v0 = IERC20T(USDT).balanceOf(vault);
+        vm.startPrank(user);
+        IERC20T(USDT).approve(address(r), 5e18);
+        uint256 got = r.asterDeposit(5e18, 0, dl());
+        vm.stopPrank();
+        assertEq(got, 5e18);
+        assertEq(IERC20T(USDT).balanceOf(user), 0);
+        assertEq(IERC20T(USDT).balanceOf(FEE), 0);
+        assertEq(IERC20T(USDT).balanceOf(vault) - v0, 5e18);
+        assertClean(a1(USDT), a1(vault));
+    }
+
+    function test_fork_aster_deposit_refuses_bad_calls() public onFork {
+        deal(USDT, user, 5e18);
+        vm.startPrank(user);
+        IERC20T(USDT).approve(address(r), 5e18);
+        vm.expectRevert(WarholRouter.ZeroAmount.selector);
+        r.asterDeposit(0, 0, dl());
+        vm.expectRevert(WarholRouter.FeeTooHigh.selector);
+        r.asterDeposit(5e18, 101, dl());
+        vm.expectRevert(WarholRouter.Expired.selector);
+        r.asterDeposit(5e18, 0, block.timestamp - 1);
+        vm.stopPrank();
+        address other = makeAddr("no-allowance");
+        deal(USDT, other, 5e18);
+        vm.prank(other);
+        vm.expectRevert();
+        r.asterDeposit(5e18, 0, dl()); // no approval to the router: nothing can be pulled
+        assertEq(IERC20T(USDT).balanceOf(other), 5e18);
+    }
+
+    /// The real upgrade, rehearsed: the LIVE proxy (owner, fee, caps, vaults as they are on BNB Chain today) moves to
+    /// this code, keeps all its state and its address, and routes both an old action and the new Aster deposit.
+    function test_fork_live_proxy_upgrade_to_v2() public onFork {
+        WarholRouter live = WarholRouter(payable(0x19fbaca125Dd69455B429563Ad44560021e48F76));
+        address owner_ = live.owner();
+        address fee_ = live.feeRecipient();
+        uint256 max_ = live.maxFeeBps();
+        uint256 def_ = live.defaultFeeBps();
+        address[] memory vs = live.vaults();
+        uint256 cap_ = live.capOf(USDT);
+        assertEq(live.version(), 1);
+        address impl = address(new WarholRouter());
+        vm.prank(owner_);
+        live.upgradeToAndCall(impl, "");
+        assertEq(live.version(), 2);
+        assertEq(live.owner(), owner_);
+        assertEq(live.feeRecipient(), fee_);
+        assertEq(live.maxFeeBps(), max_);
+        assertEq(live.defaultFeeBps(), def_);
+        assertEq(live.capOf(USDT), cap_);
+        address[] memory vs2 = live.vaults();
+        assertEq(vs2.length, vs.length);
+        for (uint256 i; i < vs.length; ++i) assertEq(vs2[i], vs[i]);
+        // an old action still routes
+        deal(USDT, user, 30e18);
+        vm.startPrank(user);
+        IERC20T(USDT).approve(address(live), 30e18);
+        address[] memory path = new address[](2); path[0] = USDT; path[1] = WBNB;
+        uint256 bnb0 = user.balance;
+        live.swapV2(USDT, address(0), 10e18, 1, path, 0, dl());
+        assertGt(user.balance, bnb0, "USDT to BNB through the upgraded router");
+        // the new action
+        uint256 v0 = IERC20T(USDT).balanceOf(live.ASTER_VAULT());
+        uint256 got = live.asterDeposit(10e18, 0, dl());
+        vm.stopPrank();
+        assertEq(got, 10e18);
+        assertEq(IERC20T(USDT).balanceOf(live.ASTER_VAULT()) - v0, 10e18);
+        assertEq(IERC20T(USDT).balanceOf(user), 10e18);
+        assertEq(IERC20T(USDT).balanceOf(address(live)), 0);
+        // only the owner can upgrade
+        address impl2 = address(new WarholRouter());
+        vm.prank(user);
+        vm.expectRevert();
+        live.upgradeToAndCall(impl2, "");
+    }
+
     function test_fork_42_buy_sell() public onFork {
         address m = vm.envOr("FT_MARKET", address(0));
         if (m == address(0)) { vm.skip(true); return; }

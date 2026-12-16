@@ -8,6 +8,9 @@ import { confirmIntent, prepareWithdraw, rejectIntent } from "../../packages/cor
 import { autopilot } from "../../packages/core/src/autopilot.ts";
 import { prepareAutomation, runAutomationRound } from "../../packages/core/src/automations.ts";
 import { sql } from "../../packages/core/src/db.ts";
+import { depositUsdt, ASTER_VAULT } from "../../packages/core/src/aster.ts";
+import { readFileSync } from "node:fs";
+import { parseAbiItem } from "viem";
 
 const RPC = process.env.EVM_RPC_BNB!;
 if (process.env.EVM_RPC_ONLY !== "1" || !/127\.0\.0\.1|localhost/.test(RPC)) throw new Error("fork only: set EVM_RPC_ONLY=1 and a local EVM_RPC_BNB");
@@ -98,6 +101,51 @@ for (const [label, price, want] of [["fires (CAKE below $1000)", 1000, "done"], 
   ok("5. CAKE back to USDT", done.status === "done", st(done));
   const led = await sql()`select kind, round(usd::numeric, 4) as usd from gas_ledger where user_id = ${userId} order by at`;
   console.log("  end:", await bal(me), "| gas ledger:", led.map((x) => `${x.kind} $${x.usd}`).join(", "));
+}
+
+// 6. the Warhol Router's public record: the gas conversion and the payback above went through it
+const ROUTER = getAddress(process.env.WARHOL_ROUTER_BNB!);
+const ROUTED = parseAbiItem("event Routed(address indexed user,uint8 indexed action,address indexed venue,address tokenIn,uint256 amountIn,address tokenOut,uint256 amountOut,uint256 fee)");
+const start = BigInt(process.env.FORK_FROM_BLOCK ?? "0");
+const routedOf = async () => (await pc.getLogs({ address: ROUTER, event: ROUTED, args: { user: me }, fromBlock: start, toBlock: "latest" })).map((l) => ({ action: Number(l.args.action), tin: l.args.tokenIn, tout: l.args.tokenOut, ain: Number(formatUnits(l.args.amountIn!, 18)), aout: Number(formatUnits(l.args.amountOut!, 18)), venue: l.args.venue }));
+{
+  const logs = await routedOf();
+  console.log("  router records for the test wallet:", logs.map((l) => `action ${l.action} ${l.ain.toFixed(4)} -> ${l.aout.toFixed(6)}`).join("; "));
+  const toBnb = logs.filter((l) => (l.action === 0 || l.action === 1) && getAddress(l.tin!) === getAddress(USDT) && l.tout === "0x0000000000000000000000000000000000000000");
+  ok("6. USDT turned into BNB through the router (the gas conversion before the send)", toBnb.length >= 1, `${toBnb.length} record(s)`);
+  const pay = (await sql()`select signature from gas_ledger where user_id = ${userId} and kind = 'evm_repaid'`)[0]?.signature as string | undefined;
+  const payLogs = pay ? (await pc.getTransactionReceipt({ hash: pay as `0x${string}` })).logs.filter((l) => getAddress(l.address) === ROUTER) : [];
+  ok("6. the gas payback went through the router", payLogs.length >= 1, pay ? `tx ${pay.slice(0, 12)}, ${payLogs.length} router log(s)` : "no payback");
+  const sends = logs.filter((l) => l.action === 15);
+  ok("6. the BNB send is on the router's record", sends.length >= 1, `${sends.length} record(s)`);
+}
+
+// 7. Aster deposit through the router after the version 2 upgrade (rehearsed on the fork by the router's owner)
+{
+  const art = JSON.parse(readFileSync(process.env.ROUTER_ARTIFACT!, "utf8"));
+  const owner = await pc.readContract({ address: ROUTER, abi: [parseAbiItem("function owner() view returns (address)")], functionName: "owner" });
+  await rpc("anvil_impersonateAccount", [owner]);
+  await rpc("anvil_setBalance", [owner, "0x8AC7230489E80000"]);
+  const dep = await rpc("eth_sendTransaction", [{ from: owner, data: art.bytecode.object, gas: "0x989680" }]);
+  const rc = await pc.waitForTransactionReceipt({ hash: dep.result });
+  const up = await rpc("eth_sendTransaction", [{ from: owner, to: ROUTER, data: encodeFunctionData({ abi: [parseAbiItem("function upgradeToAndCall(address,bytes) payable")], functionName: "upgradeToAndCall", args: [rc.contractAddress!, "0x"] }) }]);
+  await pc.waitForTransactionReceipt({ hash: up.result });
+  const v = await pc.readContract({ address: ROUTER, abi: [parseAbiItem("function version() view returns (uint256)")], functionName: "version" });
+  ok("7. fork router upgraded to version 2", Number(v) === 2, `version ${v}`);
+  // a running Aster card for the test user, as the signer requires (no Aster servers are called)
+  const id = "int_fork" + Date.now();
+  await sql()`insert into intents (id, user_id, kind, params, quote, usd, status, agent, created_at, expires_at, updated_at)
+    values (${id}, ${userId}, 'perp_open', ${JSON.stringify({ venue: "aster" })}::jsonb, ${JSON.stringify({ venue: "Aster", chainId: 56, checks: [] })}::jsonb, 3, 'signed', 'fork test', now(), now() + interval '10 minutes', now())`;
+  const [it] = await sql()`select * from intents where id = ${id}`;
+  const u0 = await tok(USDT, me), v0 = await tok(USDT, ASTER_VAULT);
+  let err = "";
+  const hash = await depositUsdt(userId, { ...it, quote: it.quote, params: it.params } as any, me, 3).catch((e) => { err = (e as Error).message; return ""; });
+  const u1 = await tok(USDT, me), v1 = await tok(USDT, ASTER_VAULT);
+  ok("7. 3 USDT left the wallet and reached Aster's vault", Math.abs(u0 - u1 - 3) < 1e-9 && Math.abs(v1 - v0 - 3) < 1e-9, err || `wallet -${(u0 - u1).toFixed(4)}, vault +${(v1 - v0).toFixed(4)}, tx ${hash.slice(0, 12)}`);
+  const ast = (await routedOf()).filter((l) => l.action === 16);
+  ok("7. the Aster deposit is on the router's record, credited to the user", ast.length === 1 && getAddress(ast[0].venue!) === getAddress(ASTER_VAULT) && Math.abs(ast[0].aout - 3) < 1e-9, JSON.stringify(ast[0] ?? null));
+  ok("7. the router kept nothing", (await tok(USDT, ROUTER)) === 0);
+  await sql()`update intents set status = 'done' where id = ${id}`;
 }
 
 console.log(fails ? `\n${fails} failed` : "\nall passed");

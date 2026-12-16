@@ -67,3 +67,8 @@ interface IAavePool {
     function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode) external;
     function withdraw(address asset, uint256 amount, address to) external returns (uint256);
 }
+
+/// Aster's deposit vault on BNB Chain: credits `forAddress`'s Aster account, pulling `amount` with transferFrom.
+interface IAsterVault {
+    function depositFor(address currency, address forAddress, uint256 amount, uint256 broker) external payable;
+}

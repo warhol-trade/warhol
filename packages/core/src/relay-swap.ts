@@ -18,7 +18,7 @@ import { bnbStock, parseStockQuery } from "./bnb-stocks";
 import { GAS } from "./gas";
 import { fees } from "./config";
 import { curveAmount, curveCalls, curveOf, curveQuote, type CurveInfo } from "./bnb-curve";
-import { pancakeCloseEnough, pancakeQuote, pancakeRequote, routerAtRun, routerFeeCheck, routerOk, routerQuote, routerSwapCalls, type PancakeRoute } from "./warhol-router";
+import { pancakeCloseEnough, pancakeQuote, pancakeRequote, routerAtRun, routerCall as call, routerDeadline, routerFeeCheck, routerOk, routerQuote, routerSwapCalls, type PancakeRoute } from "./warhol-router";
 import type { WalletSigner } from "./signer";
 import { ensureEvmAddress, getAccount } from "./users";
 import type { Check, IntentView } from "./intents";
@@ -465,8 +465,37 @@ export async function runBring(userId: string, intentId: string, legs: BringLeg[
  * Pays this chain's gas with the user's own money on another chain: bridges src into the gas token, to the user's own
  * address, through Relay, then waits until the balance covers needWei. The source chain's gas is the user's own.
  */
+/**
+ * A dollar coin on BNB Chain into BNB through the Warhol Router (PancakeSwap, no Warhol fee), so the move is on the
+ * router's public record. Null when the router is off or PancakeSwap has no fair route: the caller falls back to Relay.
+ * `to` gets the BNB: the user's own wallet, or (paying the gas tank back) the tank, sent on with the router's send.
+ */
+async function routerToBnb(userId: string, owner: string, token: string, atoms: bigint, usdIn: number, scope: SignScope, to?: string): Promise<{ hash: string; outWei: bigint } | null> {
+  if (!(await routerOk(null))) return null;
+  const r = routerQuote(null);
+  if (!r) return null;
+  const route = await pancakeQuote(token, ZERO, atoms, 0).catch(() => null);
+  if (!route) return null;
+  const out = BigInt(route.out);
+  const bnbUsd = (await prices(["binancecoin"]).catch(() => null))?.prices.binancecoin?.usd ?? null;
+  if (bnbUsd == null || usdIn - Number(formatUnits(out, 18)) * bnbUsd > Math.max(0.1, usdIn * 0.03)) return null; // a thin pool: let Relay try
+  const minOut = (out * 97n) / 100n, plain = { address: r.address, feeBps: 0 };
+  const calls = await routerSwapCalls(plain, owner, route, token, ZERO, atoms, minOut);
+  let hash = "";
+  for (const call of calls) hash = (await evmSend("bnb", { userId }, owner, scope, call, await estimateCost("bnb", owner, call))).hash;
+  if (to && getAddress(to) !== getAddress(owner)) {
+    const send = call(r.address, "send", [ZERO, getAddress(to), minOut, 0, routerDeadline()], minOut);
+    hash = (await evmSend("bnb", { userId }, owner, scope, send, await estimateCost("bnb", owner, send))).hash;
+  }
+  return { hash, outWei: to ? minOut : out };
+}
+
 export async function runGasPull(userId: string, k: EvmChainKey, owner: string, src: GasSource, needWei: bigint, scope: SignScope): Promise<void> {
   const c = CHAINS[k];
+  // same chain on BNB Chain: through the Warhol Router, Relay only if that cannot
+  const routed = k === "bnb" && src.chain === "bnb" && src.token
+    ? await routerToBnb(userId, owner, src.token, BigInt(src.atoms), src.usd, scope).catch(() => null) : null;
+  if (routed) return;
   const tin: Cur = { chain: src.chain, address: src.token ?? ZERO, symbol: src.symbol, name: src.symbol, decimals: src.decimals, logo: null, verified: true };
   const tout: Cur = { chain: k, address: ZERO, symbol: c.gas.symbol, name: c.gas.name, decimals: c.gas.decimals, logo: null, verified: true };
   const q = await quoteRoute(owner, owner, tin, tout, BigInt(src.atoms), 300);
@@ -514,6 +543,18 @@ export async function repayEvmGas(userId: string, k: EvmChainKey, owner: string,
       if (bal >= pay) { pick = s; break; }
     }
     if (!pick) return;
+    // on BNB Chain through the Warhol Router: the dollars become BNB and go on to the tank, both on the router's record
+    if (k === "bnb") {
+      const need = 450_000n * feeOf(await feeFields(k)); // approve, swap and send, with the user's own gas
+      const have = await evmClient(k).getBalance({ address: getAddress(owner) }).catch(() => 0n);
+      if (have >= need) {
+        const done = await routerToBnb(userId, owner, pick.address, parseUnits(pay.toFixed(Math.min(pick.decimals, 6)), pick.decimals), pay, scope, tank).catch(() => null);
+        if (done) {
+          await sql()`insert into gas_ledger (user_id, lamports, kind, usd, signature, chain, wei) values (${userId}, 0, 'evm_repaid', ${pay}, ${done.hash}, ${k}, 0)`;
+          return;
+        }
+      }
+    }
     const tin: Cur = { chain: k, address: pick.address, symbol: pick.symbol, name: pick.symbol, decimals: pick.decimals, logo: null, verified: true };
     const tout: Cur = { chain: k, address: ZERO, symbol: CHAINS[k].gas.symbol, name: CHAINS[k].gas.name, decimals: CHAINS[k].gas.decimals, logo: null, verified: true };
     const q = await quoteRoute(owner, tank, tin, tout, parseUnits(pay.toFixed(Math.min(pick.decimals, 6)), pick.decimals), 300);
