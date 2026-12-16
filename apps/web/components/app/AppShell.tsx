@@ -1292,7 +1292,7 @@ function Apps({ s, refresh, toast }: P) {
               <div key={p.id} className="ax-card">
                 <div className="ax-top">
                   <span className="ax-logo">{p.logo ? <img src={p.logo} alt="" /> : <b>{p.name.slice(0, 2)}</b>}</span>
-                  <span className="ax-name"><b>{p.name}</b><small>{p.category} · {p.chains.join(", ")}</small></span>
+                  <span className="ax-name"><b>{p.name}</b><small>{p.chains.length ? `${p.category} · ${p.chains.join(", ")}` : p.category}</small></span>
                   <span className={`ax-st ${p.status}`}>{p.status === "live" ? "Live" : "Soon"}</span>
                 </div>
                 <p className="ax-line">{p.line}</p>

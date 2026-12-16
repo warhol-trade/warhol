@@ -198,6 +198,13 @@ export const partnerNames = () => PARTNERS.map((p) => p.name).join(", ");
  * Every app the AI can use, once each: the partner list (an app listed twice keeps its live entry; "Myriad Markets"
  * is Myriad) plus the built-in apps from config not in it. Read on the server: some statuses depend on its settings.
  */
+/** Category and chain of the built-in apps (config.ts protocols) that are not partners; the rest are research tools. */
+const SOL = ["Solana"], BNB = ["BNB Chain"];
+const BUILT_IN_KIND: Record<string, [string, string[]]> = {
+  raydium: ["Swaps", SOL], orca: ["Swaps", SOL], meteora: ["Swaps", SOL], pump: ["Launchpad", SOL],
+  jito: ["Staking", SOL], marinade: ["Staking", SOL], sanctum: ["Staking", SOL], blazestake: ["Staking", SOL],
+  ankr: ["Staking", BNB], lorenzo: ["Dollar yield", BNB], bnbchainstaking: ["Staking", BNB],
+};
 export function appCatalog(builtIn: readonly { name: string; href: string; logo: string; what: string; live?: boolean }[] = []): Partner[] {
   const key = (n: string) => n.toLowerCase().replace(/\s+markets?$/, "").replace(/[^a-z0-9]/g, "");
   const out = new Map<string, Partner>();
@@ -205,7 +212,9 @@ export function appCatalog(builtIn: readonly { name: string; href: string; logo:
     const k = key(p.name), had = out.get(k);
     if (!had || (had.status !== "live" && p.status === "live")) out.set(k, had && p.status !== "live" ? had : p);
   }
-  for (const b of builtIn) if (b.live && !out.has(key(b.name)))
-    out.set(key(b.name), { id: key(b.name), name: b.name, aliases: [], category: "Solana", chains: ["Solana"], url: b.href, logo: b.logo, line: b.what, status: "live", try: [] });
+  for (const b of builtIn) if (b.live && !out.has(key(b.name))) {
+    const [category, chains] = BUILT_IN_KIND[key(b.name)] ?? ["Research", []];
+    out.set(key(b.name), { id: key(b.name), name: b.name, aliases: [], category, chains, url: b.href, logo: b.logo, line: b.what, status: "live", try: [] });
+  }
   return [...out.values()];
 }
