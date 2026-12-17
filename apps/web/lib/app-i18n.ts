@@ -216,6 +216,8 @@ export const APP_WORDS: Record<string, string> = {
 
 export const APP_PATTERNS: Record<string, string> = {
   "of {x}": "/ {x}|de {x}|sur {x}|/ {x}|/ {x}",
+  "{x}+ apps": "{x}+ 个应用|{x}+ apps|{x}+ apps|{x} 以上のアプリ|{x}개 이상의 앱",
+  "{x} of {y} switches on": "已开启 {x}/{y} 个开关|{x} de {y} interruptores activos|{x} interrupteurs sur {y} activés|{y} 個中 {x} 個のスイッチがオン|스위치 {y}개 중 {x}개 켜짐",
   "{x} ago": "{x}前|hace {x}|il y a {x}|{x}前|{x} 전",
   "{x} agent live": "{x} 个 AI 代理在线|{x} agente activo|{x} agent actif|{x} 件のエージェントが稼働中|에이전트 {x}개 활성",
   "{x} agents live": "{x} 个 AI 代理在线|{x} agentes activos|{x} agents actifs|{x} 件のエージェントが稼働中|에이전트 {x}개 활성",

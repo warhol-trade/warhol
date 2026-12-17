@@ -339,7 +339,7 @@ function Home({ s, stale, refresh, toast }: P) {
         </Link>
         <Link href="/app/apps" className="hm-ci">
           <span className="ap-logos">{appsOn.slice(0, 5).map((a) => <img key={a.key} src={a.logo} alt="" />)}</span>
-          <span><b>{`${appsOn.length} of ${APPS.length} apps on`}</b><small>{appsOn.map((a) => a.name).join(", ") || "All off"}</small></span>
+          <span><b>{`${Math.max(10, Math.floor((s.apps?.length ?? 0) / 10) * 10)}+ apps`}</b><small>{`${appsOn.length} of ${APPS.length} switches on`}{appsOn.length ? ` · ${appsOn.map((a) => a.name).join(", ")}` : ""}</small></span>
         </Link>
         <Link href="/app/limits" className="hm-ci">
           <span className="hm-shield"><Glyph name="limits" size={16} /></span>
