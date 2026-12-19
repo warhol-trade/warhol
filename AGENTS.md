@@ -122,12 +122,12 @@ Home (balance, allocation by coin, today's budget, open positions), Wallet, Acti
 
 ## Safety model
 
-- **Prepare, never sign.** No tool the model can see moves money. Signing lives only in `confirmIntent` (`lib/intents.ts`).
+- **Prepare, never sign.** No tool the model can see moves money. Signing lives only in `confirmIntent` (`packages/core/src/intents.ts`), and the keys only in the separate signer (`apps/signer`), which checks every signature against the user's confirmed intent and limits.
 - **Limits and a price check** before the card appears and again at Confirm.
 - **Untrusted text never picks a destination on its own.** Sends show the whole address on the card, flag a first-time address, and refuse a token mint, a token account, a program or the wallet itself.
 - **Users never hit a fee or rent error.** No SOL needed for gas: Warhol turns a few cents of USDC (or CASH) into SOL when a move needs it, with headroom for account rent.
 - **CASH counts as dollars.** World winnings land as CASH (1:1 with USDC); Warhol spends CASH first and converts only what a move needs.
-- **Keys:** one Solana keypair per user, encrypted with AES-256-GCM under a master key held only in the deployment's secrets. Disconnect any AI or pause all agents from the dashboard.
+- **Keys:** one Solana keypair and one EVM key per user, encrypted with AES-256-GCM. Only the signer process holds the master key; the website and the API never see a key. Disconnect any AI or pause all agents from the dashboard.
 - **Honest status:** beta, custodial in practice (the server signs after the user confirms). Keep small amounts.
 
 ## Hackathon fit
@@ -139,19 +139,25 @@ Home (balance, allocation by coin, today's budget, open positions), Wallet, Acti
 
 | Path | What it does |
 |---|---|
-| `lib/mcp.ts` | Every MCP tool, the server instructions, and the text the model sees |
-| `lib/intents.ts` | The intent engine: prepare functions, checks, limits, `confirmIntent` (the only signing path), combos |
-| `lib/card.ts` | The in-chat card (one HTML page, MCP Apps), its views and hold-to-confirm |
-| `lib/world.ts` | World prediction markets: search, up-or-down series, finding a market from the user's words, Order API, Lander submission, positions |
-| `lib/gap.ts` | World vs Phoenix: the implied probability and the verdict |
-| `lib/phoenix.ts`, `lib/jupiter.ts`, `lib/orders.ts`, `lib/kamino.ts`, `lib/pump.ts`, `lib/relay.ts` | One file per venue |
-| `lib/images.ts` | Coin images: safe download, SVG checks, the 512px copy |
-| `lib/gas.ts`, `lib/gas-swap.ts` | Fees without SOL: Warhol turns a little USDC (or CASH) into SOL when a move needs it |
-| `lib/automations.ts` | Approve once, run each round inside the limits; a scheduler calls `/api/internal/automations` every 5 minutes |
-| `lib/crypto.ts`, `lib/users.ts` | Per-user Solana keypairs, encrypted with AES-256-GCM |
-| `app/` | The site, the dashboard (`/app`), OAuth (`/oauth`), the MCP route (`/mcp`) and APIs |
-| `db/schema.sql` | Postgres schema (users, wallets, intents, automations, coin images, snapshots) |
-| `scripts/card-shots.ts` | Renders the real card inside a Claude-style window for the screenshots |
+| `apps/api` | The MCP server (`/mcp`), OAuth 2.1 (`/oauth/*`, `/.well-known/*`) and the JSON API (`/api/*`): one Hono app, run on Vercel and on Warhol's server |
+| `apps/web` | The site, the dashboard (`/app`), sign-in and the OAuth consent page (Next.js 16) |
+| `apps/signer` | The only process that can decrypt wallet keys; signs only for a confirmed intent of that user, inside their limits |
+| `apps/worker` | Automations and scheduled jobs |
+| `packages/core/src/mcp.ts` | Every MCP tool, the server instructions, and the text the model sees |
+| `packages/core/src/intents.ts`, `evm-intents.ts` | The intent engine: prepare functions, checks, limits, `confirmIntent` (the only signing path), combos |
+| `packages/core/src/card.ts` | The in-chat card (one HTML page, MCP Apps), its views and hold-to-confirm |
+| `packages/core/src/signer.ts`, `evm-sign.ts` | The signing policy the signer enforces, and the client the API uses to reach it |
+| `packages/core/src/world.ts`, `gap.ts` | World prediction markets, and World vs Phoenix |
+| `packages/core/src/phoenix.ts`, `jupiter.ts`, `orders.ts`, `kamino.ts`, `pump.ts`, `relay.ts`, `aster.ts`, `hertzflow.ts`, `venus.ts` and more | One file per venue |
+| `packages/core/src/partners.ts` | The partner apps shown on Home and in `partners` |
+| `packages/core/src/points.ts` | Points and the leaderboard |
+| `packages/core/src/images.ts` | Coin images: safe download, SVG checks, the 512px copy |
+| `packages/core/src/gas.ts`, `gas-swap.ts` | Fees without SOL: Warhol turns a little USDC (or CASH) into SOL when a move needs it |
+| `packages/core/src/automations.ts` | Approve once, run each round inside the limits |
+| `packages/core/src/crypto.ts`, `users.ts` | Per-user keys, encrypted with AES-256-GCM |
+| `packages/core/db/schema.sql` | Postgres schema |
+| `contracts/router` | The Warhol Router on BNB Chain (PancakeSwap V3 swaps) |
+| `edge/` | Static pages and files served from Cloudflare |
 | `docs/TESTS.md` | Live mainnet runs with transaction links |
 
 ## Data sources
@@ -163,9 +169,11 @@ CoinGecko (prices, trending coins and pools, on-chain OHLCV, token data), Phoeni
 ```bash
 npm install
 cp .env.example .env.local      # fill in your own keys
-npm run dev                     # http://localhost:4410
-npx tsc --noEmit -p .           # type check
-claude mcp add --transport http warhol-dev http://localhost:4410/mcp
+npm run db:migrate
+npm run dev                     # the site on http://localhost:4410
+npm run dev -w @warhol/api      # the API and MCP server on http://localhost:4420
+npm run typecheck
+claude mcp add --transport http warhol-dev http://localhost:4420/mcp
 ```
 
 Ground rules: the model must never get a path to sign. New money actions go through a `prepare_*` function that returns checks, and execution belongs only in `confirmIntent`. Every number shown to a user needs a source and a time. Keys and `.env*` files never go in git.
