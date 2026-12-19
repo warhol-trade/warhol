@@ -4,7 +4,6 @@
   <a href="https://warhol.trade"><img alt="Live at warhol.trade" src="docs/img/badges/live.svg"></a>
   <a href="https://warhol.trade/mcp"><img alt="MCP connector" src="docs/img/badges/mcp.svg"></a>
   <a href="https://warhol.trade/app"><img alt="Open the wallet" src="docs/img/badges/wallet.svg"></a>
-  <a href="#status"><img alt="Status: beta" src="docs/img/badges/beta.svg"></a>
   <a href="#chains"><img alt="Solana mainnet" src="docs/img/badges/solana.svg"></a>
   <a href="#chains"><img alt="BNB Chain mainnet" src="docs/img/badges/bnb.svg"></a>
   <a href="#data-sources"><img alt="Data by CoinGecko" src="docs/img/badges/coingecko.svg"></a>
@@ -19,15 +18,12 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/showcase/perps-dark.webp">
-    <img src="public/showcase/perps-light.webp" width="88%" alt="Claude opening a 3x SOL long on Phoenix through Warhol, with a hold-to-confirm card">
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/hertzflow-dark.webp">
+    <img src="apps/web/public/showcase/hertzflow-light.webp" width="88%" alt="Claude opening a 3x BTC long on HertzFlow, BNB Chain, through Warhol, with a hold-to-confirm card">
   </picture>
 </p>
 
-<p align="center">
-  <b>87</b> users · <b>283</b> trades · <b>$2,418</b> volume · <b>1,183</b> AI tool calls<br>
-  <sub>Live numbers, updated every 5 minutes, at <a href="https://metrics.warhol.trade">metrics.warhol.trade</a> (as of 20 December 2026)</sub>
-</p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/kpis-dark.svg"><img src="https://metrics.warhol.trade/kpis-light.svg" alt="Warhol live: users, trades, volume, AI tool calls, active this week"></picture></p>
 
 ## Why
 
@@ -52,34 +48,34 @@ Sign in once and your wallets are made for you. Send USDC, USDT, SOL, BNB or ETH
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>World vs Phoenix: where they disagree</b><br><sub>"World vs Phoenix on BTC this window: where do they disagree?"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/gap-dark.webp"><img src="docs/img/chat/gap-light.webp" alt="World's odds next to what Phoenix perps imply, with the gap and the cheap side"></picture></td>
+<td width="50%" valign="top"><b>Earn on BNB Chain</b><br><sub>"Lend 20 USDT on Lista"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/bnb-dark.webp"><img src="apps/web/public/showcase/bnb-light.webp" alt="Lista lending card on BNB Chain"></picture></td>
+<td width="50%" valign="top"><b>Best yield for what you hold</b><br><sub>"Best yield for my USDT on BNB"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/yields-dark.webp"><img src="apps/web/public/showcase/yields-light.webp" alt="Best USDT yields on BNB Chain, each with the Warhol action that takes it"></picture></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Perps on BNB Chain</b><br><sub>"Long BTC 3x with $10 on HertzFlow"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/hertzflow-dark.webp"><img src="apps/web/public/showcase/hertzflow-light.webp" alt="HertzFlow perp card"></picture></td>
+<td width="50%" valign="top"><b>Prediction markets on BNB Chain</b><br><sub>"Bet $2 on BTC in 42's crypto race"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/bet42-dark.webp"><img src="apps/web/public/showcase/bet42-light.webp" alt="42 prediction bet card"></picture></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Buy a coin on its bonding curve</b><br><sub>"Buy 0.01 BNB of 0x…ffff"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/curve-dark.webp"><img src="apps/web/public/showcase/curve-light.webp" alt="Four.meme bonding-curve buy card"></picture></td>
+<td width="50%" valign="top"><b>Launch on Four.meme</b><br><sub>"Launch Banana on Four.meme"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/launch_four-dark.webp"><img src="apps/web/public/showcase/launch_four-light.webp" alt="Four.meme launch card"></picture></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>World vs Phoenix on Solana</b><br><sub>"Where do World and Phoenix disagree on BTC?"</sub><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/gap-dark.webp"><img src="docs/img/chat/gap-light.webp" alt="World odds next to what Phoenix perps imply"></picture></td>
 <td width="50%" valign="top"><b>Two trades, one Confirm</b><br><sub>"Bet $1 on it and go long BTC 3x with $3 on Phoenix, one card"</sub><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/combo-dark.webp"><img src="docs/img/chat/combo-light.webp" alt="A World bet and a Phoenix perp on one card"></picture></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Perp DCA, approved once</b><br><sub>"Long SOL 5x with $10 every day for a month"</sub><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/auto-dark.webp"><img src="docs/img/chat/auto-light.webp" alt="Perp DCA automation card"></picture></td>
-<td width="50%" valign="top"><b>Trailing stop</b><br><sub>"Close my SOL long if it falls 5% from its high"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/trail-dark.webp"><img src="docs/img/chat/trail-light.webp" alt="Trailing stop card"></picture></td>
-</tr>
-<tr>
-<td valign="top"><b>Prediction markets</b><br><sub>"Bet $1 that BTC is down in the next 15 minutes"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/pm-dark.webp"><img src="docs/img/chat/pm-light.webp" alt="Prediction bet card"></picture></td>
-<td valign="top"><b>Launch a coin, with a logo Claude draws</b><br><sub>"Launch a coin called Warhol, ticker WARHOL, and draw it a logo"</sub><br>
+<td width="50%" valign="top"><b>Launch a coin, with a logo Claude draws</b><br><sub>"Launch a coin called Warhol and draw it a logo"</sub><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/logo-dark.webp"><img src="docs/img/chat/logo-light.webp" alt="Launch card with a custom image"></picture></td>
-</tr>
-<tr>
-<td valign="top"><b>Send to anyone</b><br><sub>"Send 25 USDC to 3uoW8K…"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/send-dark.webp"><img src="docs/img/chat/send-light.webp" alt="Send card showing the full address"></picture></td>
-<td valign="top"><b>Swap any token</b><br><sub>"Buy $3 of BONK"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/swap-dark.webp"><img src="docs/img/chat/swap-light.webp" alt="Swap card"></picture></td>
-</tr>
-<tr>
-<td valign="top"><b>DCA</b><br><sub>"DCA $50 into JUP, $10 a day"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/dca-dark.webp"><img src="docs/img/chat/dca-light.webp" alt="DCA card"></picture></td>
-<td valign="top"><b>Earn on idle money</b><br><sub>"Put $50 of my USDC to work"</sub><br>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/chat/defi-dark.webp"><img src="docs/img/chat/defi-light.webp" alt="Lending card"></picture></td>
 </tr>
 </table>
 
@@ -90,12 +86,20 @@ Sign in once and your wallets are made for you. Send USDC, USDT, SOL, BNB or ETH
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/showcase/dashboard-dark.webp">
-    <img src="public/showcase/dashboard-light.webp" width="88%" alt="warhol.trade dashboard: balance, allocation, today's budget, recent activity">
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/showcase/dashboard-dark.webp">
+    <img src="apps/web/public/showcase/dashboard-light.webp" width="88%" alt="warhol.trade dashboard: balance, allocation, today's budget, recent activity">
   </picture>
 </p>
 
 [warhol.trade/app](https://warhol.trade/app): balance and allocation across chains, every move your AI made, running automations with a Stop button, connected AIs, approvals, 60+ apps you can switch on or off, your limits, points and the leaderboard. The site is in English, 中文, Español, Français, 日本語 and 한국어.
+
+## Traction
+
+Live from [metrics.warhol.trade](https://metrics.warhol.trade), redrawn every 5 minutes. Test accounts are left out.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/daily-dark.svg"><img src="https://metrics.warhol.trade/daily-light.svg" alt="Trading volume per day"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/chains-dark.svg"><img src="https://metrics.warhol.trade/chains-light.svg" alt="Volume by chain"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/apps-dark.svg"><img src="https://metrics.warhol.trade/apps-light.svg" alt="Volume by app"></picture></p>
 
 ## Chains
 
@@ -106,6 +110,19 @@ Sign in once and your wallets are made for you. Send USDC, USDT, SOL, BNB or ETH
 | **Base, Ethereum, Arbitrum, Optimism, Polygon, Robinhood Chain** | Swaps and bridges through Relay, Aave lending, sends; the same EVM address on every chain |
 
 Money moves between chains, including into Solana, through Relay.
+
+```mermaid
+flowchart TB
+  W(("Your Warhol wallet"))
+  W --> SOL["Solana address"]
+  W --> EVM["One EVM address"]
+  SOL --> S1["Phoenix perps"] & S2["World bets"] & S3["Jupiter swaps, orders, DCA"] & S4["Kamino · liquid staking"] & S5["pump.fun"]
+  EVM --> BNB["BNB Chain"]
+  EVM --> L2["Base · Ethereum · Arbitrum<br>Optimism · Polygon · Robinhood Chain"]
+  BNB --> B1["Aster · HertzFlow perps"] & B2["predict.fun · 42 · Myriad · Probable"] & B3["PancakeSwap via Warhol Router"] & B4["Venus · Lista · Aave"] & B5["BNB staking"] & B6["Four.meme · Flap"]
+  L2 --> E1["Relay swaps and bridges · Aave"]
+  SOL -. "Relay" .- EVM
+```
 
 ## Everything it can do
 
@@ -163,7 +180,34 @@ Ask **"Make my Warhol POV card"** in your language (or `/warhol:pov` in Claude C
 - **Sends show the whole address** on the card, flag a first-time address, and refuse a token contract, a program or the wallet itself.
 - **Disconnect** any AI from the dashboard and its access ends immediately. **Pause all agents** with one switch.
 
-<p align="center"><img src="docs/img/life.png" alt="Life of a trade: you ask, the AI prepares, Warhol checks, a card appears, you confirm, done"></p>
+### Life of a trade
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant AI as Claude / ChatGPT
+  participant W as Warhol API
+  participant S as Signer
+  participant C as Chain
+  You->>AI: "Long BTC 3x with $10 on HertzFlow"
+  AI->>W: prepare_perp_order
+  W->>W: fresh quote + every check
+  W-->>AI: a card, valid ~2 minutes
+  AI-->>You: the card in the chat
+  You->>W: hold Confirm (one-time token only the card has)
+  W->>W: price and limits checked again
+  W->>S: sign this confirmed intent
+  S->>S: intent is yours, confirmed, inside your limits?
+  S->>C: signed transaction
+  C-->>You: filled, with the explorer link on the card
+```
+
+### What every move passes
+
+```mermaid
+flowchart LR
+  A["Agents paused?"] --> B["App switched on?"] --> C["Leverage cap"] --> D["Per-trade limit"] --> E["Daily limit"] --> F["Price vs CoinGecko"] --> G["Price impact and liquidity"] --> H["Balance and fees"] --> I(["Card: hold to confirm"])
+```
 
 ## Architecture
 
@@ -219,14 +263,6 @@ Then add `http://localhost:4420/mcp` as a connector (Claude Code: `claude mcp ad
 | `SIGNER_SOCKET` or `SIGNER_URL` + `SIGNER_TOKEN` | Where the separate signer runs (production) |
 | `INTERNAL_PROXY_KEY`, `CRON_SECRET` | Let the scheduler call `/api/internal/automations` |
 
-## History
-
-Warhol started on 3 December 2026 at the Solana Perps & Prediction Markets and the CoinGecko × Superteam Long Tail hackathons, as a Solana wallet for Claude. The tag `hackathon-2026-12-08` marks the code at that deadline. Since then it has grown to BNB Chain and six more EVM chains, 60+ partner apps, EVM wallet sign-in, points, Agent POV cards and six languages. Live mainnet runs, with transaction links, are in [docs/TESTS.md](docs/TESTS.md).
-
 ## For AI agents
 
 [AGENTS.md](AGENTS.md) explains the product, the safety model and where everything lives in the code, for any agent reading this repository. The live site serves the same summary at [warhol.trade/llms.txt](https://warhol.trade/llms.txt).
-
-## Status
-
-**Beta.** Wallets are custodial in practice: keys are encrypted on the server so the chat can sign after you confirm. Keep small amounts.
