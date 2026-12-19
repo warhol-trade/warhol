@@ -6,15 +6,15 @@
   <a href="https://warhol.trade/app"><img alt="Open the wallet" src="docs/img/badges/wallet.svg"></a>
   <a href="#add-it-in-30-seconds"><img alt="Works in Claude" src="docs/img/badges/claude.svg"></a>
   <a href="#add-it-in-30-seconds"><img alt="Works in ChatGPT" src="docs/img/badges/chatgpt.svg"></a>
-  <a href="#chains"><img alt="Solana mainnet" src="docs/img/badges/solana.svg"></a>
   <a href="#chains"><img alt="BNB Chain mainnet" src="docs/img/badges/bnb.svg"></a>
+  <a href="#chains"><img alt="Solana mainnet" src="docs/img/badges/solana.svg"></a>
   <a href="#data-sources"><img alt="Data by CoinGecko" src="docs/img/badges/coingecko.svg"></a>
 </p>
 
 <h3 align="center">One MCP for all of crypto. A wallet inside Claude and ChatGPT.</h3>
 <p align="center">
   Research any coin on any chain. Trade perps, swap, bet, lend, stake, launch coins and run strategies<br>
-  on Solana, BNB Chain and six more chains, across 60+ apps.<br>
+  on BNB Chain, Solana and six more chains, across 60+ apps.<br>
   The AI prepares every move. <b>You hold Confirm on a card, right in the chat.</b>
 </p>
 
@@ -33,7 +33,7 @@
 
 **The problem:** an AI can read every chart and still can't place a trade. To act on its answer you copy numbers into an exchange, juggle wallets, chains and gas, and hope the price it quoted was real. Giving an AI your keys is worse.
 
-**What Warhol does:** one connector gives the AI a wallet of your own: one Solana address and one EVM address that works on BNB Chain, Base, Ethereum, Arbitrum, Optimism, Polygon and Robinhood Chain. The AI researches with sourced data, then *prepares* a trade, a bet, a loan, a stake or a launch. Warhol checks it against your limits and the market price, and a card appears in the chat. Nothing moves until you hold Confirm.
+**What Warhol does:** one connector gives the AI a wallet of your own: one EVM address that works on BNB Chain, Base, Ethereum, Arbitrum, Optimism, Polygon and Robinhood Chain, and one Solana address. The AI researches with sourced data, then *prepares* a trade, a bet, a loan, a stake or a launch. Warhol checks it against your limits and the market price, and a card appears in the chat. Nothing moves until you hold Confirm.
 
 ## Add it in 30 seconds
 
@@ -95,35 +95,27 @@ Sign in once and your wallets are made for you. Send USDC, USDT, SOL, BNB or ETH
 
 [warhol.trade/app](https://warhol.trade/app): balance and allocation across chains, every move your AI made, running automations with a Stop button, connected AIs, approvals, 60+ apps you can switch on or off, your limits, points and the leaderboard. The site is in English, 中文, Español, Français, 日本語 and 한국어.
 
-## Traction
-
-Live from [metrics.warhol.trade](https://metrics.warhol.trade), redrawn every 5 minutes. Test accounts are left out.
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/daily-dark.svg"><img src="https://metrics.warhol.trade/daily-light.svg" alt="Trading volume per day"></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/chains-dark.svg"><img src="https://metrics.warhol.trade/chains-light.svg" alt="Volume by chain"></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/apps-dark.svg"><img src="https://metrics.warhol.trade/apps-light.svg" alt="Volume by app"></picture></p>
-
 ## Chains
 
 | Chain | What runs there |
 |---|---|
-| **Solana** | Phoenix perps (115+ markets), World prediction markets, Jupiter swaps, limit orders and DCA, liquid staking, Kamino lending, pump.fun |
-| **BNB Chain** | Aster and HertzFlow perps; predict.fun, 42, Myriad and Probable prediction markets; PancakeSwap through the Warhol Router; Venus, Lista and Aave lending; native and liquid BNB staking; Four.meme and Flap launches; tokenized US stocks |
-| **Base, Ethereum, Arbitrum, Optimism, Polygon, Robinhood Chain** | Swaps and bridges through Relay, Aave lending, sends; the same EVM address on every chain |
+| <img src="apps/web/public/chains/bnb.png" height="16" align="center"> **BNB Chain** | Aster and HertzFlow perps; predict.fun, 42, Myriad and Probable prediction markets; PancakeSwap through the Warhol Router; Venus, Lista and Aave lending; native and liquid BNB staking; Four.meme and Flap launches; tokenized US stocks |
+| <img src="apps/web/public/chains/solana.png" height="16" align="center"> **Solana** | Phoenix perps, World prediction markets, Jupiter swaps, limit orders and DCA, liquid staking, Kamino lending, pump.fun |
+| <img src="apps/web/public/chains/base.png" height="16" align="center"> <img src="apps/web/public/chains/ethereum.png" height="16" align="center"> <img src="apps/web/public/chains/arbitrum.png" height="16" align="center"> <img src="apps/web/public/chains/optimism.png" height="16" align="center"> <img src="apps/web/public/chains/polygon.png" height="16" align="center"> <img src="apps/web/public/chains/robinhood.svg" height="16" align="center"> **Base, Ethereum, Arbitrum, Optimism, Polygon, Robinhood Chain** | Swaps and bridges through Relay, Aave lending, sends; the same EVM address on every chain |
 
 Money moves between chains, including into Solana, through Relay.
 
 ```mermaid
 flowchart TB
   W(("Your Warhol wallet"))
-  W --> SOL["Solana address"]
   W --> EVM["One EVM address"]
-  SOL --> S1["Phoenix perps"] & S2["World bets"] & S3["Jupiter swaps, orders, DCA"] & S4["Kamino · liquid staking"] & S5["pump.fun"]
+  W --> SOL["Solana address"]
   EVM --> BNB["BNB Chain"]
   EVM --> L2["Base · Ethereum · Arbitrum<br>Optimism · Polygon · Robinhood Chain"]
   BNB --> B1["Aster · HertzFlow perps"] & B2["predict.fun · 42 · Myriad · Probable"] & B3["PancakeSwap via Warhol Router"] & B4["Venus · Lista · Aave"] & B5["BNB staking"] & B6["Four.meme · Flap"]
   L2 --> E1["Relay swaps and bridges · Aave"]
-  SOL -. "Relay" .- EVM
+  SOL --> S1["Phoenix perps"] & S2["World bets"] & S3["Jupiter swaps, orders, DCA"] & S4["Kamino · liquid staking"] & S5["pump.fun"]
+  EVM -. "Relay" .- SOL
 ```
 
 ## Everything it can do
@@ -223,7 +215,7 @@ flowchart LR
   WEB --> DB
   API -- "confirmed intent only" --> SIG["Signer<br>(holds the keys)"]
   WORKER["Automations worker"] --> SIG
-  SIG --> CHAINS["Solana · BNB Chain · Base · Ethereum<br>Arbitrum · Optimism · Polygon · Robinhood Chain"]
+  SIG --> CHAINS["BNB Chain · Solana · Base · Ethereum<br>Arbitrum · Optimism · Polygon · Robinhood Chain"]
 ```
 
 - **`apps/api`**: the MCP server, OAuth 2.1 authorization server (dynamic client registration, client ID metadata documents, PKCE S256) and the JSON API, one Hono app.
