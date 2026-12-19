@@ -3,6 +3,7 @@
  * stateless (sessions are signed cookies, everything else is in Postgres), so it can run as many copies as needed.
  */
 import { Hono } from "hono";
+import { timingSafeEqual } from "node:crypto";
 import { sql } from "@warhol/core/db";
 import { flushMeter, installMeter } from "@warhol/core/meter";
 
@@ -46,14 +47,35 @@ const call = (fn: Handler, ...args: unknown[]) => (fn as (...a: unknown[]) => Re
 
 export const app = new Hono();
 
-// count every request (except health checks) per day and kind, for the traction page; never blocks or fails a request
+// On Vercel, answer only requests that came through warhol.trade's Cloudflare Worker (it adds x-warhol-edge), so
+// nobody can skip Cloudflare's protections, or spend the Vercel plan, by calling warhol-api.vercel.app directly.
+const GATE = process.env.EDGE_GATE_SECRET ?? "";
+app.use("*", async (c, next) => {
+  if (GATE && process.env.VERCEL && new URL(c.req.url).pathname !== "/healthz") {
+    const got = Buffer.from(c.req.header("x-warhol-edge") ?? ""), want = Buffer.from(GATE);
+    if (got.length !== want.length || !timingSafeEqual(got, want)) return c.json({ error: "Use https://warhol.trade" }, 403);
+  }
+  return next();
+});
+
+/** Work to finish after the response is sent: Vercel keeps the function alive for it (its request context's
+ *  waitUntil, what @vercel/functions calls); on our own server the Node process simply lives on. */
+function afterResponse(work: Promise<unknown>) {
+  const ctx = (globalThis as { [k: symbol]: { get?: () => { waitUntil?: (p: Promise<unknown>) => void } } | undefined })[Symbol.for("@vercel/request-context")]?.get?.();
+  ctx?.waitUntil?.(work);
+}
+
+// count every request (except health checks) per day and kind, for the traction page. The writes run after the
+// response goes out, so no request waits on them (from the Sydney server the database is ~200 ms away).
 app.use("*", async (c, next) => {
   await next();
   const p = new URL(c.req.url).pathname;
   if (p === "/healthz") return;
   const route = p.startsWith("/mcp") ? "mcp" : p.startsWith("/api/") ? "api" : p.startsWith("/oauth") || p.startsWith("/.well-known") ? "oauth" : "other";
-  await sql()`insert into api_hits (day, route, n) values (current_date, ${route}, 1) on conflict (day, route) do update set n = api_hits.n + 1`.catch(() => null);
-  await flushMeter().catch(() => null);
+  afterResponse((async () => {
+    await sql()`insert into api_hits (day, route, n) values (current_date, ${route}, 1) on conflict (day, route) do update set n = api_hits.n + 1`.catch(() => null);
+    await flushMeter().catch(() => null);
+  })());
 });
 app.use("*", cookieContext);
 

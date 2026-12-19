@@ -29,6 +29,9 @@ writeFileSync(out + "_headers", [
   "/pov/*", "  Cache-Control: public, max-age=604800", "",
   "/*.html", "  Cache-Control: public, max-age=0, must-revalidate", "",
   "/", "  Cache-Control: public, max-age=0, must-revalidate", "",
+  // the same browser-security headers the origin's Caddy adds (pages served from here never reach it)
+  "/*", "  Strict-Transport-Security: max-age=31536000; includeSubDomains", "  Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+  "  X-Frame-Options: SAMEORIGIN", "  X-Content-Type-Options: nosniff", "  Referrer-Policy: strict-origin-when-cross-origin", "",
 ].join("\n"));
 
 // routes: one per top-level entry, plus the pages; everything else stays on the origin

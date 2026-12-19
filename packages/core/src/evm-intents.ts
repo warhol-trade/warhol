@@ -8,7 +8,7 @@ import { CHAINS, EVM_CHAINS, chainKeyOf, explorerTx, stableOf, type EvmChainKey 
 import { erc20Info, estimateCost, evmAddressKind, evmBalanceRaw, evmSend, feeFields, feeOf, isEvmAddress, transferCall } from "./evm";
 import { repayEvmGas } from "./relay-swap";
 import { ensureEvmGas, gasFromOf, planEvmGas, type EvmGasPlan } from "./evm-gas";
-import { prices } from "./coingecko";
+import { prices, tokenPriceByContract } from "./coingecko";
 import { ensureEvmAddress, getAccount, savedAddresses } from "./users";
 import { sql } from "./db";
 import { routerAtRun, routerFeeCheck, routerOk, routerQuote, routerSendCalls, type RouterQuote } from "./warhol-router";
@@ -43,7 +43,9 @@ async function tokenFor(k: EvmChainKey, asset: string): Promise<Token> {
   if (isEvmAddress(asset)) {
     const info = await erc20Info(k, asset);
     if (!info) throw new Error(`${asset} is not a token on ${c.name}.`);
-    return { symbol: info.symbol, address: getAddress(asset), decimals: info.decimals, usdPrice: null, logo: null };
+    // priced so the send counts at its dollar value (limits, history, router stats); null when CoinGecko doesn't track it
+    const usdPrice = await tokenPriceByContract(getAddress(asset), c.cgPlatform).catch(() => null);
+    return { symbol: info.symbol, address: getAddress(asset), decimals: info.decimals, usdPrice, logo: null };
   }
   throw new Error(`On ${c.name} Warhol sends ${c.gas.symbol}, ${c.stables.map((s) => s.symbol).join(", ")} or any token by its contract address. "${asset}" is none of those.`);
 }

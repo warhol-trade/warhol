@@ -41,6 +41,9 @@ const okRedirect = (u: string) => {
 export async function registerClient(body: { redirect_uris?: unknown; client_name?: unknown }): Promise<Client> {
   const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris.filter((u): u is string => typeof u === "string") : [];
   if (!uris.length || !uris.every(okRedirect)) throw new Error("invalid_redirect_uri");
+  // open registration (any MCP client may register): a cap on the total per hour stops anyone filling the table
+  const [{ n }] = await sql()`select count(*)::int n from oauth_clients where created_at > now() - interval '1 hour' and client_id like 'wc_%'`;
+  if (n >= 120) throw new Error("too many client registrations right now, try again in a few minutes");
   const clientId = `wc_${token(18)}`;
   const name = typeof body.client_name === "string" ? body.client_name.slice(0, 80) : null;
   await sql()`insert into oauth_clients (client_id, name, redirect_uris) values (${clientId}, ${name}, ${JSON.stringify(uris)})`;

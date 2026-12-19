@@ -53,7 +53,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   const acct = await getAccount(userId);
 
   const name = acct ? displayName(acct) : "";
-  const via = !acct ? "" : acct.loginKind === "solana" ? "Signed in with a Solana wallet" : acct.label ?? "Signed in";
+  const via = !acct ? "" : acct.loginKind === "solana" ? "Signed in with a Solana wallet" : acct.loginKind === "evm" ? "Signed in with an EVM wallet" : acct.label ?? "Signed in";
   const logo = aiLogoFor(label);
   let back = "";
   try { back = new URL(redirectUri).host; } catch {}

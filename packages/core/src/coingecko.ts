@@ -168,9 +168,9 @@ export async function prices(ids: string[]): Promise<Sourced<{ prices: Record<st
   return { prices: out, source: "CoinGecko", asOf: now() };
 }
 
-/** USD price of a Solana token by mint, from CoinGecko's contract lookup. Null when CoinGecko doesn't track it. */
-export async function tokenPriceByContract(mint: string): Promise<number | null> {
-  const r = await cg<Record<string, { usd?: number }>>(`/simple/token_price/solana?contract_addresses=${mint}&vs_currencies=usd`, 30_000).catch(() => null);
+/** USD price of a token by contract (Solana mint by default; pass a chain's cgPlatform for EVM), from CoinGecko's contract lookup. Null when CoinGecko doesn't track it. */
+export async function tokenPriceByContract(mint: string, platform = "solana"): Promise<number | null> {
+  const r = await cg<Record<string, { usd?: number }>>(`/simple/token_price/${platform}?contract_addresses=${mint}&vs_currencies=usd`, 30_000).catch(() => null);
   if (!r) return null;
   const hit = r[mint] ?? r[mint.toLowerCase()];
   return hit?.usd ?? null;

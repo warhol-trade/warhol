@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 const root = resolve(process.cwd(), "../..");
 
 const config: NextConfig = {
-  allowedDevOrigins: ["localhost"],
+  allowedDevOrigins: ["84.32.176.16", "localhost"],
   images: { remotePatterns: [{ hostname: "phoenixcdn.trade" }, { hostname: "coin-images.coingecko.com" }] },
   // monorepo: the shared backend code lives in packages/core (TypeScript source, compiled by Next)
   transpilePackages: ["@warhol/core"],

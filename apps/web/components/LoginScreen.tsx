@@ -11,12 +11,43 @@ import dynamic from "next/dynamic";
 /**
  * Sign in, as Ryan's demo designed it: the form on the left (Google, X, email, or a wallet),
  * the pop-art banana film on the right. Privy handles Google, X and the email code;
- * a Solana wallet signs a free message. Either way the Warhol wallet exists the moment you're in.
+ * a wallet signs a free message: any EVM wallet (MetaMask, Trust, OKX, Binance Wallet, found through EIP-6963)
+ * or any Solana wallet (wallet standard). Either way the Warhol wallet exists the moment you're in.
  */
 export type PrivyFlags = { enabled: boolean; appId: string; email: boolean; google: boolean; apple: boolean; twitter: boolean };
 
 type ConnectFeature = { connect: () => Promise<{ accounts: readonly WalletAccount[] }> };
 type SignFeature = { signMessage: (...i: { account: WalletAccount; message: Uint8Array }[]) => Promise<{ signature: Uint8Array }[]> };
+
+type Eip1193 = { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> };
+type EvmWallet = { id: string; name: string; icon: string; provider: Eip1193 };
+type Picked =
+  | { kind: "sol"; name: string; w: Wallet; account: WalletAccount; address: string; message: string }
+  | { kind: "evm"; name: string; p: EvmWallet; address: string; message: string };
+
+const utf8Hex = (t: string) => "0x" + Array.from(new TextEncoder().encode(t), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** EVM wallets in this browser: each one announces itself (EIP-6963); an older one only sets window.ethereum. */
+function useEvmWallets(): EvmWallet[] {
+  const [list, setList] = useState<EvmWallet[]>([]);
+  useEffect(() => {
+    const seen = new Map<string, EvmWallet>();
+    const onAnnounce = (e: Event) => {
+      const d = (e as CustomEvent<{ info: { uuid: string; name: string; icon: string; rdns: string }; provider: Eip1193 }>).detail;
+      if (!d?.info || !d.provider) return;
+      seen.set(d.info.rdns || d.info.uuid, { id: d.info.rdns || d.info.uuid, name: d.info.name, icon: d.info.icon, provider: d.provider });
+      setList([...seen.values()]);
+    };
+    window.addEventListener("eip6963:announceProvider", onAnnounce);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    const t = setTimeout(() => {
+      const eth = (window as unknown as { ethereum?: Eip1193 & { isMetaMask?: boolean; isTrust?: boolean } }).ethereum;
+      if (!seen.size && eth) setList([{ id: "injected", name: eth.isTrust ? "Trust Wallet" : eth.isMetaMask ? "MetaMask" : "Browser wallet", icon: eth.isTrust ? "/wallets/trust.png" : "/wallets/metamask.svg", provider: eth }]);
+    }, 400);
+    return () => { window.removeEventListener("eip6963:announceProvider", onAnnounce); clearTimeout(t); };
+  }, []);
+  return list;
+}
 
 const solanaWallets = (all: readonly Wallet[]) =>
   all.filter((w) => w.chains.some((c) => c.startsWith("solana:")) && "standard:connect" in w.features && "solana:signMessage" in w.features);
@@ -60,7 +91,8 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
   const [step, setStep] = useState<Step>("home");
   const [err, setErr] = useState<string | null>(null);
   const [wallets, setWallets] = useState<Wallet[]>([]);
-  const [picked, setPicked] = useState<{ w: Wallet; account: WalletAccount; message: string } | null>(null);
+  const evmWallets = useEvmWallets();
+  const [picked, setPicked] = useState<Picked | null>(null);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [waitLabel, setWaitLabel] = useState("");
@@ -84,8 +116,14 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
 
   const deepLinks = useMemo(() => {
     if (typeof window === "undefined") return null;
-    const here = encodeURIComponent(window.location.href), origin = encodeURIComponent(window.location.origin);
-    return { phantom: `https://phantom.app/ul/browse/${here}?ref=${origin}`, solflare: `https://solflare.com/ul/v1/browse/${here}?ref=${origin}` };
+    const href = window.location.href, here = encodeURIComponent(href), origin = encodeURIComponent(window.location.origin);
+    return {
+      phantom: `https://phantom.app/ul/browse/${here}?ref=${origin}`,
+      solflare: `https://solflare.com/ul/v1/browse/${here}?ref=${origin}`,
+      metamask: `https://metamask.app.link/dapp/${href.replace(/^https?:\/\//, "")}`,
+      trust: `https://link.trustwallet.com/open_url?coin_id=20000714&url=${here}`,
+      okx: `https://www.okx.com/download?deeplink=${encodeURIComponent(`okx://wallet/dapp/url?dappUrl=${here}`)}`,
+    };
   }, []);
 
   const oops = (e: unknown, back: Step = "home") => {
@@ -103,6 +141,26 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
     try { await fn(); } catch (e) { oops(e); }
   }
 
+  const nonceFor = async (address: string, chain: "evm" | "solana") => {
+    const n = await fetch("/api/auth/nonce", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, chain }) });
+    const { message, error } = await n.json();
+    if (!n.ok) throw new Error(error ?? "Could not start sign-in.");
+    return message as string;
+  };
+
+  async function pickEvm(p: EvmWallet) {
+    setErr(null);
+    setWaitLabel(`Opening ${p.name}`);
+    setStep("wait");
+    try {
+      const accounts = (await p.provider.request({ method: "eth_requestAccounts" })) as string[];
+      const address = accounts?.[0];
+      if (!address) throw new Error("The wallet shared no account.");
+      setPicked({ kind: "evm", name: p.name, p, address, message: await nonceFor(address, "evm") });
+      setStep("sign");
+    } catch (e) { oops(e, "wallets"); }
+  }
+
   async function pickWallet(w: Wallet) {
     setErr(null);
     setWaitLabel(`Opening ${w.name}`);
@@ -111,10 +169,7 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
       const { accounts } = await (w.features["standard:connect"] as unknown as ConnectFeature).connect();
       const account = accounts.find((a) => a.chains.some((c) => c.startsWith("solana:"))) ?? accounts[0];
       if (!account) throw new Error("The wallet shared no account.");
-      const n = await fetch("/api/auth/nonce", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: account.address }) });
-      const { message, error } = await n.json();
-      if (!n.ok) throw new Error(error ?? "Could not start sign-in.");
-      setPicked({ w, account, message });
+      setPicked({ kind: "sol", name: w.name, w, account, address: account.address, message: await nonceFor(account.address, "solana") });
       setStep("sign");
     } catch (e) { oops(e, "wallets"); }
   }
@@ -123,10 +178,15 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
     if (!picked) return;
     setErr(null);
     try {
-      const [out] = await (picked.w.features["solana:signMessage"] as unknown as SignFeature).signMessage({ account: picked.account, message: new TextEncoder().encode(picked.message) });
+      let signature: string;
+      if (picked.kind === "evm") {
+        signature = String(await picked.p.provider.request({ method: "personal_sign", params: [utf8Hex(picked.message), picked.address] }));
+      } else {
+        const [out] = await (picked.w.features["solana:signMessage"] as unknown as SignFeature).signMessage({ account: picked.account, message: new TextEncoder().encode(picked.message) });
+        signature = btoa(String.fromCharCode(...out.signature));
+      }
       setStep("setup");
-      const signature = btoa(String.fromCharCode(...out.signature));
-      const v = await fetch("/api/auth/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: picked.account.address, message: picked.message, signature }) });
+      const v = await fetch("/api/auth/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: picked.address, message: picked.message, signature, chain: picked.kind === "evm" ? "evm" : "solana" }) });
       const body = await v.json();
       if (!v.ok) throw new Error(body.error ?? "Sign-in failed.");
       saveBoot(body.boot);
@@ -149,16 +209,11 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
           {handlers.twitter && <Btn primary={!handlers.google} icon={<XIcon />} onClick={() => oauth("twitter")}>Continue with X</Btn>}
           {handlers.sendCode && <Btn icon={<MailIcon />} onClick={() => { setErr(null); setStep("email"); }}>Continue with email</Btn>}
           {(handlers.google || handlers.twitter || handlers.sendCode) && <div className="lg-or">or</div>}
-          <button className="lg-btn lg-sf" onClick={() => { setErr(null); const sf = wallets.find((w) => /solflare/i.test(w.name)); if (sf) void pickWallet(sf); else if (/android|iphone|ipad/i.test(navigator.userAgent) && deepLinks) window.location.href = deepLinks.solflare; else window.open("https://solflare.com/download", "_blank", "noopener"); }}>
-            <i className="lg-ic"><img src="/wallets/solflare.png" alt="" className="h-5 w-5 rounded-[5px]" /></i>
-            <span>Solflare</span>
-            <em className="lg-pref">Preferred</em>
-          </button>
           <button className={`lg-btn lg-ow ${!handlers.google && !handlers.twitter && !handlers.sendCode ? "lg-pri" : ""}`} onClick={() => { setErr(null); setStep("wallets"); }}>
             <span className="lg-wstack" aria-hidden>
-              {["phantom.svg", "backpack.png", "okx.svg", "bitget.png", "coinbase.svg"].map((f) => <i key={f}><img src={`/wallets/${f}`} alt="" /></i>)}
+              {["metamask.svg", "trust.png", "okx.svg", "phantom.svg", "solflare.png"].map((f) => <i key={f}><img src={`/wallets/${f}`} alt="" /></i>)}
             </span>
-            <span>Other wallets</span>
+            <span>Connect a wallet</span>
           </button>
         </div>
       </>
@@ -190,26 +245,36 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
       </>
     );
   } else if (step === "wallets") {
+    const phone = typeof navigator !== "undefined" && /android|iphone|ipad/i.test(navigator.userAgent);
+    const icon = (src: string) => <img src={src} alt="" className="h-5 w-5 rounded-[5px]" />;
     body = (
       <>
         {back}
         <div className="lg-big"><img src="/3d/wallet.png" alt="" className="h-9 w-9" /></div>
         <h1 className="lg-h">Connect a wallet</h1>
-        <p className="lg-mute">{wallets.length ? "Pick a Solana wallet." : "No Solana wallet in this browser."}</p>
+        <p className="lg-mute">BNB Chain and other EVM wallets, or Solana. Use whichever you have.</p>
         <div className="lg-stack">
-          {[...wallets].sort((a, b) => Number(/solflare/i.test(b.name)) - Number(/solflare/i.test(a.name))).map((w) => (
-            <Btn key={w.name} icon={<img src={w.icon} alt="" className="h-5 w-5 rounded-[5px]" />} onClick={() => pickWallet(w)}>{w.name}{/solflare/i.test(w.name) && <em className="lg-pref">Preferred</em>}</Btn>
-          ))}
-          {wallets.length > 0 && !wallets.some((w) => /solflare/i.test(w.name)) && deepLinks && (
-            <a className="lg-btn" href="https://solflare.com/download" target="_blank" rel="noreferrer"><img src="/wallets/solflare.png" alt="" className="h-5 w-5 rounded-[5px]" /><span>Get Solflare</span></a>
-          )}
-          {!wallets.length && deepLinks && (
+          <div className="lg-sec">BNB Chain and EVM</div>
+          {evmWallets.map((p) => <Btn key={p.id} icon={icon(p.icon)} onClick={() => pickEvm(p)}>{p.name}</Btn>)}
+          {!evmWallets.length && deepLinks && (phone ? (
             <>
-              <p className="lg-mute" style={{ marginTop: 4 }}>On a phone, open this page in your wallet app. On a computer, install Phantom or Solflare and reload.</p>
-              <a className="lg-btn" href={deepLinks.solflare}><img src="/wallets/solflare.png" alt="" className="h-5 w-5 rounded-[5px]" /><span>Open in Solflare</span></a>
-              <a className="lg-btn" href={deepLinks.phantom}><span>Open in Phantom</span></a>
+              <a className="lg-btn" href={deepLinks.metamask}><i className="lg-ic">{icon("/wallets/metamask.svg")}</i><span>Open in MetaMask</span></a>
+              <a className="lg-btn" href={deepLinks.trust}><i className="lg-ic">{icon("/wallets/trust.png")}</i><span>Open in Trust Wallet</span></a>
+              <a className="lg-btn" href={deepLinks.okx}><i className="lg-ic">{icon("/wallets/okx.svg")}</i><span>Open in OKX Wallet</span></a>
             </>
-          )}
+          ) : (
+            <a className="lg-btn" href="https://metamask.io/download/" target="_blank" rel="noreferrer"><i className="lg-ic">{icon("/wallets/metamask.svg")}</i><span>No EVM wallet here. Get MetaMask</span></a>
+          ))}
+          <div className="lg-sec">Solana</div>
+          {wallets.map((w) => <Btn key={w.name} icon={icon(w.icon)} onClick={() => pickWallet(w)}>{w.name}</Btn>)}
+          {!wallets.length && deepLinks && (phone ? (
+            <>
+              <a className="lg-btn" href={deepLinks.phantom}><i className="lg-ic">{icon("/wallets/phantom.svg")}</i><span>Open in Phantom</span></a>
+              <a className="lg-btn" href={deepLinks.solflare}><i className="lg-ic">{icon("/wallets/solflare.png")}</i><span>Open in Solflare</span></a>
+            </>
+          ) : (
+            <a className="lg-btn" href="https://phantom.com/download" target="_blank" rel="noreferrer"><i className="lg-ic">{icon("/wallets/phantom.svg")}</i><span>No Solana wallet here. Get Phantom</span></a>
+          ))}
         </div>
       </>
     );
@@ -219,7 +284,7 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
         <button className="lg-back" onClick={() => setStep("wallets")}>← Back</button>
         <div className="lg-big"><WalletIcon size={28} /></div>
         <h1 className="lg-h">Sign to prove it is yours</h1>
-        <p className="lg-mute">{picked.w.name} asks you to sign a message. It costs nothing.</p>
+        <p className="lg-mute">{picked.name} asks you to sign a message. It costs nothing.</p>
         <div className="lg-msg">{picked.message.split("\n").filter(Boolean).slice(0, 4).map((l, i) => <div key={i}>{l}</div>)}</div>
         <button className="lg-btn lg-pri lg-center" onClick={signMessage}>Sign message</button>
       </>
@@ -239,7 +304,7 @@ function Login({ next, title, handlers, ctl }: { next: string; title?: string; h
         <h1 className="lg-h">Setting up your wallet</h1>
         <div className="lg-ticks">
           <div className="ok"><Tick />Signed in</div>
-          <div><span className="lg-spin sm" />Solana wallet ready</div>
+          <div><span className="lg-spin sm" />Your wallet ready on Solana and BNB Chain</div>
           <div><span className="lg-spin sm" />Spending limits ready to edit</div>
         </div>
       </>

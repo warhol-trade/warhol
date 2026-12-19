@@ -11,7 +11,7 @@ export const APP_KEYS: AppKey[] = ["phoenix", "jupiter", "staking", "pump", "kam
 export type Account = { userId: string; loginKind: string; loginId: string; label: string | null; name: string | null; avatarUrl: string | null; wallet: string; evmAddress: string | null; limits: Limits; phoenixRegistered: boolean };
 
 /** Find the user for a login, or create them with a fresh Warhol wallet and default limits. */
-export async function upsertUser(loginKind: "solana" | "privy", loginId: string): Promise<string> {
+export async function upsertUser(loginKind: "solana" | "evm" | "privy", loginId: string): Promise<string> {
   const q = sql();
   const found = await q`select u.id, w.address from users u left join wallets w on w.user_id = u.id where u.login_kind = ${loginKind} and u.login_id = ${loginId}`;
   if (found[0]) {
@@ -93,10 +93,18 @@ export async function setLimits(userId: string, l: Partial<Limits>) {
   n.perActionUsd = Math.round(clamp(n.perActionUsd, 1, 10_000_000) * 100) / 100;
   n.perDayUsd = Math.round(clamp(Math.max(n.perDayUsd, n.perActionUsd), 1, 100_000_000) * 100) / 100;
   n.maxLeverage = Math.round(clamp(n.maxLeverage, 1, 100));
-  // autopilot never goes past the card limits the user already set
+  // autopilot caps are whatever the user sets. A cap above the card limits raises those limits to match (autopilot can
+  // never spend more than a held card could), and lowering the card limits brings autopilot down with them.
   const ap = { ...cur.autopilot, ...(l.autopilot ?? {}) };
-  ap.perTradeUsd = Math.round(clamp(Math.min(ap.perTradeUsd, n.perActionUsd), 1, 100_000) * 100) / 100;
-  ap.perDayUsd = Math.round(clamp(Math.min(Math.max(ap.perDayUsd, ap.perTradeUsd), n.perDayUsd), 1, 1_000_000) * 100) / 100;
+  ap.perTradeUsd = Math.round(clamp(ap.perTradeUsd, 1, 10_000_000) * 100) / 100;
+  ap.perDayUsd = Math.round(clamp(Math.max(ap.perDayUsd, ap.perTradeUsd), 1, 100_000_000) * 100) / 100;
+  if (l.autopilot) {
+    n.perActionUsd = Math.max(n.perActionUsd, ap.perTradeUsd);
+    n.perDayUsd = Math.max(n.perDayUsd, ap.perDayUsd, n.perActionUsd);
+  } else {
+    ap.perTradeUsd = Math.min(ap.perTradeUsd, n.perActionUsd);
+    ap.perDayUsd = Math.min(ap.perDayUsd, n.perDayUsd);
+  }
   n.autopilot = { on: ap.on === true, perTradeUsd: ap.perTradeUsd, perDayUsd: ap.perDayUsd };
   await sql()`update limits set per_action_usd = ${n.perActionUsd}, per_day_usd = ${n.perDayUsd},
     max_leverage = ${n.maxLeverage}, paused = ${n.paused}, apps = apps || ${JSON.stringify({ worldGuard: n.worldGuard, autopilot: n.autopilot })}::jsonb, updated_at = now() where user_id = ${userId}`;
@@ -115,8 +123,24 @@ export async function spentToday(userId: string): Promise<number> {
 }
 
 export async function setProfile(userId: string, p: { label: string | null; name: string | null; avatar: string | null }) {
-  await sql()`update users set label = coalesce(${p.label?.slice(0, 120) ?? null}, label), display_name = coalesce(${p.name?.slice(0, 80) ?? null}, display_name),
+  await sql()`update users set label = coalesce(${p.label?.slice(0, 120) ?? null}, label), display_name = coalesce(display_name, ${p.name?.slice(0, 80) ?? null}),
     avatar_url = coalesce(${p.avatar && /^https:\/\//.test(p.avatar) ? p.avatar.slice(0, 500) : null}, avatar_url) where id = ${userId}`;
+}
+
+/** A name the person picked shows on the leaderboard and their cards. Empty clears it. Returns the saved name or an error. */
+export function cleanName(raw: unknown): { name: string | null } | { error: string } {
+  if (typeof raw !== "string") return { error: "Type a name." };
+  const n = raw.normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
+  if (!n) return { name: null };
+  if ([...n].length < 2) return { error: "Use at least 2 characters." };
+  if ([...n].length > 24) return { error: "Use 24 characters or fewer." };
+  if (/[^@\s]+@[^@\s]+\.[a-z]{2,}/i.test(n)) return { error: "Don't use an email as your name: the leaderboard is public." };
+  if (/https?:|www\.|\.(com|xyz|io|net|org|trade|fun)\b/i.test(n)) return { error: "Links can't be names." };
+  return { name: n };
+}
+
+export async function setName(userId: string, name: string | null) {
+  await sql()`update users set display_name = ${name} where id = ${userId}`;
 }
 
 export async function setLabel(userId: string, label: string) {

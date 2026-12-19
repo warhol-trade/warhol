@@ -176,6 +176,8 @@ export function AppShell({ section, initial, connectorUrl, deposit, focusIntent,
 function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" | "side"; toast: (t: string, bad?: boolean) => void; refresh: () => Promise<void> }) {
   const [dark, setDark] = useState(false);
   const [pick, setPick] = useState(false);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [savingName, setSavingName] = useState(false);
   const [lang, setLang] = useState<Lang>("en");
   useEffect(() => setLang(chosenLang()), []);
   const choose = async (avatar: string) => {
@@ -183,6 +185,19 @@ function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" |
     if (!r.ok) return toast("Could not save your picture", true);
     toast("Picture updated.");
     setPick(false);
+    void refresh();
+  };
+  const saveName = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (naming === null || savingName) return;
+    if (naming.trim() === s.me.name) return setNaming(null);
+    setSavingName(true);
+    const r = await fetch("/api/app/profile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: naming }) }).catch(() => null);
+    setSavingName(false);
+    const b = (await r?.json().catch(() => null)) as { error?: string } | null;
+    if (!r?.ok) return toast(b?.error ?? "Could not save your name", true);
+    toast(naming.trim() ? "Name saved. It shows on the leaderboard." : "Name cleared.");
+    setNaming(null);
     void refresh();
   };
   useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
@@ -198,10 +213,27 @@ function AccountMenu({ s, where, toast, refresh }: { s: AppState; where: "top" |
           <img className="ap-av lg" src={s.me.avatar} alt="" />
           <span><Glyph name="pen" size={11} /></span>
         </button>
-        <span className="ap-me-t">
-          <b className="ap-trunc">{s.me.name}</b>
-          <small className="ap-trunc">{s.login.includes("@") ? s.login : `Signed in with ${s.me.via}`}</small>
-        </span>
+        {naming === null ? (
+          <span className="ap-me-t">
+            <button className="ap-name-edit" onClick={() => { setPick(false); setNaming(s.me.name); }} title="Change the name shown on the leaderboard">
+              <b className="ap-trunc">{s.me.name}</b><Glyph name="pen" size={11} />
+            </button>
+            <small className="ap-trunc">{s.login.includes("@") ? s.login : `Signed in with ${s.me.via}`}</small>
+          </span>
+        ) : (
+          <form className="ap-name-f" onSubmit={saveName}>
+            <input
+              autoFocus value={naming} maxLength={24} placeholder="Your name" aria-label="Name shown on the leaderboard" data-no-tr
+              onChange={(e) => setNaming(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setNaming(null); } }}
+            />
+            <small className="ap-name-h">Shown on the leaderboard</small>
+            <span className="ap-name-a">
+              <button type="button" className="ap-btn sm" onClick={() => setNaming(null)}>Cancel</button>
+              <button type="submit" className="ap-btn sm pri" disabled={savingName}>{savingName ? "Saving" : "Save"}</button>
+            </span>
+          </form>
+        )}
       </div>
       {pick && (
         <div className="ap-pick">
@@ -1356,9 +1388,11 @@ function Autopilot({ s, refresh, toast }: Pick<P, "s" | "refresh" | "toast">) {
   const num = (v: string) => Number(v.replace(/[$,\s]/g, ""));
   const n = { perTradeUsd: num(f.perTradeUsd), perDayUsd: num(f.perDayUsd) };
   const errs = {
-    perTradeUsd: !(n.perTradeUsd >= 1) ? "Enter $1 or more" : n.perTradeUsd > s.limits.perActionUsd ? `Can't be over your per-trade limit (${usd(s.limits.perActionUsd)})` : "",
-    perDayUsd: !(n.perDayUsd >= 1) ? "Enter $1 or more" : n.perDayUsd < n.perTradeUsd ? "Can't be lower than the per-trade cap" : n.perDayUsd > s.limits.perDayUsd ? `Can't be over your daily limit (${usd(s.limits.perDayUsd)})` : "",
+    perTradeUsd: !(n.perTradeUsd >= 1) ? "Enter $1 or more" : "",
+    perDayUsd: !(n.perDayUsd >= 1) ? "Enter $1 or more" : n.perDayUsd < n.perTradeUsd ? "Can't be lower than the per-trade cap" : "",
   };
+  // caps above the card limits raise those limits too: say so before saving
+  const raises = !errs.perTradeUsd && !errs.perDayUsd && (n.perTradeUsd > s.limits.perActionUsd || n.perDayUsd > s.limits.perDayUsd);
   const bad = Boolean(errs.perTradeUsd || errs.perDayUsd);
   const dirty = n.perTradeUsd !== ap.perTradeUsd || n.perDayUsd !== ap.perDayUsd;
   const save = async (next: { on?: boolean; perTradeUsd?: number; perDayUsd?: number }) => {
@@ -1384,6 +1418,7 @@ function Autopilot({ s, refresh, toast }: Pick<P, "s" | "refresh" | "toast">) {
       <form className="ap-card ap-lim" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); if (!bad) save(n); }} noValidate>
         <LimitField id="ap-trade" label="Autopilot per trade" hint="The most one trade can spend without a hold" prefix="$" value={f.perTradeUsd} err={errs.perTradeUsd} onChange={(v) => setF({ ...f, perTradeUsd: v })} />
         <LimitField id="ap-day" label="Autopilot per day" hint="The most autopilot can spend in 24 hours" prefix="$" value={f.perDayUsd} err={errs.perDayUsd} onChange={(v) => setF({ ...f, perDayUsd: v })} />
+        {raises && <p className="ap-note" style={{ margin: 0 }}>{`Your card limits rise to match: ${usd(Math.max(n.perTradeUsd, s.limits.perActionUsd))} a trade, ${usd(Math.max(n.perDayUsd, s.limits.perDayUsd))} a day.`}</p>}
         <button type="submit" className="ap-btn" style={{ marginTop: 6, justifySelf: "start" }} disabled={saving || bad || !dirty}>{saving ? "Saving" : "Save caps"}</button>
       </form>
       {ask && (

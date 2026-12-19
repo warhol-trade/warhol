@@ -222,7 +222,11 @@ export const localBackend: SignerBackend = {
 async function callHttp<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(process.env.SIGNER_URL!.replace(/\/$/, "") + path, {
     method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(30_000),
-    headers: { "content-type": "application/json", authorization: "Bearer " + process.env.SIGNER_TOKEN },
+    headers: {
+      "content-type": "application/json", authorization: "Bearer " + process.env.SIGNER_TOKEN,
+      // Cloudflare Access in front of signer.warhol.trade lets in only this service token, before the token check here
+      ...(process.env.CF_ACCESS_CLIENT_ID ? { "cf-access-client-id": process.env.CF_ACCESS_CLIENT_ID, "cf-access-client-secret": process.env.CF_ACCESS_CLIENT_SECRET ?? "" } : {}),
+    },
   }).catch((e) => { throw new Error(`Signer unavailable: ${(e as Error).message}`); });
   const j = (await r.json().catch(() => ({}))) as { error?: string } & Record<string, unknown>;
   if (r.status !== 200) throw new Error(j.error ?? `Signer: HTTP ${r.status}`);

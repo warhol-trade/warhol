@@ -117,6 +117,19 @@ function venusCalls(sym: string, units: bigint, withdraw: boolean, all: boolean,
   ];
 }
 
+const SEL_APPROVE = "0x095ea7b3";
+const SEL_CODE = new Set(["0xa0712d68", "0xdb006a75", "0x852a12e3"]); // mint, redeem, redeemUnderlying
+
+/** What a simulated call to a vToken means: null when it would succeed, else the reason. Venus's mint and redeem
+ *  calls answer an error code (0 = success); an ERC-20 approve answers a bool (true = success, empty = old token). */
+export function venusSimFailure(data: string, ret: string | undefined): string | null {
+  const sel = data.slice(0, 10).toLowerCase();
+  const word = ret && ret.length >= 66 ? BigInt(ret.slice(0, 66)) : null;
+  if (sel === SEL_APPROVE) return word === null || word === 1n ? null : "Venus refused the approval.";
+  if (SEL_CODE.has(sel)) return word === null || word === 0n ? null : `Venus refused with error code ${word}.`;
+  return null;
+}
+
 export async function runVenus(userId: string, it: IntentView): Promise<string> {
   const q = it.quote as Record<string, any>;
   const scope = { intentId: it.id };
@@ -140,11 +153,12 @@ export async function runVenus(userId: string, it: IntentView): Promise<string> 
   await ensureEvmGas(userId, "bnb", q.from, plan, scope);
   let hash = "";
   for (const call of calls) {
-    // Venus returns an error code instead of reverting on some failures: simulate mint/redeem and stop on a non-zero code
+    // Venus returns an error code instead of reverting on some failures: simulate every call to the vToken first.
+    // mint/redeem/redeemUnderlying answer 0 on success; approve (the router path approves vTokens) answers true.
     if (call.to.toLowerCase() === m.vToken.toLowerCase()) {
       const r = await evmClient("bnb").call({ account: getAddress(q.from), to: m.vToken, data: call.data as `0x${string}` }).catch((e) => { throw new Error(`Venus refused: ${(e as Error).message.split("\n")[0]}`); });
-      const code = r.data && r.data.length >= 66 ? BigInt(r.data.slice(0, 66)) : 0n;
-      if (code !== 0n) throw new Error(`Venus refused with error code ${code}. Nothing was sent.`);
+      const bad = venusSimFailure(call.data ?? "0x", r.data);
+      if (bad) throw new Error(`${bad} Nothing was sent.`);
     }
     const est = await estimateCost("bnb", q.from, call).catch(async () => ({ gas: 350_000n, fees: await feeFields("bnb"), costWei: 0n }));
     hash = (await evmSend("bnb", { userId }, q.from, scope, call, est)).hash;

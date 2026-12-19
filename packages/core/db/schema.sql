@@ -2,7 +2,7 @@
 
 create table if not exists users (
   id            text primary key,                 -- usr_...
-  login_kind    text not null,                    -- 'solana' (wallet sign-in) | 'google' | 'apple'
+  login_kind    text not null,                    -- 'solana' | 'evm' (wallet sign-in, evm id lowercase) | 'privy'
   login_id      text not null,                    -- the wallet address or provider subject
   created_at    timestamptz not null default now(),
   unique (login_kind, login_id)

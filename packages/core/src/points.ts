@@ -80,10 +80,25 @@ export async function claimReferral(userId: string, code: string | null | undefi
     on conflict (user_id) do nothing`.catch(() => {});
 }
 
-const nameOf = (r: Record<string, unknown>) => (r.display_name as string) || (r.label as string) || (r.address ? `${String(r.address).slice(0, 4)}…${String(r.address).slice(-4)}` : "Trader");
+// public: a picked name, an @handle, or a short address. Never the sign-in email.
+const nameOf = (r: Record<string, unknown>) => (r.display_name as string) || (String(r.label ?? "").startsWith("@") ? (r.label as string) : "") || (r.address ? `${String(r.address).slice(0, 4)}…${String(r.address).slice(-4)}` : "Trader");
+
+// Everyone's points take one full pass over intents and tool_calls (~100 ms, seconds when busy). The leaderboard and
+// every "my points" call share one answer per period for 30 s, and concurrent callers share the same pending query.
+const MEMO_MS = 30_000;
+const memo = new Map<string, { at: number; p: Promise<Map<string, PointsRow>> }>();
+function pointsCached(since: Date | null): Promise<Map<string, PointsRow>> {
+  const key = since ? since.toISOString() : "all", hit = memo.get(key);
+  if (hit && Date.now() - hit.at < MEMO_MS) return hit.p;
+  for (const [k, v] of memo) if (Date.now() - v.at >= MEMO_MS) memo.delete(k);
+  const p = pointsSince(since);
+  memo.set(key, { at: Date.now(), p });
+  p.catch(() => memo.delete(key));
+  return p;
+}
 
 export async function leaderboard(period: "week" | "all" = "week", limit = 50) {
-  const pts = await pointsSince(period === "week" ? weekStart() : null);
+  const pts = await pointsCached(period === "week" ? weekStart() : null);
   const top = [...pts.values()].sort((a, b) => b.total - a.total).slice(0, limit);
   const ids = top.map((t) => t.userId);
   const info = ids.length ? await sql()`select u.id, u.display_name, u.label, u.avatar_url, w.address from users u left join wallets w on w.user_id = u.id where u.id = any(${ids})` : [];
@@ -93,16 +108,17 @@ export async function leaderboard(period: "week" | "all" = "week", limit = 50) {
 
 export async function myPoints(userId: string) {
   const [all, week, code, refs] = await Promise.all([
-    pointsSince(null, userId), pointsSince(weekStart(), userId), refCode(userId),
+    pointsCached(null), pointsCached(weekStart()), refCode(userId),
     sql()`select count(*)::int n, count(*) filter (where l.usd >= ${POINTS.referralMinUsd})::int active from referrals r
       left join (select user_id, sum(usd) usd from intents where status = 'done' and kind = any(${EARNING_KINDS}) group by 1) l on l.user_id = r.user_id
       where r.referrer_id = ${userId}`,
   ]);
   const a = all.get(userId), w = week.get(userId);
-  const board = await leaderboard("week", 1000);
-  const me = board.find((b) => b.userId === userId);
+  // rank among this week's players, the same order as the leaderboard
+  const order = [...week.values()].sort((x, y) => y.total - x.total);
+  const at = order.findIndex((r) => r.userId === userId);
   return {
-    total: Math.round(a?.total ?? 0), week: Math.round(w?.total ?? 0), weekRank: me?.rank ?? null, players: board.length,
+    total: Math.round(a?.total ?? 0), week: Math.round(w?.total ?? 0), weekRank: at >= 0 ? at + 1 : null, players: order.length,
     split: { volume: Math.round(a?.volume ?? 0), calls: Math.round((a?.calls ?? 0) * 10) / 10, referral: Math.round(a?.referral ?? 0), bonus: Math.round(a?.bonus ?? 0) },
     referral: { code, invited: refs[0]?.n ?? 0, active: refs[0]?.active ?? 0 },
     rules: POINTS, weekStarts: weekStart().toISOString(),
