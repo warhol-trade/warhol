@@ -97,7 +97,7 @@ Sign in once and your wallets are made for you. Send USDC, USDT, SOL, BNB or ETH
 
 ## Chains
 
-<table>
+<table align="center">
 <tr><th>Chain</th><th align="left">What runs there</th></tr>
 <tr>
 <td align="center" width="190"><img src="apps/web/public/chains/bnb.png" height="36" alt=""><br><b>BNB Chain</b></td>
