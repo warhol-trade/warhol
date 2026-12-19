@@ -147,7 +147,7 @@ iframe{display:block;width:100%;zoom:1.1;border:0;border-radius:16px;height:400p
 <aside><div class="logo">Claude</div>
 <div class="nav"><span class="plus">+</span>New chat</div><div class="nav">Chats</div><div class="nav">Projects</div>
 <div class="lab">Recents</div>${recents.map((r) => `<div class="rec ${r === s.title ? "on" : ""}">${r}</div>`).join("")}
-<div class="me"><span class="av">A</span><div>Alex<small>Pro plan</small></div></div></aside>
+<div class="me"><span class="av">R</span><div>Ryan<small>Pro plan</small></div></div></aside>
 <main><div class="top"><span>${s.title}</span><span class="share">Share</span></div>
 <div class="col"><div class="ask">${s.ask}</div>
 <div class="used"><span class="moon"></span>Used <b>Warhol</b>: ${s.used}</div>

@@ -25,7 +25,7 @@
   </picture>
 </p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/kpis-dark.svg"><img src="https://metrics.warhol.trade/kpis-light.svg" alt="Warhol live: users, trades, volume, AI tool calls, active this week"></picture></p>
+<p align="center"><a href="https://metrics.warhol.trade"><picture><source media="(prefers-color-scheme: dark)" srcset="https://metrics.warhol.trade/kpis-dark.svg"><img src="https://metrics.warhol.trade/kpis-light.svg" alt="Warhol live: users, trades, volume, AI tool calls, active this week"></picture></a></p>
 
 ## Why
 
@@ -97,11 +97,22 @@ Sign in once and your wallets are made for you. Send USDC, USDT, SOL, BNB or ETH
 
 ## Chains
 
-| Chain | What runs there |
-|---|---|
-| <img src="apps/web/public/chains/bnb.png" height="16" align="center"> **BNB Chain** | Aster and HertzFlow perps; predict.fun, 42, Myriad and Probable prediction markets; PancakeSwap through the Warhol Router; Venus, Lista and Aave lending; native and liquid BNB staking; Four.meme and Flap launches; tokenized US stocks |
-| <img src="apps/web/public/chains/solana.png" height="16" align="center"> **Solana** | Phoenix perps, World prediction markets, Jupiter swaps, limit orders and DCA, liquid staking, Kamino lending, pump.fun |
-| <img src="apps/web/public/chains/base.png" height="16" align="center"> <img src="apps/web/public/chains/ethereum.png" height="16" align="center"> <img src="apps/web/public/chains/arbitrum.png" height="16" align="center"> <img src="apps/web/public/chains/optimism.png" height="16" align="center"> <img src="apps/web/public/chains/polygon.png" height="16" align="center"> <img src="apps/web/public/chains/robinhood.svg" height="16" align="center"> **Base, Ethereum, Arbitrum, Optimism, Polygon, Robinhood Chain** | Swaps and bridges through Relay, Aave lending, sends; the same EVM address on every chain |
+<table>
+<tr><th>Chain</th><th align="left">What runs there</th></tr>
+<tr>
+<td align="center" width="190"><img src="apps/web/public/chains/bnb.png" height="36" alt=""><br><b>BNB Chain</b></td>
+<td><b>Perps</b>&ensp;<img src="apps/web/public/partners/aster.png" height="18" alt="">&nbsp;Aster &nbsp;·&nbsp; <img src="apps/web/public/partners/hertzflow.png" height="18" alt="">&nbsp;HertzFlow<br><b>Predictions</b>&ensp;<img src="apps/web/public/partners/predict.png" height="18" alt="">&nbsp;predict.fun &nbsp;·&nbsp; <img src="apps/web/public/partners/42.png" height="18" alt="">&nbsp;42 &nbsp;·&nbsp; <img src="apps/web/public/partners/myriad.png" height="18" alt="">&nbsp;Myriad &nbsp;·&nbsp; <img src="apps/web/public/partners/probable.png" height="18" alt="">&nbsp;Probable<br><b>Swaps</b>&ensp;<img src="apps/web/public/partners/pancakeswap.png" height="18" alt="">&nbsp;PancakeSwap, through the Warhol Router<br><b>Lending</b>&ensp;<img src="apps/web/public/partners/venus.png" height="18" alt="">&nbsp;Venus &nbsp;·&nbsp; <img src="apps/web/public/partners/lista.png" height="18" alt="">&nbsp;Lista &nbsp;·&nbsp; <img src="apps/web/public/protocols/aave.png" height="18" alt="">&nbsp;Aave<br><b>Staking</b>&ensp;<img src="apps/web/public/chains/bnb.png" height="18" alt="">&nbsp;native and liquid BNB<br><b>Launches</b>&ensp;<img src="apps/web/public/partners/fourmeme.png" height="18" alt="">&nbsp;Four.meme &nbsp;·&nbsp; <img src="apps/web/public/partners/flap.png" height="18" alt="">&nbsp;Flap<br><b>Stocks</b>&ensp;tokenized US stocks</td>
+</tr>
+<tr>
+<td align="center" width="190"><img src="apps/web/public/chains/solana.png" height="36" alt=""><br><b>Solana</b></td>
+<td><b>Perps</b>&ensp;<img src="apps/web/public/protocols/phoenix.png" height="18" alt="">&nbsp;Phoenix<br><b>Predictions</b>&ensp;<img src="apps/web/public/protocols/world.png" height="18" alt="">&nbsp;World<br><b>Swaps</b>&ensp;<img src="apps/web/public/protocols/jupiter.png" height="18" alt="">&nbsp;Jupiter swaps, limit orders and DCA<br><b>Lending</b>&ensp;<img src="apps/web/public/protocols/kamino.png" height="18" alt="">&nbsp;Kamino<br><b>Staking</b>&ensp;<img src="apps/web/public/protocols/jito.png" height="18" alt="">&nbsp;JitoSOL &nbsp;·&nbsp; <img src="apps/web/public/protocols/marinade.png" height="18" alt="">&nbsp;mSOL &nbsp;·&nbsp; JupSOL, bSOL, INF<br><b>Launches</b>&ensp;<img src="apps/web/public/protocols/pump.png" height="18" alt="">&nbsp;pump.fun</td>
+</tr>
+<tr>
+<td align="center" width="190"><img src="apps/web/public/chains/base.png" height="22" alt=""> <img src="apps/web/public/chains/ethereum.png" height="22" alt=""> <img src="apps/web/public/chains/arbitrum.png" height="22" alt=""> <img src="apps/web/public/chains/optimism.png" height="22" alt=""> <img src="apps/web/public/chains/polygon.png" height="22" alt=""> <img src="apps/web/public/chains/robinhood.svg" height="22" alt=""><br><b>Base, Ethereum, Arbitrum,<br>Optimism, Polygon,<br>Robinhood Chain</b></td>
+<td><b>Swaps and bridges</b>&ensp;<img src="apps/web/public/protocols/relay.png" height="18" alt="">&nbsp;Relay<br><b>Lending</b>&ensp;<img src="apps/web/public/protocols/aave.png" height="18" alt="">&nbsp;Aave<br><b>Sends</b>&ensp;the same EVM address on every chain
+</td>
+</tr>
+</table>
 
 Money moves between chains, including into Solana, through Relay.
 
