@@ -1,4 +1,0 @@
-OpenZeppelin Contracts v5.1.0 and Contracts Upgradeable v5.1.0, contracts/ folders only (mocks removed),
-from codeload.github.com/OpenZeppelin/<repo>/tar.gz/refs/tags/v5.1.0
-sha256 openzeppelin-contracts.tgz             8a3b08cfc756437ba3343901565b18182adb42ec1e621960240a19da5d738686
-sha256 openzeppelin-contracts-upgradeable.tgz eb7b04a1d6411a424e2d3677a4d268eb2b60cb2a0c788e895565ce6515732a38

@@ -179,7 +179,7 @@ export async function runAave(userId: string, it: IntentView): Promise<string> {
   if (!pool) throw new Error("Unknown lending pool");
   const router = routerAtRun(q);
   const routed = router ? await routerAaveCalls(router, pool, q.from, q.asset, units, withdraw, Boolean(q.all)) : null;
-  if (router && !routed) throw new Error("This pool does not go through the Warhol Router. Nothing was sent; ask again.");
+  if (router && !routed) throw new Error("This pool cannot be used for this move. Nothing was sent; ask again.");
   let calls = routed ?? aaveCalls(pool, q.asset, q.from, units, withdraw, Boolean(q.all));
   if (!withdraw && !routed) {
     const allowance = await evmClient(k).readContract({ address: q.asset, abi: ABI, functionName: "allowance", args: [getAddress(q.from), pool] });

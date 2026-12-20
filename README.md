@@ -101,7 +101,7 @@ Sign in once and your wallets are made for you. Send USDC, USDT, SOL, BNB or ETH
 <tr><th>Chain</th><th align="left">What runs there</th></tr>
 <tr>
 <td align="center" width="190"><img src="apps/web/public/chains/bnb.png" height="36" alt=""><br><b>BNB Chain</b></td>
-<td><b>Perps</b>&ensp;<img src="apps/web/public/partners/aster.png" height="18" alt="">&nbsp;Aster &nbsp;·&nbsp; <img src="apps/web/public/partners/hertzflow.png" height="18" alt="">&nbsp;HertzFlow<br><b>Predictions</b>&ensp;<img src="apps/web/public/partners/predict.png" height="18" alt="">&nbsp;predict.fun &nbsp;·&nbsp; <img src="apps/web/public/partners/42.png" height="18" alt="">&nbsp;42 &nbsp;·&nbsp; <img src="apps/web/public/partners/myriad.png" height="18" alt="">&nbsp;Myriad &nbsp;·&nbsp; <img src="apps/web/public/partners/probable.png" height="18" alt="">&nbsp;Probable<br><b>Swaps</b>&ensp;<img src="apps/web/public/partners/pancakeswap.png" height="18" alt="">&nbsp;PancakeSwap, through the Warhol Router<br><b>Lending</b>&ensp;<img src="apps/web/public/partners/venus.png" height="18" alt="">&nbsp;Venus &nbsp;·&nbsp; <img src="apps/web/public/partners/lista.png" height="18" alt="">&nbsp;Lista &nbsp;·&nbsp; <img src="apps/web/public/protocols/aave.png" height="18" alt="">&nbsp;Aave<br><b>Staking</b>&ensp;<img src="apps/web/public/chains/bnb.png" height="18" alt="">&nbsp;native and liquid BNB<br><b>Launches</b>&ensp;<img src="apps/web/public/partners/fourmeme.png" height="18" alt="">&nbsp;Four.meme &nbsp;·&nbsp; <img src="apps/web/public/partners/flap.png" height="18" alt="">&nbsp;Flap<br><b>Stocks</b>&ensp;tokenized US stocks</td>
+<td><b>Perps</b>&ensp;<img src="apps/web/public/partners/aster.png" height="18" alt="">&nbsp;Aster &nbsp;·&nbsp; <img src="apps/web/public/partners/hertzflow.png" height="18" alt="">&nbsp;HertzFlow<br><b>Predictions</b>&ensp;<img src="apps/web/public/partners/predict.png" height="18" alt="">&nbsp;predict.fun &nbsp;·&nbsp; <img src="apps/web/public/partners/42.png" height="18" alt="">&nbsp;42 &nbsp;·&nbsp; <img src="apps/web/public/partners/myriad.png" height="18" alt="">&nbsp;Myriad &nbsp;·&nbsp; <img src="apps/web/public/partners/probable.png" height="18" alt="">&nbsp;Probable<br><b>Swaps</b>&ensp;<img src="apps/web/public/partners/pancakeswap.png" height="18" alt="">&nbsp;PancakeSwap<br><b>Lending</b>&ensp;<img src="apps/web/public/partners/venus.png" height="18" alt="">&nbsp;Venus &nbsp;·&nbsp; <img src="apps/web/public/partners/lista.png" height="18" alt="">&nbsp;Lista &nbsp;·&nbsp; <img src="apps/web/public/protocols/aave.png" height="18" alt="">&nbsp;Aave<br><b>Staking</b>&ensp;<img src="apps/web/public/chains/bnb.png" height="18" alt="">&nbsp;native and liquid BNB<br><b>Launches</b>&ensp;<img src="apps/web/public/partners/fourmeme.png" height="18" alt="">&nbsp;Four.meme &nbsp;·&nbsp; <img src="apps/web/public/partners/flap.png" height="18" alt="">&nbsp;Flap<br><b>Stocks</b>&ensp;tokenized US stocks</td>
 </tr>
 <tr>
 <td align="center" width="190"><img src="apps/web/public/chains/solana.png" height="36" alt=""><br><b>Solana</b></td>
@@ -123,7 +123,7 @@ flowchart TB
   W --> SOL["Solana address"]
   EVM --> BNB["BNB Chain"]
   EVM --> L2["Base · Ethereum · Arbitrum<br>Optimism · Polygon · Robinhood Chain"]
-  BNB --> B1["Aster · HertzFlow perps"] & B2["predict.fun · 42 · Myriad · Probable"] & B3["PancakeSwap via Warhol Router"] & B4["Venus · Lista · Aave"] & B5["BNB staking"] & B6["Four.meme · Flap"]
+  BNB --> B1["Aster · HertzFlow perps"] & B2["predict.fun · 42 · Myriad · Probable"] & B3["PancakeSwap"] & B4["Venus · Lista · Aave"] & B5["BNB staking"] & B6["Four.meme · Flap"]
   L2 --> E1["Relay swaps and bridges · Aave"]
   SOL --> S1["Phoenix perps"] & S2["World bets"] & S3["Jupiter swaps, orders, DCA"] & S4["Kamino · liquid staking"] & S5["pump.fun"]
   EVM -. "Relay" .- SOL
@@ -235,7 +235,6 @@ flowchart LR
 - **`apps/worker`**: runs automations and scheduled jobs.
 - **`packages/core`**: everything else: the intent engine, every venue integration, the in-chat card (MCP Apps), limits and checks.
 - **`edge/`**: serves static pages and files from Cloudflare's network.
-- **`contracts/`**: the Warhol Router on BNB Chain (PancakeSwap V3 swaps).
 
 ## Data sources
 

@@ -156,7 +156,6 @@ Home (balance, allocation by coin, today's budget, open positions), Wallet, Acti
 | `packages/core/src/automations.ts` | Approve once, run each round inside the limits |
 | `packages/core/src/crypto.ts`, `users.ts` | Per-user keys, encrypted with AES-256-GCM |
 | `packages/core/db/schema.sql` | Postgres schema |
-| `contracts/router` | The Warhol Router on BNB Chain (PancakeSwap V3 swaps) |
 | `edge/` | Static pages and files served from Cloudflare |
 | `docs/TESTS.md` | Live mainnet runs with transaction links |
 

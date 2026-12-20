@@ -37,8 +37,7 @@ wallets, chains and gas, and hope the price it quoted was real. Handing an AI yo
 - **One remote MCP server** that works in Claude, Claude Code, ChatGPT and Codex. Sign in with Google, X, email, a
   Solana wallet or an EVM wallet; a wallet is made for you, with one EVM address for every EVM chain and one Solana
   address.
-- **BNB Chain, through the Warhol Router**: every BNB Chain move goes through one contract that records each trade on
-  chain with the user and the venue (source verified on BscScan, Warhol's fee is 0).
+- **BNB Chain**:
   - **Perps**: Aster and HertzFlow, with take profit and stop loss.
   - **Prediction markets**: predict.fun, 42, Myriad and Probable.
   - **Swaps** on PancakeSwap; **lending** on Venus, Lista and Aave; native and liquid **BNB staking**; tokenized US
@@ -88,11 +87,11 @@ Try it: [warhol.trade](https://warhol.trade) (connector: `https://warhol.trade/m
 ## Revenue model: Fees on what the AI does, licences for apps that want it
 
 Private banks charge a percentage of assets. Exchanges and wallets charge per trade. Warhol can do both, at a size
-that starts at $1. **The app is free today, and the Warhol Router's fee is 0.**
+that starts at $1. **The app is free today.**
 
 **Users will pay for:**
 
-- A small **fee on swaps, perps and bets** placed through Warhol, taken on chain by the Warhol Router.
+- A small **fee on swaps, perps and bets** placed through Warhol, taken on chain.
 - **Automations** beyond a free number of rounds a month.
 
 **Businesses will pay for:**
@@ -100,7 +99,7 @@ that starts at $1. **The app is free today, and the Warhol Router's fee is 0.**
 - **Warhol for other AI apps and wallets**: our MCP, cards and limits engine inside their assistant, priced per monthly
   active user.
 - **Order flow** for venues: Warhol routes AI-driven volume to perps, prediction markets, DEXs and lending apps on BNB
-  Chain, Solana and the EVM chains, and the Router proves on chain where each trade came from.
+  Chain, Solana and the EVM chains.
 
 ## Team: Founders who have already built and scaled a trading agent
 

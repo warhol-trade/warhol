@@ -50,6 +50,11 @@ export const KNOWN_TOKENS: Partial<Record<EvmChainKey, Record<string, { address:
   bnb: {
     SLISBNB: { address: "0xB0b84D294e0C75A6abe60171b70edEb2EFd14A1B", symbol: "slisBNB", name: "Lista Staked BNB", logo: "/partners/lista.png" },
     LISTA: { address: "0xFceB31A79F71AC9CBDCF853519c1b12D379EdC46", symbol: "LISTA", name: "Lista DAO", logo: "/partners/lista.png" },
+    // "ETH"/"BTC" on BNB Chain = the Binance-Peg tokens with the deep PancakeSwap pools, not bridged copies such as
+    // Wormhole's WETH (thin pool: a $20 round trip cost about 3% on 20 Dec 2026)
+    ETH: { address: "0x2170Ed0880ac9A755fd29B2688956BD959F933F8", symbol: "ETH", name: "Binance-Peg Ethereum", logo: "/tokens/eth.png" },
+    WETH: { address: "0x2170Ed0880ac9A755fd29B2688956BD959F933F8", symbol: "ETH", name: "Binance-Peg Ethereum", logo: "/tokens/eth.png" },
+    BTC: { address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", symbol: "BTCB", name: "Binance-Peg BTC", logo: null },
     CAKE: { address: "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82", symbol: "CAKE", name: "PancakeSwap", logo: "/partners/pancakeswap.png" },
     XVS: { address: "0xcF6BB5389c92Bdda8a3747Ddb454cB7a64626C63", symbol: "XVS", name: "Venus", logo: "/partners/venus.png" },
     // liquid staking and yield tokens on BNB Chain: checked on chain, and Relay routes BNB into each (14 Dec 2026)
@@ -267,7 +272,7 @@ export async function prepareEvmSwap(userId: string, p: EvmSwapParams, agent: st
   const quote = {
     purpose: "swap", venue: "Relay", chain: k, chainId: CHAINS[k].chainId, chainName: CHAINS[k].name, chainLogo: CHAINS[k].logo,
     toChain: kd, toChainName: CHAINS[kd].name, toChainLogo: CHAINS[kd].logo, bridge, recipient,
-    route: [pancake ? `PancakeSwap ${pancake.kind.toUpperCase()} via Warhol Router` : bridge ? `Relay, ${CHAINS[k].name} to ${CHAINS[kd].name}` : `Relay on ${CHAINS[k].name}`],
+    route: [pancake ? `PancakeSwap ${pancake.kind.toUpperCase()}` : bridge ? `Relay, ${CHAINS[k].name} to ${CHAINS[kd].name}` : `Relay on ${CHAINS[k].name}`],
     ...(pancake ? { pancake, router, relayOutAmount: Number(formatUnits(BigInt(q.details.currencyOut.amount), tout.decimals)) } : {}),
     inMint: tin.address, inSymbol: tin.symbol, inName: tin.name, inAmount, inIcon: tin.logo, inDecimals: tin.decimals,
     outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, ...(tout.stock ? { stock: tout.stock } : {}), outAmount, minOut, outIcon: tout.logo, outDecimals: tout.decimals,
@@ -528,14 +533,14 @@ export async function runGasPull(userId: string, k: EvmChainKey, owner: string, 
 export async function repayEvmGas(userId: string, k: EvmChainKey, owner: string, scope: SignScope): Promise<void> {
   try {
     const { sql } = await import("./db");
-    const { evmTankAddress } = await import("./evm-gas");
+    const { evmTankAddress, tankRepayUsd, TANK_REPAY_MIN_OWED_USD } = await import("./evm-gas");
     const [r] = await sql()`select coalesce(sum(case when kind = 'evm_topup' then usd else -usd end), 0) as owed
       from gas_ledger where user_id = ${userId} and chain = ${k} and kind in ('evm_topup', 'evm_repaid')`;
     const owed = Math.min(3, Number(r?.owed ?? 0));
-    if (owed < 0.25) return;
+    if (owed < TANK_REPAY_MIN_OWED_USD) return;
     const tank = await evmTankAddress();
     if (!tank) return;
-    const pay = Math.ceil((owed * 1.05 + 0.03) * 100) / 100;
+    const pay = tankRepayUsd(owed);
     const stables = CHAINS[k].stables.filter((s) => s.symbol === "USDC" || s.symbol === "USDT");
     let pick: (typeof stables)[number] | null = null;
     for (const s of stables) {
@@ -627,13 +632,15 @@ async function prepareCurveSwap(userId: string, acct: NonNullable<Awaited<Return
   const plan = haveRaw >= atoms ? await planEvmGas(userId, "bnb", from, steps * 300_000n * feeOf(fees) * 13n / 10n, tin.address === ZERO ? atoms : 0n) : null;
   if (plan) checks.push({ name: "Fees", ok: plan.ok, detail: plan.detail });
 
+  // a new coin has no logo anywhere else: take its picture from Four.meme (Flap keeps it on IPFS behind the contract)
+  const coinLogo = coin.logo ?? (ci.venue === "Four.meme" ? await (await import("./launchpads")).fourCoinImage(coin.address) : null);
   const quote = {
     purpose: "swap", venue: ci.venue, chain: "bnb", chainId: CHAINS.bnb.chainId, chainName: CHAINS.bnb.name, chainLogo: CHAINS.bnb.logo,
     toChain: "bnb", toChainName: CHAINS.bnb.name, toChainLogo: CHAINS.bnb.logo, bridge: false, recipient: from,
     route: [`${ci.venue} bonding curve`], router, curve: { venue: ci.venue, manager: ci.manager, quoteToken: ci.quoteToken, progressPct: ci.progressPct, buy, coin: coin.address },
     coinUrl: curveLink(ci.venue, coin.address),
-    inMint: tin.address, inSymbol: tin.symbol, inName: tin.name, inAmount: inAmt, inIcon: tin.logo, inDecimals: tin.decimals,
-    outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, outAmount, minOut, outIcon: tout.logo, outDecimals: tout.decimals,
+    inMint: tin.address, inSymbol: tin.symbol, inName: tin.name, inAmount: inAmt, inIcon: buy ? tin.logo : coinLogo, inDecimals: tin.decimals,
+    outMint: tout.address, outSymbol: tout.symbol, outName: tout.name, outAmount, minOut, outIcon: buy ? coinLogo : tout.logo, outDecimals: tout.decimals,
     inUsd, outUsd, priceImpactPct: 0, slippagePct: slippageBps / 100, curveFee: Number(formatUnits(qv.feeIn, buy ? tin.decimals : tout.decimals)),
     rate: `1 ${tin.symbol} = ${(outAmount / inAmt).toPrecision(6)} ${tout.symbol}`,
     raw: { inAmount: atoms.toString(), outAmount: qv.out.toString(), slippageBps, otherAmountThreshold: minOutRaw.toString() },
@@ -676,7 +683,7 @@ async function runCurveSwap(userId: string, it: IntentView): Promise<{ hash: str
 async function runPancakeSwap(userId: string, it: IntentView): Promise<{ hash: string; requestId: string | null }> {
   const q = it.quote as Record<string, any>, scope = { intentId: it.id };
   const router = routerAtRun(q);
-  if (!router) throw new Error("This card was made for the Warhol Router, which is off now. Ask again.");
+  if (!router) throw new Error("This card is out of date. Nothing was sent; ask again.");
   const acct = (await getAccount(userId))!;
   const from = acct.evmAddress;
   if (!from || from !== q.recipient) throw new Error("Wallet changed since the card was made");
