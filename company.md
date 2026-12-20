@@ -1,7 +1,5 @@
 # Warhol
 
-## Overview: A private banker inside your AI chat, on BNB Chain, Solana and six more chains
-
 Warhol gives **Claude and ChatGPT a crypto wallet**. Add one connector (`https://warhol.trade/mcp`) and the AI you
 already talk to can **research any coin and act on mainnet**: BNB Chain, Solana, Base, Ethereum, Arbitrum, Optimism,
 Polygon and Robinhood Chain.
@@ -16,9 +14,6 @@ You type what you want in plain words, for example:
 
 The AI **prepares every move** and shows a card in the chat. **You hold Confirm**, and it is done. The AI can never
 sign on its own.
-
-Our goal: **a private banker for everyone**. JPMorgan's private bank wants $10,000,000 before it watches markets for
-you. Warhol starts at **$1**.
 
 ## Pain point: AI can tell you what to do with your money, but it can't do it
 
@@ -73,9 +68,8 @@ wallets, chains and gas, and hope the price it quoted was real. Handing an AI yo
 Live numbers, updated every minute: [metrics.warhol.trade](https://metrics.warhol.trade). As of 20 December 2026:
 
 - **115 users**; 54 have connected an AI, signed in or traded.
-- **872 completed moves** and **$52,095 volume** across 7 chains, 99% of it on BNB Chain.
+- **872 completed moves** and **$52,095 volume** across 7 chains.
 - **7,404 AI tool calls**, from Claude, ChatGPT and Codex.
-- **Warhol Router** (live since 15 December): 665 transactions, $51,428 volume, 18 wallets.
 - **419 commits** in 18 days; open source at [github.com/warhol-trade/warhol](https://github.com/warhol-trade/warhol).
   Mainnet test runs with transaction links are in [docs/TESTS.md](docs/TESTS.md).
 

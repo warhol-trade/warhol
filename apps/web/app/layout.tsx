@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: { default: `${site.name}: ${site.tagline}`, template: `%s · ${site.name}` },
   description: site.description,
   openGraph: { type: "website", url: "/", locale: "en_US", siteName: site.name, title: `${site.name}: ${site.tagline}`, description: site.description },
-  twitter: { card: "summary_large_image", title: `${site.name}: ${site.tagline}`, description: site.description },
+  twitter: { card: "summary_large_image", site: "@WarholTrade", creator: "@WarholTrade", title: `${site.name}: ${site.tagline}`, description: site.description },
 };
 
 export const viewport: Viewport = {
